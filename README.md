@@ -68,4 +68,4 @@ npm audit --omit=dev
 
 `npm test` cria um banco efêmero com nome exclusivo, aplica migrations, semeia duas unidades e inicia uma API real em porta livre. E2E cria outro banco e executa o build Next.js sob Chromium. O runner remove apenas seus bancos temporários. Para o navegador instalado pelo Playwright use `npx playwright install chromium`. Em Linux com Chromium de sistema, o runner detecta /usr/bin/chromium. CHROMIUM_PATH permite escolher outro executável compatível. CI está em .github/workflows/ci.yml.
 
-A branch de trabalho é `implementacao/piloto-oficina`. O endereço informado para o GitHub retornou Repository not found neste ambiente. O código e o histórico de implementação estão no repositório local.
+O código publicado está em `macielhgustavo/syswork`, branch `main`. O histórico dos commits de implementação está na branch local `implementacao/piloto-oficina` e no bundle Git entregue ao proprietário. A credencial Git do ambiente pertence a outra conta. A publicação usou a conexão GitHub autorizada de `macielhgustavo` e conferiu que a árvore de arquivos do remoto corresponde à local.

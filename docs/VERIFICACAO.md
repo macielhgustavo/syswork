@@ -43,3 +43,9 @@ O registro de terminal do checkout de verificação corresponde à revisão de a
 A interrupção do worker usa um processo real do runtime que termina depois de gravar o efeito na projeção e antes de confirmar a outbox. O teste antecipa a expiração da lease no banco descartável. O teste de link usa TTL de um segundo e aguarda seu vencimento real. O teste de foto interrompe no navegador a resposta depois do commit, força recarga offline e verifica uma única foto após o retry. O teste de conflito abre dois contextos autenticados, preserva a primeira escrita e exige revisão da segunda.
 
 O tempo do ensaio de recuperação, a contagem local de avisos da auditoria npm e o resultado amostrado do axe se referem somente ao ambiente e aos dados descritos. Homologação de conta Microsoft, aparelho físico, scanner/estratégia de anexos em produção, testes de carga, PITR e documentação jurídica continuam nas pendências.
+
+## Publicação no GitHub
+
+O proprietário autorizou o envio após a verificação local. O Git HTTPS do ambiente tentou publicar como `rafael007rhf` e recebeu HTTP 403. A conexão GitHub de `macielhgustavo` confirmou permissão de escrita e foi usada para enviar os 101 arquivos versionados ao `main`. Cada blob remoto teve SHA idêntico ao blob local. Um clone limpo confirmou o mesmo SHA de árvore `78af0a15cb6060d8243b96bb3caf90a87842d89f` na primeira publicação. O workflow do GitHub Actions iniciou na publicação e seu resultado deve ser conferido antes de usar o status de CI como evidência.
+
+O `main` remoto usa commits criados pela conexão GitHub. O histórico granular dos commits locais permanece na branch `implementacao/piloto-oficina` e no bundle Git entregue separadamente. Ambos contêm a mesma árvore de arquivos na revisão publicada.
