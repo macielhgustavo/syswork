@@ -1,0 +1,188 @@
+import { readFileSync } from "node:fs";
+import { Controller, Get, Post, Body, Req, Res, Param } from "@nestjs/common";
+import type { Request, Response } from "express";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import * as c from "../../../packages/contracts";
+import { pool, setScope, transaction } from "../../../packages/db";
+import {
+  audit,
+  clearCookie,
+  digest,
+  hashPassword,
+  issueSession,
+  permit,
+  prisma,
+  rate,
+  requireThat,
+  scoped,
+  sessionHash,
+  verifyPassword,
+} from "./security";
+const dummy = hashPassword(randomBytes(32).toString("hex"));
+@Controller()
+export class Auth {
+  @Get("openapi.json") spec() {
+    return JSON.parse(readFileSync("docs/openapi.json", "utf8"));
+  }
+  @Get("health") async health() {
+    await pool.query("select 1");
+    return { status: "ok" };
+  }
+  @Post("login") async login(
+    @Body() raw: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = c.login.parse(raw);
+    await rate("ip/" + req.ip, 90);
+    await rate("email/" + input.email, 30);
+    const user = await prisma.account.findUnique({
+      where: { email: input.email },
+    });
+    const valid = await verifyPassword(
+      input.password,
+      user?.password || (await dummy),
+    );
+    requireThat(valid && user?.active, 401, "E-mail ou senha inválidos.");
+    return transaction(async (db) => {
+      const member = (
+        await db.query(
+          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where actor=$1 and m.active and o.active and b.active order by m.id limit 1",
+          [user.id],
+        )
+      ).rows[0];
+      requireThat(member, 403, "Nenhuma unidade disponível.");
+      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
+      await setScope(db, member);
+      await db.query(
+        "insert into audit(actor,action,resource,correlation) values($1,'sessao.aberta',$2,$3)",
+        [member.actor, member.id, res.getHeader("x-request-id")],
+      );
+      await issueSession(db, member.id, res);
+      return { ok: true };
+    });
+  }
+  @Get("me") async me(@Req() req: Request) {
+    return scoped(req, async (db, a) => ({
+      ...a,
+      demo: process.env.APP_MODE === "demo",
+      memberships: (
+        await db.query(
+          "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where m.actor=$1 and m.active and o.active and b.active order by o.name,b.name",
+          [a.actor],
+        )
+      ).rows,
+    }));
+  }
+  @Post("logout") async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await pool.query("delete from sessions where token=$1", [sessionHash(req)]);
+    clearCookie(res);
+    return { ok: true };
+  }
+  @Post("switch") async select(
+    @Req() req: Request,
+    @Body() raw: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { member } = z.strictObject({ member: c.uuid }).parse(raw);
+    return scoped(req, async (db, a) => {
+      const m = await db.query(
+        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where m.id=$1 and m.actor=$2 and m.active and b.active and o.active",
+        [member, a.actor],
+      );
+      requireThat(m.rowCount, 403, "Unidade indisponível.");
+      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
+      await audit(db, a, "unidade.trocada", a.member);
+      await issueSession(db, member, res);
+      return { ok: true };
+    });
+  }
+  @Post("invitations") async invite(@Req() req: Request, @Body() raw: unknown) {
+    const v = c.invite.parse(raw);
+    return scoped(req, async (db, a) => {
+      permit(a, "team");
+      const token = randomBytes(32).toString("hex");
+      await db.query(
+        "insert into invitations(email,role,token_hash,expires_at) values($1,$2,$3,now()+interval '24 hours')",
+        [v.email, v.role, digest(token)],
+      );
+      await audit(db, a, "convite.criado", null, { role: v.role });
+      return { token, tenant: a.tenant, branch: a.branch };
+    });
+  }
+  @Post("invitations/accept") async accept(
+    @Req() req: Request,
+    @Body() raw: unknown,
+  ) {
+    const v = c.redeem.parse(raw);
+    await rate("invite/" + req.ip, 60);
+    return transaction(async (db) => {
+      await setScope(db, v);
+      const invite = (
+        await db.query(
+          "select * from invitations where token_hash=$1 and redeemed_at is null and expires_at>now() for update",
+          [digest(v.token)],
+        )
+      ).rows[0];
+      requireThat(invite, 403, "Convite inválido ou expirado.");
+      let u = (
+        await db.query(
+          "select id,password,active from accounts where email=$1",
+          [invite.email],
+        )
+      ).rows[0];
+      if (u) {
+        requireThat(
+          u.active && (await verifyPassword(v.password, u.password)),
+          403,
+          "Verifique a senha da conta.",
+        );
+      } else {
+        u = (
+          await db.query(
+            "insert into accounts(email,name,password) values($1,$2,$3) returning id",
+            [invite.email, v.name, await hashPassword(v.password)],
+          )
+        ).rows[0];
+      }
+      await db.query(
+        "insert into memberships(tenant,branch,actor,role) values($1,$2,$3,$4)",
+        [v.tenant, v.branch, u.id, invite.role],
+      );
+      await db.query(
+        "insert into audit(actor,action,resource,correlation) values($1,'convite.aceito',$2,$3)",
+        [u.id, invite.id, req.res?.getHeader("x-request-id")],
+      );
+      await db.query("update invitations set redeemed_at=now() where id=$1", [
+        invite.id,
+      ]);
+      return { ok: true };
+    });
+  }
+  @Post("members/:id/revoke") async revoke(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    c.uuid.parse(id);
+    return scoped(req, async (db, a) => {
+      permit(a, "team");
+      requireThat(
+        id !== a.member,
+        422,
+        "Use outra conta administradora para revogar seu acesso.",
+      );
+      const m = await db.query(
+        "update memberships set active=false where tenant=$1 and branch=$2 and id=$3 returning id",
+        [a.tenant, a.branch, id],
+      );
+      requireThat(m.rowCount, 404, "Pessoa não encontrada.");
+      await db.query("delete from sessions where member=$1", [id]);
+      await audit(db, a, "acesso.revogado", id);
+      return { ok: true };
+    });
+  }
+}

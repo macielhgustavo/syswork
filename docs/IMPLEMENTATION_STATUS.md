@@ -1,0 +1,68 @@
+# Matriz de implementação
+
+**Decisão de release.** R0/R1 têm uma jornada executável e verificações automatizadas locais. A liberação do piloto continua BLOCKED por homologação da oficina, do aparelho e do destino Excel. R2 e R3 aguardam esse gate. A matriz registra o escopo exato de cada verificação.
+
+Estados utilizados: TODO (em backlog), IN_PROGRESS (há entrega parcial), VERIFIED (evidência executada no escopo indicado) e BLOCKED (dependência identificada). Os testes referidos abaixo são os do repositório. Resultados, regressões e ambiente estão em [Verificação](VERIFICACAO.md).
+
+## Épicos e requisitos funcionais
+
+| Épico | Requisito e estado | AC | Implementação e evidência | Comando | Bloqueio ou limite | Próximo passo |
+|---|---|---|---|---|---|---|
+| E0 | Fundação · VERIFIED local | 01,19 | Monorepo, lockfile, Compose com imagem por digest, migrations com checksum, seed idempotente, CI definida, bootstrap sem superusuário no runtime | npm ci, npm run db:migrate, npm run build, npm test | CI publicada depende do remoto | Executar o workflow na integração ao repositório |
+| E1 | RF-001 · VERIFIED no piloto local | 01,02,18 | Login, organizações e filiais, membership, cinco funções fixas, convite expirável, troca de unidade, revogação e RLS | npm test | SSO, MFA e recuperação via provedor fora da entrega | Definir provedor antes da implantação comercial |
+| E2 | RF-002 · IN_PROGRESS | 01,02,04 | Clientes e contatos, veículos e frotas, catálogo e histórico, pessoas por convite. Busca, deduplicação e inativação. CSV/XLSX com prévia, mapeamento por coluna e confirmação para clientes, veículos e serviços. Placa normalizada e exceção justificada por gestor | npm test, npm run test:e2e | Sem importação de pessoas/contatos/frotas em lote, mesclagem assistida ou editor de máscara por tenant. Importação de veículo usa frota textual; o formulário aceita vínculo relacional | Validar layout de importação e regra de placa com a oficina |
+| E3 | RF-003 · VERIFIED no fluxo demonstrado | 03–07 | OS numerada por unidade, data auditável, placa, motorista, vendedor, frota, km, serviços e quantidades, item livre, ocorrência, total, método previsto, alinhador e fotos. Editor, consulta e servidor | npm test, npm run test:e2e | Preços e catálogo fornecidos pela oficina ainda não validados | Homologar formulário com exemplar autorizado |
+| E3 | RF-004 · VERIFIED | 06,08,11 | Rascunho → aberta → atribuída → execução → revisão → conclusão; retorno para execução, cancelamento motivado e reabertura por política, com motivo, estorno e preservação das revisões | npm test, npm run test:e2e | Política da demo desabilita reabertura por padrão | Acordar política com o gestor |
+| E3 | RF-005 · VERIFIED para valores e recebimento local | 02–05,17 | Half-up por linha, quantidades em milésimos, snapshot, desconto na OS, pagamentos e estornos compensatórios | npm test, npm run test:e2e | Desconto é global na OS; sem desconto individual por linha | Confirmar necessidade de desconto por item |
+| E4/E5 | RF-006 · VERIFIED no piloto local | 01,03,12,16,18 | Fotos autenticadas normalizadas e privadas, links temporários, revisão PDF e XLSX tipado com abas OS/Itens e filtros por unidade | npm test, npm run test:e2e | Comprovantes consultados na OS; PDF não incorpora fotos. Storage local em PostgreSQL com limite de tamanho | Confirmar política de impressão e dimensionar storage |
+| E5 | RF-007 · IN_PROGRESS | 14,15,28 | Exportador XLSX real, outbox transacional, worker com lease, mock local persistente, mapeamento de colunas e reconciliação. Reprocessamento de falhas em tela | npm test, npm run test:e2e | Microsoft Graph e workbook real dependem de homologação | Confirmar se o Excel é local ou em nuvem |
+| E4 | RF-008 · IN_PROGRESS | 09–13,20 | PWA instalável, fila IndexedDB, catálogo e consultas recentes por membership, criação e edição de rascunhos, transições e fotos com replay, conflitos explícitos e bloqueio local | npm test, npm run test:e2e | Janela offline de 4 h, até 20 consultas de OS; sem garantia de execução em background, criptografia própria ou retenção sob pressão do aparelho | Executar roteiro de dispositivo e quota |
+| E5 | RF-009 · VERIFIED nos indicadores implementados | 16,17 | Painel com competência explícita, relatórios por período, serviço e responsável, mediana de duração, ranking por volume, clientes, retrabalho e exportação filtrada | npm test, npm run test:e2e | Prazo/SLA e custo não são capturados no piloto | Validar denominadores e baseline |
+| E1/E5 | RF-010 · VERIFIED para eventos do piloto | 08,14,17,18 | Eventos, correlação, histórico, exportações, configuração, recebimentos, revogação e avisos in-app por condição de OS e falhas. Fila local informa conflitos e pendências | npm test, npm run test:e2e | Avisos ativos por consulta; central multicanal e preferências em R2 | Definir retenção e supervisão |
+| E6 | Homologação · BLOCKED | 09,12,15,19,20 | Restore local com reconciliação; roteiro de campo, contingência e aceite disponíveis | npm run db:restore-drill | Aparelho físico, planilha, conta autorizada e aceite da oficina | Executar o roteiro de homologação |
+| E7 | RF-011, RF-012 · TODO | 21 | Formulários e workflows dinâmicos versionados descritos no PRD | — | Gate R1 | Implementar versionamento e simulador |
+| E8 | RF-013, RF-014, RF-015, RF-024 · TODO | 22,23 | Agenda, orçamentos, portal e comunicação comercial especificados | — | E7 e gate comercial | Iniciar por orçamento versionado e aprovação |
+| E9 | RF-016, RF-017, RF-018, RF-020 · TODO | 24,26,27 | Financeiro avançado, estoque transacional, contratos/SLA e ativos no PRD | — | Gate R2 | Implementar movimentações e concorrência |
+| E10 | RF-019, RF-021, RF-022 · TODO para plataforma avançada | 25 | Importação e Excel local cobertos em R1. DSL de automações, webhooks, planos, limites e administração SaaS permanecem em backlog | — | Gate R2 e integrações autorizadas | Priorizar integrações com demanda confirmada |
+| E11 | RF-023 e templates setoriais de RF-020 · TODO | 27 | Inteligência determinística, métricas de escala e segundo segmento previstos | — | Gates anteriores | Validar segundo segmento sem fork |
+
+## Matriz de aceitação
+
+| AC | Estado | Evidência e comando | Limite ou próximo passo |
+|---|---|---|---|
+| 01 | VERIFIED | npm test contrasta dois tenants e membership de filial, busca por placa, exportação, foto e acesso direto. Consulta runtime sem GUC retorna zero OS | Repetir por recurso novo |
+| 02 | VERIFIED | npm test rejeita mudança de preço, método de execução e recebimento por técnico, mantém consultas restritas às OS atribuídas | Manter regressão de RBAC |
+| 03 | VERIFIED | npm test e npm run test:e2e verificam R$ 150 × 1 + R$ 45 × 2 − R$ 10 = R$ 230 na prévia, banco, texto extraído do PDF e célula numérica XLSX | Validar com preços reais autorizados |
+| 04 | VERIFIED | npm test altera catálogo depois da abertura; lê snapshot original na conclusão e preserva versão PDF após reabertura | Conferir política comercial |
+| 05 | VERIFIED | npm test cobre quantidade zero, desconto inválido, total enviado pelo cliente e arredondamento half-up | Manter limites ao expandir unidades |
+| 06 | VERIFIED | npm test rejeita fechamento sem KM, método e foto quando exigidos. Técnico autorizado registra execução e revisão conclui após correção | Definir exigências do cliente |
+| 07 | VERIFIED | npm test solicita 12 OS concorrentes numa unidade e verifica números distintos | Carga de produção a medir |
+| 08 | VERIFIED | npm test cobre transição inválida, edição após fechamento, concorrência por versão e imutabilidade de documento antigo | Monitorar alterações de workflow |
+| 09 | VERIFIED | npm run test:e2e cria e edita offline, recarrega e reabre o rascunho; IDs, valores e fila sobrevivem | BLOCKED homologação de persistência em aparelho real |
+| 10 | VERIFIED | npm test repete a mesma mutationId em paralelo após resultado já aplicável; existe uma OS e um evento, payload divergente retorna 409 | Definir retenção antes de limpeza de recibos |
+| 11 | VERIFIED | npm run test:e2e usa duas sessões, edita a mesma base, apresenta conflito, exige revisão e salva a conciliação | Homologar linguagem de resolução |
+| 12 | VERIFIED | npm run test:e2e interrompe resposta da foto após commit, recarrega offline e reenvia. Uma foto persiste. npm test valida política de comprovante | BLOCKED câmera/aparelho físico |
+| 13 | VERIFIED | npm run test:e2e remove a sessão enquanto offline, reautentica e drena a fila preservada. npm test rejeita mutation com sessão revogada | Homologar aparelho compartilhado e janela offline |
+| 14 | VERIFIED | npm test induz timeout após efeito persistido, reconcilia versão e conteúdo e valida mapeamento por unidade | Workbook real em AC-15 |
+| 15 | BLOCKED | Outbox mantém fechamento independente do consumidor; nenhum workbook externo foi fornecido | Obter autorização, conta e arquivo de homologação |
+| 16 | VERIFIED | npm test lê XLSX por biblioteca independente, confere data, valores numéricos, texto iniciado por = e abas; pdftotext confere versão e valores do PDF | Homologar impressão |
+| 17 | VERIFIED | npm test confronta painel antes/depois de conclusão, cancelamento, pagamentos concorrentes e estorno repetido | Aprovar conceito de competência |
+| 18 | VERIFIED | npm test verifica convite expirado, sessão revogada, link de foto realmente expirado e troca de unidade com rotação de cookie | Definir MFA para uso comercial |
+| 19 | VERIFIED | npm run db:restore-drill restaura dump em base isolada e verifica hashes das tabelas, vínculos, foto e soma financeira | Testar backup externo e metas operacionais em staging |
+| 20 | IN_PROGRESS | npm run test:e2e usa viewport de 390 × 844, teclado no login, medição de overflow, ação sem rede, axe em painel claro e escuro no Chromium | BLOCKED leitura assistiva e validação manual física; cobertura automatizada é parcial |
+| 21 | TODO | Schema histórico de formulário dinâmico, E7 | Gate R1 |
+| 22 | TODO | Aprovação de orçamento obsoleto, E8 | Gate R1 |
+| 23 | TODO | Isolamento do portal externo, E8 | Gate R1 |
+| 24 | TODO | Reserva concorrente e cancelamento de estoque, E9 | Gate R2 |
+| 25 | TODO | DSL com limite de recursão e idempotência, E10 | Gate R2 |
+| 26 | TODO | Recorrência e SLA por calendário, E9 | Gate R2 |
+| 27 | TODO | Segundo segmento por template. Criar segunda organização da mesma oficina já funciona e é testado | Gate comercial e template setorial |
+| 28 | VERIFIED | npm test inicia processo de worker, encerra após commit do efeito e antes de confirmar, avança a lease para o ensaio e recupera sem duplicar | Repetir no provedor real quando autorizado |
+
+## Pendências operacionais e de UX
+
+O piloto permite onboarding administrativo após login e convite de funcionários. Recuperação de senha por provedor, filtros pessoais salvos, operações em lote de OS, busca local além dos registros em cache e exclusão auditada de foto não integram esta versão. Configurações sensíveis e pagamentos exigem rede. A assinatura e o portal externo dependem das decisões de R2.
+
+A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implementação desta entrega usa fila SQL e fotos privadas no banco, documentadas no ADR 001. Meta de disponibilidade, p95 em volume real, retenção LGPD, RPO/RTO, custo e ROI exigem medições e aceite específicos.
+
+**Próximo épico de liberação:** E6, homologação controlada do fluxo na oficina. Registrar modelo de aparelho, versão do navegador, tipo de Excel, matriz de permissões, numeração e políticas. O roteiro detalha conciliação diária, contingência e aceite antes de encerrar o processo anterior.

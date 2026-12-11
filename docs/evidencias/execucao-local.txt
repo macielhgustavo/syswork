@@ -1,0 +1,211 @@
+9caafc6
+v24.22.3
+11.19.1
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 459 packages in 19s
+npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @prisma/engines@7.10.1 (postinstall: node scripts/postinstall.js)
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts   prisma@7.10.1 (preinstall: node scripts/preinstall-entry.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+> syswork@0.1.0 env:init
+> node scripts/env.mjs
+
+Configuração local criada em .env com permissões 0600.
+ Network syswork_pilot_final_default  Creating
+ Network syswork_pilot_final_default  Created
+ Volume syswork_pilot_final_pgdata  Creating
+ Volume syswork_pilot_final_pgdata  Created
+ Container syswork_pilot_final-db-1  Creating
+ Container syswork_pilot_final-db-1  Created
+ Container syswork_pilot_final-db-1  Starting
+ Container syswork_pilot_final-db-1  Started
+ Container syswork_pilot_final-db-1  Waiting
+ Container syswork_pilot_final-db-1  Healthy
+postgres (PostgreSQL) 17.12
+Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)
+
+> syswork@0.1.0 db:generate
+> prisma generate --schema packages/db/prisma/schema.prisma
+
+Prisma schema loaded from packages/db/prisma/schema.prisma.
+
+✔ Generated Prisma Client (v7.10.1) to ./node_modules/@prisma/client in 54ms
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+
+
+> syswork@0.1.0 db:migrate
+> tsx packages/db/migrate.ts
+
+Aplicada 001_pilot.sql
+Aplicada 002_politicas.sql
+Aplicada 003_cadastros.sql
+Aplicada 004_integracao.sql
+Aplicada 005_revisoes.sql
+
+> syswork@0.1.0 db:seed
+> tsx packages/db/seed.ts
+
+Dados sintéticos disponíveis para aurora e horizonte.
+
+> syswork@0.1.0 db:migrate
+> tsx packages/db/migrate.ts
+
+
+> syswork@0.1.0 db:seed
+> tsx packages/db/seed.ts
+
+Dados sintéticos disponíveis para aurora e horizonte.
+
+> syswork@0.1.0 api:spec:check
+> tsx scripts/openapi.ts --check
+
+44 operações documentadas.
+
+> syswork@0.1.0 lint
+> eslint apps packages tests scripts
+
+
+> syswork@0.1.0 build
+> npm run typecheck && next build apps/web --webpack
+
+
+> syswork@0.1.0 typecheck
+> tsc --noEmit
+
+▲ Next.js 16.5.1 (webpack)
+✓ Running next.config.mjs took 13ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.0s
+  Running TypeScript ...
+  Finished TypeScript in 2.9s ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/3) ...
+✓ Generating static pages using 2 workers (3/3) in 190ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ƒ /api/v1/[...route]
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> syswork@0.1.0 test
+> node scripts/test-env.mjs integration
+
+Aplicada 001_pilot.sql
+Aplicada 002_politicas.sql
+Aplicada 003_cadastros.sql
+Aplicada 004_integracao.sql
+Aplicada 005_revisoes.sql
+Dados sintéticos disponíveis para aurora e horizonte.
+API pronta em /api/v1
+✔ AC-01/02: API, banco, busca, arquivo e exportação isolam unidades e papéis (1370.344516ms)
+✔ AC-03/04/16: snapshots preservam preço, PDF e XLSX tipados e conferidos (180.458457ms)
+✔ AC-05/06/08/11: entradas inválidas, fechamento e edições concorrentes (100.707534ms)
+✔ AC-07/10: numeração sob concorrência, replay e perda de resposta (206.67897ms)
+✔ AC-12/18: foto privada idempotente, URL expirada, revogação e contexto (1926.888732ms)
+✔ AC-17: cancelamento, recebimentos concorrentes e estorno compensatório (139.907098ms)
+✔ AC-14/28: resposta ambígua e queda depois do efeito externo (299.329632ms)
+✔ importação com mapeamento, prévia, erros por linha e replay (33.808506ms)
+✔ AC-06: política, execução atribuída, comprovante e fechamento auditado (119.727312ms)
+✔ contatos, frotas, histórico de preço, importação XLSX e relatório filtrado (264.156716ms)
+✔ AC-01/18: organização e filial por configuração, troca rotaciona sessão e sela unidade (380.154027ms)
+✔ mapeamento Excel por unidade e reconciliação de versão e conteúdo (84.960737ms)
+✔ reabertura exige política, motivo e estorno; revisão anterior continua legível (190.830403ms)
+✔ avisos refletem estado e atribuição sem duplicar a ordem (40.577428ms)
+✔ AC-03/05: centavos, arredondamento half-up e limites (3.68673ms)
+✔ AC-08: estados terminais são imutáveis (0.134743ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6061.823448
+
+> syswork@0.1.0 test:e2e
+> node scripts/test-env.mjs e2e
+
+Aplicada 001_pilot.sql
+Aplicada 002_politicas.sql
+Aplicada 003_cadastros.sql
+Aplicada 004_integracao.sql
+Aplicada 005_revisoes.sql
+Dados sintéticos disponíveis para aurora e horizonte.
+API pronta em /api/v1
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:38409
+- Network:       http://127.0.0.1:38409
+✓ Ready in 125ms
+✓ Running next.config.mjs took 12ms
+
+Running 5 tests using 1 worker
+
+(node:12511) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/browser/evidence.spec.ts:5:1 › AC-12/20: foco, contraste e foto interrompida antes da confirmação (4.0s)
+  ✓  2 tests/browser/pilot.spec.ts:35:1 › jornada da oficina: login, OS, total, execução, PDF, XLSX e painel (2.9s)
+  ✓  3 tests/browser/pilot.spec.ts:70:1 › AC-09/13/20: mobile, rascunho offline, recarga e reautenticação preservam a fila (3.1s)
+  ✓  4 tests/browser/pilot.spec.ts:118:1 › AC-11: duas sessões editam a mesma versão e a segunda apresenta conflito (4.3s)
+  ✓  5 tests/browser/pilot.spec.ts:153:1 › cadastro, busca e inativação pelo atendimento da unidade (1.7s)
+
+  5 passed (17.0s)
+
+> syswork@0.1.0 db:backup
+> bash scripts/backup.sh /tmp/syswork-pilot-final-evidence.dump
+
+Backup gravado e catálogo verificado.
+
+> syswork@0.1.0 db:restore-drill
+> node scripts/restore-drill.mjs
+
+{
+  "result": "restaurado",
+  "restoreAndVerifyMs": 280,
+  "tables": {
+    "organizations": 2,
+    "branches": 2,
+    "accounts": 8,
+    "memberships": 8,
+    "sessions": 0,
+    "invitations": 0,
+    "login_limits": 0,
+    "customers": 12,
+    "contacts": 12,
+    "fleets": 12,
+    "policies": 0,
+    "service_prices": 14,
+    "counters": 2,
+    "excel_configuration": 0,
+    "excel_mock": 0,
+    "vehicles": 12,
+    "services": 14,
+    "orders": 36,
+    "items": 36,
+    "events": 168,
+    "payments": 6,
+    "attachments": 1,
+    "revisions": 16,
+    "receipts": 0,
+    "outbox": 18,
+    "audit": 168,
+    "schema_versions": 5
+  }
+}
+found 0 vulnerabilities
+found 0 vulnerabilities

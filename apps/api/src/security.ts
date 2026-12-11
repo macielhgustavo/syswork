@@ -1,0 +1,165 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { Request, Response } from "express";
+import { compare, hash } from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import {
+  pool,
+  setScope,
+  transaction,
+  type Db,
+  type Scope,
+} from "../../../packages/db";
+import { can } from "../../../packages/domain";
+export class Fault extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public detail?: unknown,
+  ) {
+    super(message);
+  }
+}
+export function requireThat(
+  condition: unknown,
+  status: number,
+  message: string,
+  code = "REGRA",
+): asserts condition {
+  if (!condition) throw new Fault(status, code, message);
+}
+export const digest = (text: string | Buffer) =>
+  createHash("sha256").update(text).digest("hex");
+export const hashPassword = (password: string) => hash(digest(password), 12);
+export const verifyPassword = (password: string, encoded: string) =>
+  compare(digest(password), encoded);
+export const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+export type Actor = Scope & {
+  member: string;
+  name: string;
+  org: string;
+  unit: string;
+  timezone: string;
+  expires_at: Date;
+  correlation: string;
+};
+export const sessionHash = (req: Request) =>
+  digest(
+    (req.headers.cookie || "").match(
+      /(?:^|;\s*)sw_session=([a-f0-9]{64})(?:;|$)/,
+    )?.[1] || "",
+  );
+const cookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.APP_ORIGIN?.startsWith("https://"),
+  sameSite: "strict" as const,
+  path: "/",
+});
+export function clearCookie(res: Response) {
+  res.clearCookie("sw_session", cookieOptions());
+}
+export async function issueSession(db: Db, member: string, res: Response) {
+  const raw = randomBytes(32).toString("hex");
+  await db.query(
+    "insert into sessions(token,member,expires_at) values($1,$2,now()+interval '8 hours')",
+    [digest(raw), member],
+  );
+  res.cookie("sw_session", raw, { ...cookieOptions(), maxAge: 8 * 3600000 });
+}
+export async function scoped<T>(
+  req: Request,
+  fn: (db: Db, a: Actor) => Promise<T>,
+) {
+  return transaction(async (db) => {
+    const a = (
+      await db.query<Actor>(
+        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,s.expires_at
+ from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch join organizations o on o.id=m.tenant
+ where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active for share of m`,
+        [sessionHash(req)],
+      )
+    ).rows[0];
+    requireThat(a, 401, "Entre novamente para continuar.", "SESSAO");
+    if (req.get("x-syswork-member"))
+      requireThat(
+        req.get("x-syswork-member") === a.member,
+        403,
+        "A sessão pertence a outra unidade.",
+        "CONTEXTO",
+      );
+    a.correlation = String(req.res?.getHeader("x-request-id") || randomUUID());
+    await setScope(db, a);
+    await db.query("select set_config('app.actor',$1,true)", [a.actor]);
+    const local = (await db.query("select timezone from policies")).rows[0];
+    if (local) a.timezone = local.timezone;
+    return fn(db, a);
+  });
+}
+export function permit(a: Actor, action: Parameters<typeof can>[1]) {
+  requireThat(
+    can(a.role, action),
+    403,
+    "Seu perfil não permite esta ação.",
+    "PERMISSAO",
+  );
+}
+export async function audit(
+  db: Db,
+  a: Actor,
+  action: string,
+  resource: string | null,
+  detail: object = {},
+) {
+  await db.query(
+    "insert into audit(actor,action,resource,detail,correlation) values($1,$2,$3,$4,$5)",
+    [a.actor, action, resource, detail, a.correlation],
+  );
+}
+export async function rate(key: string, limit: number) {
+  const { rows } = await pool.query(
+    `insert into login_limits(key,started_at,hits) values($1,now(),1)
+ on conflict(key) do update set hits=case when login_limits.started_at<now()-interval '10 minutes' then 1 else login_limits.hits+1 end,
+ started_at=case when login_limits.started_at<now()-interval '10 minutes' then now() else login_limits.started_at end returning hits`,
+    [digest(key)],
+  );
+  requireThat(
+    rows[0].hits <= limit,
+    429,
+    "Muitas tentativas. Tente novamente em dez minutos.",
+    "LIMITE",
+  );
+}
+export async function once<T>(
+  db: Db,
+  a: Actor,
+  mutationId: string,
+  operation: string,
+  payload: unknown,
+  fn: () => Promise<T>,
+) {
+  const key = [a.member, mutationId].join("/");
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [key]);
+  const hash = digest(JSON.stringify([operation, payload]));
+  const receipt = (
+    await db.query(
+      "select digest,result from receipts where actor=$1 and id=$2",
+      [a.actor, mutationId],
+    )
+  ).rows[0];
+  if (receipt) {
+    requireThat(
+      receipt.digest === hash,
+      409,
+      "Este identificador já foi usado para outra alteração.",
+      "CONFLITO",
+    );
+    return receipt.result as T;
+  }
+  const result = await fn();
+  await db.query(
+    "insert into receipts(actor,id,digest,result) values($1,$2,$3,$4)",
+    [a.actor, mutationId, hash, result],
+  );
+  return result;
+}

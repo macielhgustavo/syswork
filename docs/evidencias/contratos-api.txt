@@ -1,0 +1,35 @@
+
+> syswork@0.1.0 test
+> node scripts/test-env.mjs integration
+
+Aplicada 001_pilot.sql
+Aplicada 002_politicas.sql
+Aplicada 003_cadastros.sql
+Aplicada 004_integracao.sql
+Aplicada 005_revisoes.sql
+Dados sintéticos disponíveis para aurora e horizonte.
+API pronta em /api/v1
+✔ AC-01/02: API, banco, busca, arquivo e exportação isolam unidades e papéis (1510.057591ms)
+✔ AC-03/04/16: snapshots preservam preço, PDF e XLSX tipados e conferidos (265.78341ms)
+✔ AC-05/06/08/11: entradas inválidas, fechamento e edições concorrentes (128.894648ms)
+✔ AC-07/10: numeração sob concorrência, replay e perda de resposta (283.437949ms)
+✔ AC-12/18: foto privada idempotente, URL expirada, revogação e contexto (1893.797156ms)
+✔ AC-17: cancelamento, recebimentos concorrentes e estorno compensatório (142.499146ms)
+✔ AC-14/28: resposta ambígua e queda depois do efeito externo (321.768316ms)
+✔ importação com mapeamento, prévia, erros por linha e replay (61.674217ms)
+✔ AC-06: política, execução atribuída, comprovante e fechamento auditado (221.366584ms)
+✔ contatos, frotas, histórico de preço, importação XLSX e relatório filtrado (278.373683ms)
+✔ AC-01/18: organização e filial por configuração, troca rotaciona sessão e sela unidade (365.654489ms)
+✔ mapeamento Excel por unidade e reconciliação de versão e conteúdo (97.366116ms)
+✔ reabertura exige política, motivo e estorno; revisão anterior continua legível (229.946802ms)
+✔ avisos refletem estado e atribuição sem duplicar a ordem (48.416435ms)
+✔ AC-03/05: centavos, arredondamento half-up e limites (3.806871ms)
+✔ AC-08: estados terminais são imutáveis (0.136875ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6480.817958

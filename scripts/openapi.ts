@@ -1,0 +1,361 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { z } from "zod";
+import { mapping } from "../packages/domain/excel";
+import { responses } from "../packages/contracts/responses";
+import * as c from "../packages/contracts";
+import { filters } from "../apps/api/src/orders";
+import { policy } from "../apps/api/src/settings";
+const s = z.string(),
+  int = z.int(),
+  id = c.uuid,
+  flag = z.boolean();
+const obj = z.strictObject;
+const body = (shape: Record<string, z.ZodType>) => obj(shape);
+const ack = obj({ ok: flag }),
+  recordId = obj({ id });
+const schemas: Record<string, z.ZodType> = {
+  Login: c.login,
+  Invitation: c.invite,
+  Accept: c.redeem,
+  CreateOrder: c.create,
+  EditOrder: c.edit,
+  Transition: c.transition,
+  Payment: c.payment,
+  Customer: c.customer,
+  Vehicle: c.vehicle,
+  Service: c.service,
+  Policy: policy,
+  Filters: filters,
+};
+const schema = (v: z.ZodType) =>
+  z.toJSONSchema(v, {
+    target: "draft-2020-12",
+    io: "input",
+    unrepresentable: "any",
+  });
+const components: Record<string, any> = Object.fromEntries(
+  Object.entries(schemas).map(([k, v]) => [k, schema(v)]),
+);
+const paths: Record<string, any> = {};
+const ref = (name: string) => ({ $ref: "#/components/schemas/" + name });
+type Spec = {
+  request?: string | z.ZodType;
+  response?: z.ZodType;
+  binary?: string;
+  public?: boolean;
+  query?: string[];
+  params?: Record<string, string[]>;
+};
+function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
+  const write = method !== "get";
+  const output = o.response ?? responses[method + " " + path];
+  if (!output && !o.binary)
+    throw Error("Resposta sem documentação: " + method + " " + path);
+  const parameters: any[] = [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({
+    name: m[1],
+    in: "path",
+    required: true,
+    schema: o.params?.[m[1]]
+      ? { type: "string", enum: o.params[m[1]] }
+      : m[1] === "version"
+        ? { type: "integer" }
+        : { type: "string", format: "uuid" },
+  }));
+  for (const name of o.query || [])
+    parameters.push({
+      name,
+      in: "query",
+      required: ["until", "sig"].includes(name),
+      schema:
+        name === "days"
+          ? { type: "integer", enum: [7, 30, 90] }
+          : name === "until" || name === "cursor"
+            ? { type: "integer" }
+            : name === "from" || name === "to"
+              ? { type: "string", format: "date" }
+              : name === "assignee" || name === "service"
+                ? { type: "string", format: "uuid" }
+                : { type: "string" },
+    });
+  if (write)
+    parameters.push({
+      name: "X-Syswork-Request",
+      in: "header",
+      required: true,
+      schema: { type: "string", const: "1" },
+    });
+  if (!o.public)
+    parameters.push({
+      name: "X-Syswork-Member",
+      in: "header",
+      required: false,
+      description: "Membership esperada. Obrigatório para o cliente de sync.",
+      schema: { type: "string", format: "uuid" },
+    });
+  const entry: any = {
+    summary,
+    operationId: method + "_" + path.replace(/[^a-z0-9]+/gi, "_"),
+    security: o.public ? [] : [{ session: [] }],
+    parameters,
+    responses: {
+      [method === "post" ? "201" : "200"]: {
+        description: "Operação concluída",
+        content: o.binary
+          ? { [o.binary]: { schema: { type: "string", format: "binary" } } }
+          : {
+              "application/json": {
+                schema: output ? schema(output) : {},
+              },
+            },
+      },
+      default: {
+        description: "Erro tipado",
+        content: { "application/json": { schema: ref("Error") } },
+      },
+    },
+  };
+  if (o.request)
+    entry.requestBody = {
+      required: true,
+      content: {
+        "application/json": {
+          schema:
+            typeof o.request === "string" ? ref(o.request) : schema(o.request),
+        },
+      },
+    };
+  (paths[path] ??= {})[method] = entry;
+}
+components.Error = {
+  type: "object",
+  required: ["code", "message", "correlationId"],
+  properties: {
+    code: { type: "string" },
+    message: { type: "string" },
+    correlationId: { type: "string", format: "uuid" },
+    detail: {},
+  },
+};
+const consent = { mutationId: id, reason: s.min(1).max(500) };
+const listFilters = ["q", "status", "from", "to", "assignee", "service"];
+endpoint("get", "/health", "Verificar conexão com PostgreSQL", {
+  public: true,
+  response: obj({ status: s }),
+});
+endpoint("get", "/openapi.json", "Ler contrato da API", { public: true });
+endpoint("post", "/login", "Abrir sessão de oito horas", {
+  public: true,
+  request: "Login",
+  response: ack,
+});
+endpoint("get", "/me", "Identidade, unidade e memberships ativas");
+endpoint("post", "/logout", "Encerrar sessão", { response: ack });
+endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {
+  request: obj({ member: id }),
+  response: ack,
+});
+endpoint("post", "/invitations", "Gerar convite de uso único por 24 horas", {
+  request: "Invitation",
+  response: obj({ token: s, tenant: id, branch: id }),
+});
+endpoint(
+  "post",
+  "/invitations/accept",
+  "Resgatar convite e validar conta existente",
+  { public: true, request: "Accept", response: ack },
+);
+endpoint("post", "/members/{id}/revoke", "Revogar associação e sessões", {
+  response: ack,
+});
+endpoint(
+  "get",
+  "/resources",
+  "Catálogo, clientes, veículos, frotas, política e equipe autorizados",
+);
+const registry = { kind: ["customers", "vehicles", "services"] };
+endpoint("post", "/registry/{kind}", "Criar cadastro na unidade", {
+  request: z.union([c.customer, c.vehicle, c.service]),
+  params: registry,
+  response: recordId,
+});
+endpoint("patch", "/registry/{kind}/{id}", "Alterar preço ou disponibilidade", {
+  request: body({ active: flag.optional(), price: c.price.optional() }),
+  params: registry,
+  response: recordId,
+});
+endpoint("get", "/customers/{id}/related", "Consultar contatos e frotas");
+const related = { kind: ["contacts", "fleets"] };
+endpoint("post", "/customers/{id}/{kind}", "Cadastrar vínculo", {
+  request: c.customer,
+  params: related,
+  response: recordId,
+});
+endpoint(
+  "patch",
+  "/customers/{id}/{kind}/{ref}",
+  "Alterar disponibilidade do vínculo",
+  { params: related, request: body({ active: flag }), response: recordId },
+);
+endpoint("get", "/services/{id}/prices", "Consultar histórico de preços");
+endpoint("post", "/imports/{kind}", "Mapear, validar e confirmar CSV ou XLSX", {
+  params: registry,
+  request: body({
+    format: z.enum(["csv", "xlsx"]),
+    delimiter: z.enum([";", ","]).optional(),
+    mapping: z.record(s, s),
+    data: s.max(1400000),
+    confirm: flag,
+    mutationId: id,
+  }),
+});
+endpoint("get", "/orders", "Consultar 50 OS por página", {
+  query: [...listFilters, "cursor"],
+});
+endpoint("post", "/orders", "Criar rascunho idempotente", {
+  request: "CreateOrder",
+});
+endpoint(
+  "get",
+  "/orders/{id}",
+  "Obter OS, itens, histórico, fotos e recebimentos",
+);
+endpoint("patch", "/orders/{id}", "Substituir dados do rascunho por versão", {
+  request: "EditOrder",
+});
+endpoint("post", "/orders/{id}/transitions", "Aplicar transição por versão", {
+  request: "Transition",
+});
+endpoint(
+  "post",
+  "/orders/{id}/reopen",
+  "Iniciar correção mantendo o PDF histórico",
+  { request: body({ ...consent, baseVersion: int.positive() }) },
+);
+endpoint(
+  "patch",
+  "/orders/{id}/execution",
+  "Atualizar dados operacionais na execução",
+  {
+    request: body({
+      mutationId: id,
+      baseVersion: int.positive(),
+      km: int.nonnegative().nullable(),
+      occurrence: s.max(2000),
+      method: c.draft.shape.method.removeDefault().optional(),
+    }),
+  },
+);
+endpoint("post", "/orders/{id}/payments", "Registrar recebimento simples", {
+  request: "Payment",
+  response: recordId,
+});
+endpoint(
+  "post",
+  "/orders/{id}/payments/{payment}/reverse",
+  "Registrar lançamento compensatório",
+  { request: body(consent), response: recordId },
+);
+endpoint(
+  "post",
+  "/orders/{id}/photos",
+  "Validar e gravar foto com UUID estável",
+  { request: body({ id, data: s.max(5600000) }), response: recordId },
+);
+endpoint(
+  "get",
+  "/orders/{id}/photos/{photo}/link",
+  "Gerar link de 60 segundos vinculado à sessão",
+  { response: obj({ url: s }) },
+);
+endpoint("get", "/orders/{id}/photos/{photo}", "Ler JPEG autorizado", {
+  query: ["until", "sig"],
+  binary: "image/jpeg",
+});
+endpoint(
+  "get",
+  "/orders/{id}/documents/{version}",
+  "Baixar PDF da revisão fechada",
+  { binary: "application/pdf" },
+);
+endpoint("get", "/exports/orders.xlsx", "Baixar workbook com abas OS e Itens", {
+  query: listFilters,
+  binary: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+});
+endpoint("get", "/dashboard", "Consultar KPIs, série diária e distribuição", {
+  query: ["days", "assignee", "service"],
+});
+endpoint(
+  "get",
+  "/reports",
+  "Consultar indicadores e rankings da coorte de abertura",
+  { query: listFilters },
+);
+endpoint("get", "/audit", "Consultar eventos da unidade");
+endpoint("get", "/integrations", "Consultar eventos do adaptador Excel local");
+endpoint("post", "/integrations/{id}/retry", "Reprocessar evento em falha", {
+  response: ack,
+});
+endpoint("get", "/settings", "Consultar política da unidade", {
+  response: policy,
+});
+endpoint("patch", "/settings", "Configurar fechamento, descontos e fuso", {
+  request: "Policy",
+  response: policy,
+});
+endpoint("post", "/organizations", "Criar organização e primeira unidade", {
+  request: body({ name: s, slug: s, unit: s, timezone: s }),
+  response: obj({ member: id }),
+});
+endpoint("post", "/branches", "Criar filial e membership administrativa", {
+  request: body({ name: s }),
+  response: obj({ member: id }),
+});
+endpoint(
+  "get",
+  "/integrations/excel/mapping",
+  "Consultar mapeamento das colunas locais",
+  { response: mapping },
+);
+endpoint(
+  "patch",
+  "/integrations/excel/mapping",
+  "Definir mapeamento para novos eventos",
+  { request: mapping, response: mapping },
+);
+endpoint(
+  "get",
+  "/integrations/excel/reconciliation",
+  "Comparar IDs, versões e conteúdo do adaptador local",
+);
+endpoint(
+  "get",
+  "/alerts",
+  "Pendências operacionais ativas sem duplicação por entidade",
+);
+const doc = {
+  openapi: "3.1.0",
+  info: {
+    title: "Syswork · API da oficina",
+    version: "0.1.0",
+    description:
+      "BRL em centavos, quantidade em milésimos, datas ISO 8601. Erros de domínio 422, conflito 409, sessão 401, permissão 403, recurso fora do escopo 404 e taxa 429.",
+  },
+  servers: [{ url: "/api/v1" }],
+  components: {
+    securitySchemes: {
+      session: { type: "apiKey", in: "cookie", name: "sw_session" },
+    },
+    schemas: components,
+  },
+  paths,
+};
+const file = "docs/openapi.json",
+  json = JSON.stringify(doc, null, 2) + "\n";
+if (process.argv.includes("--check")) {
+  if (readFileSync(file, "utf8") !== json)
+    throw Error("OpenAPI desatualizado. Execute npm run api:spec.");
+} else writeFileSync(file, json);
+console.log(
+  Object.values(paths).reduce((n, x) => n + Object.keys(x).length, 0) +
+    " operações documentadas.",
+);
