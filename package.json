@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "engines": {
-    "node": ">=22.13 <25"
+    "node": ">=22.13 <27"
   },
   "workspaces": [
     "apps/*",
@@ -81,5 +81,10 @@
     "readdir-glob": {
       "minimatch": "11.0.12"
     }
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
   }
 }

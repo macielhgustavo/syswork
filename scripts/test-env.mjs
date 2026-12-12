@@ -4,6 +4,8 @@ import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
 import { existsSync } from "node:fs";
 import net from "node:net";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import pg from "pg";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const mode = process.argv[2] || "integration";
@@ -39,9 +41,19 @@ const env = {
   PORT: String(webPort),
   NEXT_TELEMETRY_DISABLED: "1",
 };
+const require = createRequire(import.meta.url);
+// Executa o bin do pacote pelo próprio node: funciona em Linux e Windows sem shell.
+function binOf(pkg, name) {
+  const manifest = require.resolve(pkg + "/package.json");
+  const { bin } = require(manifest);
+  return join(dirname(manifest), typeof bin === "string" ? bin : bin[name]);
+}
 const children = [];
 function start(bin, args) {
-  const child = spawn(bin, args, { stdio: "inherit", env });
+  const child = spawn(process.execPath, [bin, ...args], {
+    stdio: "inherit",
+    env,
+  });
   children.push(child);
   return child;
 }
@@ -63,12 +75,12 @@ let created = false;
 try {
   await admin.query("create database " + name);
   created = true;
-  await run("node_modules/.bin/tsx", ["packages/db/migrate.ts"]);
-  await run("node_modules/.bin/tsx", ["packages/db/seed.ts"]);
-  start(process.execPath, ["--import", "tsx", "apps/api/src/main.ts"]);
+  await run(binOf("tsx", "tsx"), ["packages/db/migrate.ts"]);
+  await run(binOf("tsx", "tsx"), ["packages/db/seed.ts"]);
+  start("--import", ["tsx", "apps/api/src/main.ts"]);
   await healthy(env.API_URL + "health");
   if (mode === "e2e") {
-    start("node_modules/.bin/next", [
+    start(binOf("next", "next"), [
       "start",
       "apps/web",
       "-p",
@@ -77,9 +89,9 @@ try {
       "127.0.0.1",
     ]);
     await healthy(env.APP_ORIGIN);
-    await run("node_modules/.bin/playwright", ["test"]);
+    await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else
-    await run("node_modules/.bin/tsx", [
+    await run(binOf("tsx", "tsx"), [
       "--test",
       "tests/domain.test.ts",
       "tests/api.test.ts",
