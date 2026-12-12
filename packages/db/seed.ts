@@ -3,8 +3,135 @@ import { randomUUID } from "node:crypto";
 import { setScope, pool } from "./index";
 import { hashPassword, prisma, type Actor } from "../../apps/api/src/security";
 import { saveDraft, move } from "../../apps/api/src/orders";
+import { createVehicle, inspectTire, moveTire, registerTire } from "../../apps/api/src/frota";
 import type { State } from "../domain";
-async function seed() {
+async function seedFleet(owner: Client, password: string) {
+  const find = async (sql: string, p: unknown[]) =>
+    (await owner.query(sql, p)).rows[0]?.id as string | undefined;
+  const models: string[] = [];
+  for (const [brand, list] of Object.entries({
+    Michelin: ["X Multi Z", "X Multi D"],
+    Bridgestone: ["R268", "M840"],
+    Pirelli: ["FR85", "TH85"],
+    Goodyear: ["KMax S", "KMax D"],
+  })) {
+    const b =
+      (await find("select id from tire_brands where lower(name)=lower($1)", [brand])) ??
+      (await find("insert into tire_brands(name) values($1) returning id", [brand]))!;
+    for (const m of list)
+      models.push(
+        (await find("select id from tire_models where brand=$1 and lower(name)=lower($2)", [b, m])) ??
+          (await find("insert into tire_models(brand,name) values($1,$2) returning id", [b, m]))!,
+      );
+  }
+  const sizes: string[] = [];
+  for (const s of ["295/80 R22.5", "275/80 R22.5"])
+    sizes.push(
+      (await find("select id from tire_sizes where upper(replace(name,' ',''))=upper(replace($1,' ',''))", [s])) ??
+        (await find("insert into tire_sizes(name) values($1) returning id", [s]))!,
+    );
+  const retreader =
+    (await find("select id from retreaders where lower(name)=lower($1)", ["Recapadora Serra Azul"])) ??
+    (await find("insert into retreaders(name) values($1) returning id", ["Recapadora Serra Azul"]))!;
+
+  for (const [slug, label, unit, code] of [
+    ["rotaazul", "Transportes Rota Azul", "Filial Campinas", "RTA"],
+    ["cargasul", "Cargas Sul", "Matriz Curitiba", "CGS"],
+  ]) {
+    if ((await owner.query("select id from organizations where slug=$1", [slug])).rowCount)
+      continue;
+    const tenant = (
+      await owner.query(
+        "insert into organizations(name,slug,segment) values($1,$2,'transportadora') returning id",
+        [label + " · Demo", slug],
+      )
+    ).rows[0].id;
+    const branch = (
+      await owner.query("insert into branches(tenant,name) values($1,$2) returning id", [tenant, unit])
+    ).rows[0].id;
+    let admin!: Actor;
+    for (const [role, prefix, name] of [
+      ["admin", "admin", "Helena Prado"],
+      ["gestor_frota", "gestor", "Ana Duarte"],
+      ["borracheiro", "borracheiro", "Caio Nunes"],
+      ["financeiro", "financeiro", "Lia Matos"],
+      ["motorista", "motorista", "Davi Rocha"],
+    ]) {
+      const actor = (
+        await owner.query("insert into accounts(email,name,password) values($1,$2,$3) returning id", [
+          prefix + "@" + slug + ".example",
+          name,
+          password,
+        ])
+      ).rows[0].id;
+      const member = (
+        await owner.query(
+          "insert into memberships(tenant,branch,actor,role) values($1,$2,$3,$4) returning id",
+          [tenant, branch, actor, role],
+        )
+      ).rows[0].id;
+      if (role === "admin")
+        admin = {
+          actor, member, role, tenant, branch, name,
+          org: label + " · Demo", unit, timezone: "America/Sao_Paulo",
+          segment: "transportadora", correlation: randomUUID(), expires_at: new Date(),
+        };
+    }
+    await setScope(owner as any, admin);
+    const db = owner as any;
+    const vehicle = (kind: string, layout: string, plate: string, km: number, model: string) =>
+      createVehicle(db, admin, {
+        mutationId: randomUUID(), plate, kind: kind as any, axleLayout: layout,
+        spares: 1, odometerKm: km, brand: "Marca sintética", model, year: 2022,
+      });
+    const tire = async (fire: string, i: number, cost = 220000) =>
+      registerTire(db, admin, {
+        mutationId: randomUUID(), fireNumber: fire, model: models[i % models.length],
+        size: sizes[0], dot: "1123", life: 0, costCents: cost,
+      });
+    const move = async (id: string, version: number, type: string, extra: Record<string, unknown> = {}) =>
+      (await moveTire(db, admin, id, {
+        mutationId: randomUUID(), baseVersion: version, type: type as any,
+        costCents: 0, reason: "", ...extra,
+      } as any)).version;
+
+    const cavalo = await vehicle("cavalo", "cavalo_6x2", code + "1B23", 300000, "Cavalo sintético 6x2");
+    const carreta = await vehicle("carreta", "carreta_3e", code + "2C34", 150000, "Carreta sintética 3 eixos");
+    const truck = await vehicle("truck", "truck_6x2", code + "3D45", 50000, "Truck sintético 6x2");
+    const slots = ["1E","1D","2EE","2EI","2DI","2DE","3EE","3EI","3DI","3DE","E1"];
+    const mounted: string[] = [];
+    for (const [i, position] of slots.entries()) {
+      const t = await tire("TX-" + String(101 + i).padStart(4, "0"), i);
+      await move(t.id, t.version, "montagem", { vehicle: cavalo.id, position, odometerKm: 300000 });
+      mounted.push(t.id);
+    }
+    for (const [i, position] of ["1EE","1EI","1DI","1DE"].entries()) {
+      const t = await tire("TX-" + String(151 + i).padStart(4, "0"), i + 1);
+      await move(t.id, t.version, "montagem", { vehicle: carreta.id, position, odometerKm: 150000 });
+    }
+    for (const [i, n] of ["TX-0201", "TX-0202"].entries()) await tire(n, i);
+    // Pneu com uma recapagem concluída
+    let r = await tire("TX-0301", 2);
+    let v = await move(r.id, r.version, "montagem", { vehicle: truck.id, position: "1E", odometerKm: 50000 });
+    v = await move(r.id, v, "retirada", { odometerKm: 80000 });
+    v = await move(r.id, v, "envio_recapagem", { retreader });
+    await move(r.id, v, "retorno_recapagem", { costCents: 65000, retreader });
+    // Pneu descartado
+    r = await tire("TX-0401", 3);
+    v = await move(r.id, r.version, "montagem", { vehicle: truck.id, position: "1D", odometerKm: 80000 });
+    v = await move(r.id, v, "retirada", { odometerKm: 85000 });
+    await move(r.id, v, "descarte", { reason: "Corte lateral irrecuperável (sintético)." });
+    // Aferições: a primeira leva o hodômetro do cavalo a 412.880 km
+    const grooves = { "2DI": [18, 14, 20], "2EE": [42, 45, 40] } as Record<string, number[]>;
+    for (const [i, id] of mounted.entries()) {
+      const g = grooves[slots[i]] ?? [80 - i, 78 - i, 79 - i];
+      await inspectTire(db, admin, id, {
+        mutationId: randomUUID(), grooveExt: g[0], grooveCenter: g[1], grooveInt: g[2],
+        pressurePsi: 105 + (i % 4), odometerKm: 412880,
+      });
+    }
+  }
+}async function seed() {
   if (process.env.APP_MODE !== "demo" || !process.env.DEMO_PASSWORD)
     throw Error("Seed disponível apenas com APP_MODE=demo e DEMO_PASSWORD.");
   const owner = new Client({
@@ -196,8 +323,9 @@ async function seed() {
           );
       }
     }
+    await seedFleet(owner, password);
     await owner.query("commit");
-    console.log("Dados sintéticos disponíveis para aurora e horizonte.");
+    console.log("Dados sintéticos disponíveis para aurora, horizonte, rotaazul e cargasul.");
   } catch (e) {
     await owner.query("rollback");
     throw e;

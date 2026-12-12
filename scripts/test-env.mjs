@@ -96,6 +96,7 @@ try {
       "tests/domain.test.ts",
       "tests/frota-domain.test.ts",
       "tests/api.test.ts",
+      "tests/frota-api.test.ts",
     ]);
 } finally {
   await Promise.all(
