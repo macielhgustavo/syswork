@@ -94,6 +94,7 @@ try {
     await run(binOf("tsx", "tsx"), [
       "--test",
       "tests/domain.test.ts",
+      "tests/frota-domain.test.ts",
       "tests/api.test.ts",
     ]);
 } finally {
