@@ -10,7 +10,7 @@ import {
   type Db,
   type Scope,
 } from "../../../packages/db";
-import { can } from "../../../packages/domain";
+import { can, type Action, type Segment } from "../../../packages/domain";
 export class Fault extends Error {
   constructor(
     public status: number,
@@ -41,6 +41,7 @@ export type Actor = Scope & {
   org: string;
   unit: string;
   timezone: string;
+  segment: Segment;
   expires_at: Date;
   correlation: string;
 };
@@ -74,7 +75,7 @@ export async function scoped<T>(
   return transaction(async (db) => {
     const a = (
       await db.query<Actor>(
-        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,s.expires_at
+        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,s.expires_at
  from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch join organizations o on o.id=m.tenant
  where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active for share of m`,
         [sessionHash(req)],
@@ -96,7 +97,7 @@ export async function scoped<T>(
     return fn(db, a);
   });
 }
-export function permit(a: Actor, action: Parameters<typeof can>[1]) {
+export function permit(a: Actor, action: Action) {
   requireThat(
     can(a.role, action),
     403,

@@ -58,7 +58,10 @@
               "gestor",
               "atendimento",
               "tecnico",
-              "financeiro"
+              "financeiro",
+              "gestor_frota",
+              "borracheiro",
+              "motorista"
             ]
           }
         },
@@ -969,7 +972,10 @@
                         "gestor",
                         "atendimento",
                         "tecnico",
-                        "financeiro"
+                        "financeiro",
+                        "gestor_frota",
+                        "borracheiro",
+                        "motorista"
                       ]
                     },
                     "name": {
@@ -983,6 +989,13 @@
                     },
                     "timezone": {
                       "type": "string"
+                    },
+                    "segment": {
+                      "type": "string",
+                      "enum": [
+                        "oficina",
+                        "transportadora"
+                      ]
                     },
                     "expires_at": {
                       "type": "string",
@@ -1032,6 +1045,7 @@
                     "org",
                     "unit",
                     "timezone",
+                    "segment",
                     "expires_at",
                     "correlation",
                     "demo",
@@ -1640,7 +1654,10 @@
                               "gestor",
                               "atendimento",
                               "tecnico",
-                              "financeiro"
+                              "financeiro",
+                              "gestor_frota",
+                              "borracheiro",
+                              "motorista"
                             ]
                           }
                         },

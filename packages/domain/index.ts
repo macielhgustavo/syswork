@@ -23,20 +23,46 @@ export const roles = [
   "atendimento",
   "tecnico",
   "financeiro",
+  "gestor_frota",
+  "borracheiro",
+  "motorista",
 ] as const;
+export const segmentRoles = {
+  oficina: ["admin", "gestor", "atendimento", "tecnico", "financeiro"],
+  transportadora: [
+    "admin",
+    "gestor_frota",
+    "borracheiro",
+    "motorista",
+    "financeiro",
+  ],
+} as const;
+export type Segment = keyof typeof segmentRoles;
 export const methods = ["Pix", "Dinheiro", "Cartão", "Transferência"] as const;
 export type Role = (typeof roles)[number];
-export function can(
-  role: string,
-  action: "draft" | "catalog" | "finance" | "export" | "team" | "manage",
-) {
-  const allowed = {
+export type Action =
+  | "draft"
+  | "catalog"
+  | "finance"
+  | "export"
+  | "team"
+  | "manage"
+  | "fleet_view"
+  | "fleet_admin"
+  | "tire_move"
+  | "inspect";
+export function can(role: string, action: Action) {
+  const allowed: Record<Action, string[]> = {
     draft: ["admin", "gestor", "atendimento"],
     catalog: ["admin", "gestor"],
     finance: ["admin", "financeiro"],
-    export: ["admin", "gestor", "financeiro"],
+    export: ["admin", "gestor", "financeiro", "gestor_frota"],
     team: ["admin"],
     manage: ["admin", "gestor"],
+    fleet_view: ["admin", "gestor_frota", "borracheiro", "financeiro"],
+    fleet_admin: ["admin", "gestor_frota"],
+    tire_move: ["admin", "gestor_frota", "borracheiro"],
+    inspect: ["admin", "gestor_frota", "borracheiro"],
   };
   return allowed[action].includes(role);
 }

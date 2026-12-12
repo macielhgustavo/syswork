@@ -71,6 +71,7 @@ async function seed() {
             org: label + " · Demo",
             unit: "Unidade Central",
             timezone: "America/Sao_Paulo",
+            segment: "oficina",
             correlation: randomUUID(),
             expires_at: new Date(),
           };
