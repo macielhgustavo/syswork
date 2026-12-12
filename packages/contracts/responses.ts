@@ -85,6 +85,7 @@ export const responses: Record<string, z.ZodType> = {
     org: s,
     unit: s,
     timezone: s,
+    segment: z.enum(["oficina", "transportadora"]),
     expires_at: date,
     correlation: id,
     demo: flag,

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "engines": {
-    "node": ">=22.13 <25"
+    "node": ">=22.13 <27"
   },
   "workspaces": [
     "apps/*",
@@ -23,7 +23,7 @@
     "build": "npm run typecheck && next build apps/web --webpack",
     "test": "node scripts/test-env.mjs integration",
     "test:e2e": "node scripts/test-env.mjs e2e",
-    "test:unit": "tsx --test tests/domain.test.ts",
+    "test:unit": "tsx --test tests/domain.test.ts tests/frota-domain.test.ts",
     "db:restore-drill": "node scripts/restore-drill.mjs",
     "db:backup": "bash scripts/backup.sh",
     "api:spec": "tsx scripts/openapi.ts",
@@ -81,5 +81,10 @@
     "readdir-glob": {
       "minimatch": "11.0.12"
     }
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
   }
 }

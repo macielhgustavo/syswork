@@ -3,6 +3,7 @@ import { z } from "zod";
 import { mapping } from "../packages/domain/excel";
 import { responses } from "../packages/contracts/responses";
 import * as c from "../packages/contracts";
+import * as fr from "../packages/contracts/frota";
 import { filters } from "../apps/api/src/orders";
 import { policy } from "../apps/api/src/settings";
 const s = z.string(),
@@ -332,7 +333,60 @@ endpoint(
   "/alerts",
   "Pendências operacionais ativas sem duplicação por entidade",
 );
-const doc = {
+const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
+const fleetKinds = { kind: [...fr.catalogKinds] };
+endpoint("get", "/frota/catalog", "Catálogo comum de marcas, modelos, medidas e recapadoras", {
+  response: z.object({
+    brands: z.array(z.looseObject({ id })),
+    models: z.array(z.looseObject({ id })),
+    sizes: z.array(z.looseObject({ id })),
+    retreaders: z.array(z.looseObject({ id })),
+  }),
+});
+endpoint("post", "/frota/catalog/{kind}", "Acrescentar item ao catálogo comum (gestor de frota)", {
+  request: z.union([fr.catalogEntry.brands, fr.catalogEntry.models, fr.catalogEntry.sizes]),
+  params: fleetKinds,
+  response: recordId,
+});
+endpoint("get", "/frota/vehicles", "Listar veículos da frota própria", { response: fleetRows });
+endpoint("post", "/frota/vehicles", "Cadastrar veículo da frota própria", {
+  request: fr.fleetVehicle,
+  response: fr.idVersion,
+});
+endpoint("get", "/frota/vehicles/{id}", "Mapa de eixos com o pneu de cada posição", {
+  response: z.object({
+    vehicle: z.looseObject({ id }),
+    positions: z.array(z.looseObject({ code: s })),
+  }),
+});
+endpoint("post", "/frota/vehicles/{id}/odometer", "Registrar hodômetro manualmente", {
+  request: fr.odometer,
+  response: obj({ id, km: int }),
+});
+endpoint("get", "/frota/tires", "Listar pneus com CPK", {
+  query: ["status", "q"],
+  response: fleetRows,
+});
+endpoint("post", "/frota/tires", "Cadastrar pneu e sua primeira vida", {
+  request: fr.tireCreate,
+  response: fr.idVersion,
+});
+endpoint("get", "/frota/tires/{id}", "Detalhe do pneu: vidas, movimentações e aferições", {
+  response: z.object({
+    tire: z.looseObject({ id }),
+    lives: z.array(z.looseObject({ life: int })),
+    movements: z.array(z.looseObject({ id })),
+    inspections: z.array(z.looseObject({ id })),
+  }),
+});
+endpoint("post", "/frota/tires/{id}/movements", "Montar, rodiziar, retirar, recapar, consertar ou descartar", {
+  request: fr.tireMovement,
+  response: z.object({ id, version: int, status: s }),
+});
+endpoint("post", "/frota/tires/{id}/inspections", "Registrar aferição de sulco (3 pontos) e pressão", {
+  request: fr.tireInspection,
+  response: z.object({ id, minGroove: int, belowLegal: flag, level: s }),
+});const doc = {
   openapi: "3.1.0",
   info: {
     title: "Syswork · API da oficina",

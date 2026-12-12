@@ -1,0 +1,137 @@
+import { z } from "zod";
+import {
+  axleLayouts,
+  MAX_COST,
+  MAX_KM,
+  parseDot,
+  type MovementType,
+} from "../domain/frota";
+import { brazilianPlate, uuid } from "./index";
+
+const text = (max: number) => z.string().trim().max(max);
+const name = (max: number) => text(max).min(1, "Informe o nome.");
+const km = z.int().min(0).max(MAX_KM);
+const layouts = Object.keys(axleLayouts) as [string, ...string[]];
+
+export const fleetVehicle = z
+  .strictObject({
+    mutationId: uuid,
+    plate: z
+      .string()
+      .toUpperCase()
+      .transform((v) => v.replace(/[- ]/g, ""))
+      .pipe(z.string().regex(brazilianPlate, "Placa fora do padrão brasileiro.")),
+    kind: z.enum(["cavalo", "carreta", "truck"]),
+    axleLayout: z.enum(layouts),
+    spares: z.int().min(0).max(2).default(1),
+    odometerKm: km.nullable().default(null),
+    brand: text(60).default(""),
+    model: text(120).default(""),
+    year: z.int().min(1950).max(2100).nullable().default(null),
+  })
+  .refine((v) => axleLayouts[v.axleLayout].vehicle === v.kind, {
+    message: "A configuração de eixos não corresponde ao tipo do veículo.",
+    path: ["axleLayout"],
+  });
+
+export const odometer = z.strictObject({ mutationId: uuid, km });
+
+export const tireCreate = z.strictObject({
+  mutationId: uuid,
+  fireNumber: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9-]{1,20}$/, "Use letras, números e hífen (até 20)."),
+  model: uuid,
+  size: uuid,
+  dot: z
+    .string()
+    .trim()
+    .default("")
+    .refine((v) => {
+      if (v === "") return true;
+      try {
+        parseDot(v);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "DOT deve ter 4 dígitos: semana (01–53) e ano."),
+  life: z.int().min(0).max(9).default(0),
+  costCents: z.int().min(0).max(MAX_COST),
+  retreader: uuid.optional(),
+});
+
+const movementTypes = [
+  "montagem",
+  "rodizio",
+  "retirada",
+  "envio_recapagem",
+  "retorno_recapagem",
+  "conserto",
+  "descarte",
+] as const satisfies readonly MovementType[];
+
+export const tireMovement = z
+  .strictObject({
+    mutationId: uuid,
+    baseVersion: z.int().positive(),
+    type: z.enum(movementTypes),
+    vehicle: uuid.optional(),
+    position: z
+      .string()
+      .toUpperCase()
+      .regex(/^[0-9A-Z]{2,4}$/)
+      .optional(),
+    odometerKm: km.optional(),
+    costCents: z.int().min(0).max(MAX_COST).default(0),
+    retreader: uuid.optional(),
+    reason: text(500).default(""),
+  })
+  .superRefine((v, ctx) => {
+    const need = (ok: boolean, path: string, message: string) =>
+      ok || ctx.addIssue({ code: "custom", path: [path], message });
+    if (v.type === "montagem") {
+      need(!!v.vehicle, "vehicle", "Informe o veículo.");
+      need(!!v.position, "position", "Informe a posição.");
+      need(v.odometerKm !== undefined, "odometerKm", "Informe o hodômetro.");
+    }
+    if (v.type === "rodizio") need(!!v.position, "position", "Informe a nova posição.");
+    if (v.type === "retirada")
+      need(v.odometerKm !== undefined, "odometerKm", "Informe o hodômetro.");
+    if (v.type === "retorno_recapagem" || v.type === "conserto")
+      need(v.costCents > 0, "costCents", "Informe o custo.");
+    if (v.type === "descarte") need(v.reason.length > 0, "reason", "Informe o motivo.");
+  });
+
+export const tireInspection = z.strictObject({
+  mutationId: uuid,
+  grooveExt: z.int().min(0).max(300),
+  grooveCenter: z.int().min(0).max(300),
+  grooveInt: z.int().min(0).max(300),
+  pressurePsi: z.int().min(0).max(200),
+  odometerKm: km.optional(),
+});
+
+export const catalogKinds = ["brands", "models", "sizes", "retreaders"] as const;
+export const catalogEntry = {
+  brands: z.strictObject({ name: name(60) }),
+  models: z.strictObject({ brand: uuid, name: name(80) }),
+  sizes: z.strictObject({
+    name: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[0-9]{3}\/[0-9]{2} ?R[0-9]{2}(\.[0-9])?$/, "Ex.: 295/80 R22.5"),
+  }),
+  retreaders: z.strictObject({ name: name(80) }),
+} as const;
+
+export const tireList = z.strictObject({
+  status: z.enum(["estoque", "montado", "recapagem", "descartado"]).optional(),
+  q: text(40).optional(),
+});
+
+export const idVersion = z.object({ id: uuid, version: z.int() });
+export const rows = z.object({ rows: z.array(z.looseObject({ id: uuid })) });

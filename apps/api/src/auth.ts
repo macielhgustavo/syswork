@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import * as c from "../../../packages/contracts";
 import { pool, setScope, transaction } from "../../../packages/db";
+import { segmentRoles } from "../../../packages/domain";
 import {
   audit,
   clearCookie,
@@ -105,6 +106,11 @@ export class Auth {
     const v = c.invite.parse(raw);
     return scoped(req, async (db, a) => {
       permit(a, "team");
+      requireThat(
+        (segmentRoles[a.segment] as readonly string[]).includes(v.role),
+        422,
+        "Perfil indisponível para este tipo de empresa.",
+      );
       const token = randomBytes(32).toString("hex");
       await db.query(
         "insert into invitations(email,role,token_hash,expires_at) values($1,$2,$3,now()+interval '24 hours')",

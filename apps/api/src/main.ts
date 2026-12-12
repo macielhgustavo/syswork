@@ -22,6 +22,7 @@ import { Catalog } from "./catalog";
 import { Orders } from "./orders";
 import { Reports } from "./reports";
 import { Photos } from "./photos";
+import { Frota } from "./frota";
 import { Fault } from "./security";
 @Module({
   controllers: [
@@ -36,6 +37,7 @@ import { Fault } from "./security";
     Related,
     Excel,
     Alerts,
+    Frota,
   ],
 })
 class Api {}
