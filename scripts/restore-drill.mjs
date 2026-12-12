@@ -57,6 +57,16 @@ async function fingerprint(db) {
     "receipts",
     "outbox",
     "audit",
+    "tire_brands",
+    "tire_models",
+    "tire_sizes",
+    "retreaders",
+    "tires",
+    "tire_lives",
+    "tire_movements",
+    "tire_inspections",
+    "odometer_readings",
+    "benchmark_consents",
     "schema_versions",
   ]) {
     const key =
@@ -72,7 +82,9 @@ async function fingerprint(db) {
                 ? "name"
                 : table === "receipts"
                   ? "tenant,branch,actor,id"
-                  : "id";
+                  : table === "tire_lives"
+                    ? "tenant,tire,life"
+                    : "id";
     const rows = (
       await db.query(
         "select row_to_json(t)::text record from (select * from " +
@@ -172,6 +184,12 @@ try {
       )
     ).rows[0].n;
     if (bad) throw Error("Subtotal divergente.");
+    const lives = (
+      await restored.query(
+        "select count(*)::int n from tires t where t.life<>(select max(l.life) from tire_lives l where l.tire=t.id)",
+      )
+    ).rows[0].n;
+    if (lives) throw Error("Vida do pneu divergente das vidas registradas.");
     console.log(
       JSON.stringify(
         {
