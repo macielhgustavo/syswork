@@ -341,18 +341,21 @@ export async function inspectTire(
       a.actor,
     ],
   );
-  const warn =
-    (await db.query("select tire_warn_groove w from policies")).rows[0]?.w ?? 50;
+  const warn = await warningGroove(db);
   await audit(db, a, "pneu.aferido", id, { min: result.minGroove });
   return {
     id,
     minGroove: result.minGroove,
     belowLegal: result.belowLegal,
-    level: result.belowLegal ? "critico" : result.minGroove < warn ? "atencao" : "ok",
+    level: level(result.minGroove, warn),
   };
 }
 
-const level = (min: number | null, warn = 50) =>
+async function warningGroove(db: Db): Promise<number> {
+  return (await db.query("select tire_warn_groove w from policies")).rows[0]?.w ?? 50;
+}
+
+const level = (min: number | null, warn: number) =>
   min === null ? null : min < LEGAL_MIN_GROOVE ? "critico" : min < warn ? "atencao" : "ok";
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
@@ -364,11 +367,11 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
  left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
  left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
 
-function withCpk(r: any) {
+function withCpk(r: any, warn: number) {
   return {
     ...r,
     cpk: cpk(r.cost, r.km),
-    level: level(r.min_groove),
+    level: level(r.min_groove, warn),
   };
 }
 
@@ -440,18 +443,17 @@ export class Frota {
         )
       ).rows[0];
       requireThat(vehicle, 404, "Veículo não encontrado.");
+      const warn = await warningGroove(db);
       const tires = (
         await db.query(tireSelect + " where t.vehicle=$1 and t.status='montado'", [id])
-      ).rows.map(withCpk);
-      const warn =
-        (await db.query("select tire_warn_groove w from policies")).rows[0]?.w ?? 50;
+      ).rows.map((r) => withCpk(r, warn));
       return {
         vehicle,
         positions: positionsOf(vehicle.axle_layout, vehicle.spares).map((p) => {
           const t = tires.find((x: any) => x.position === p.code);
           return {
             ...p,
-            tire: t ? { ...t, level: level(t.min_groove, warn) } : null,
+            tire: t ?? null,
           };
         }),
       };
@@ -478,6 +480,7 @@ export class Frota {
   @Get("tires") async tires(@Req() req: Request, @Query() raw: unknown) {
     const q = f.tireList.parse(raw);
     return fleet(req, "fleet_view", async (db) => {
+      const warn = await warningGroove(db);
       const like = "%" + (q.q ?? "").replace(/[\\%_]/g, "\\$&") + "%";
       const rows = (
         await db.query(
@@ -486,7 +489,7 @@ export class Frota {
  order by t.fire_number limit 200`,
           [q.status ?? null, like],
         )
-      ).rows.map(withCpk);
+      ).rows.map((r) => withCpk(r, warn));
       return { rows };
     });
   }
@@ -518,7 +521,7 @@ export class Frota {
         })),
       );
       return {
-        tire: withCpk(tire),
+        tire: withCpk(tire, await warningGroove(db)),
         lives: result.byLife,
         movements: (
           await db.query(
