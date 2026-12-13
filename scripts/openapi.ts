@@ -363,6 +363,10 @@ endpoint("post", "/frota/vehicles/{id}/odometer", "Registrar hodômetro manualme
   request: fr.odometer,
   response: obj({ id, km: int }),
 });
+endpoint("post", "/frota/vehicles/{id}/tire-swaps", "Trocar dois pneus montados no veículo pelas posições e versões atuais", {
+  request: fr.tireSwap,
+  response: fr.tireSwapResult,
+});
 endpoint("get", "/frota/tires", "Listar pneus com CPK", {
   query: ["status", "q"],
   response: fleetRows,
@@ -386,7 +390,8 @@ endpoint("post", "/frota/tires/{id}/movements", "Montar, rodiziar, retirar, reca
 endpoint("post", "/frota/tires/{id}/inspections", "Registrar aferição de sulco (3 pontos) e pressão", {
   request: fr.tireInspection,
   response: z.object({ id, minGroove: int, belowLegal: flag, level: s }),
-});const doc = {
+});
+const doc = {
   openapi: "3.1.0",
   info: {
     title: "Syswork · API da oficina",

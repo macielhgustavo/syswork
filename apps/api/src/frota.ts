@@ -212,6 +212,100 @@ export async function registerTire(
   return { id: tire.id as string, version: 1 };
 }
 
+type Mounted = Extract<Tire, { status: "montado" }>;
+type Vehicle = Awaited<ReturnType<typeof lockVehicle>>;
+
+async function freeSlot(db: Db, vehicle: Vehicle, position: string) {
+  rule(() => positionOf(vehicle.axle_layout, vehicle.spares, position));
+  const busy = await db.query(
+    "select 1 from tires where vehicle=$1 and position=$2 and status='montado'",
+    [vehicle.id, position],
+  );
+  requireThat(!busy.rowCount, 409, "Já existe um pneu nesta posição.", "OCUPADA");
+}
+
+async function rotate(
+  db: Db,
+  a: Actor,
+  vehicle: Vehicle,
+  v: { mutationId: string; odometerKm?: number; reason: string },
+  tire: Mounted,
+  destination: string,
+  peer?: Mounted,
+) {
+  const boundary = v.odometerKm ?? vehicle.odometer_km;
+  const plan = (t: Mounted, to: string) => ({
+    tire: t,
+    to,
+    period: rule(() => rotationKm(
+      positionOf(vehicle.axle_layout, vehicle.spares, t.position),
+      positionOf(vehicle.axle_layout, vehicle.spares, to),
+      t.mounted_km, boundary,
+    )),
+  });
+  const first = plan(tire, destination);
+  const second = peer && plan(peer, tire.position);
+  if (!peer) await freeSlot(db, vehicle, destination);
+  if (v.odometerKm !== undefined)
+    await setOdometer(db, a, vehicle, v.odometerKm, "movimentacao");
+
+  // tires_slot é imediato. Liberar a segunda vaga em estado válido, sem
+  // publicar retirada, fechar vida ou consumir uma versão intermediária.
+  if (peer)
+    await db.query(
+      "update tires set status='estoque',vehicle=null,position=null,mounted_km=null where id=$1",
+      [peer.id],
+    );
+
+  async function apply({ tire: t, to, period }: ReturnType<typeof plan>, other?: string) {
+    if (period.kmRun !== null)
+      await db.query(
+        "update tire_lives set km=km+$3 where tire=$1 and life=$2",
+        [t.id, t.life, period.kmRun],
+      );
+    const updated = await db.query<{ id: string; version: number; position: string }>(
+      `update tires set status='montado',vehicle=$2,position=$3,mounted_km=$4,version=version+1
+       where id=$1 returning id,version,position`,
+      [t.id, vehicle.id, to, period.mountedKm],
+    );
+    const movement = await db.query(
+      `insert into tire_movements(tire,type,life,vehicle,from_position,to_position,odometer_km,km_run,reason,actor)
+       values($1,'rodizio',$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+      [t.id, t.life, vehicle.id, t.position, to, period.kmRun === null ? v.odometerKm ?? null : boundary,
+        period.kmRun, v.reason, a.actor],
+    );
+    await audit(db, a, "pneu.rodizio", t.id, {
+      from: t.status, to: t.status, vehicle: vehicle.id, life: t.life,
+      fromPosition: t.position, toPosition: to, version: updated.rows[0].version,
+      mutationId: v.mutationId, movement: movement.rows[0].id, other,
+    });
+    return updated.rows[0];
+  }
+  const result = await apply(first, peer?.id);
+  return {
+    correlationId: a.correlation,
+    first: result,
+    second: second && await apply(second, tire.id),
+  };
+}
+
+async function swapTires(db: Db, a: Actor, id: string, v: Input<typeof f.tireSwap>) {
+  const [first, second] = await lockTires(db, [v.first, v.second]);
+  requireThat(first.status === "montado" && second.status === "montado", 422, "Monte os dois pneus antes da troca.");
+  requireThat(
+    first.vehicle === id && second.vehicle === id,
+    422, "Os dois pneus devem pertencer ao veículo informado.",
+  );
+  const vehicle = await lockVehicle(db, id);
+  for (const occupant of [v.first, v.second])
+    rule(() => positionOf(vehicle.axle_layout, vehicle.spares, occupant.position));
+  requireThat(
+    first.position === v.first.position && second.position === v.second.position,
+    409, "As posições atuais divergem do mapa informado.", "CONFLITO",
+  );
+  return rotate(db, a, vehicle, v, first, second.position, second);
+}
+
 export async function moveTire(
   db: Db,
   a: Actor,
@@ -232,18 +326,9 @@ export async function moveTire(
     reason: v.reason,
     actor: a.actor,
   };
-  const freeSlot = async (vehicle: { id: string; axle_layout: string; spares: number }, position: string) => {
-    rule(() => positionOf(vehicle.axle_layout, vehicle.spares, position));
-    const busy = await db.query(
-      "select 1 from tires where vehicle=$1 and position=$2 and status='montado'",
-      [vehicle.id, position],
-    );
-    requireThat(!busy.rowCount, 409, "Já existe um pneu nesta posição.", "OCUPADA");
-  };
-
   if (v.type === "montagem") {
     const vehicle = await lockVehicle(db, v.vehicle!);
-    await freeSlot(vehicle, v.position!);
+    await freeSlot(db, vehicle, v.position!);
     await setOdometer(db, a, vehicle, v.odometerKm!, "movimentacao");
     Object.assign(set, {
       vehicle: vehicle.id,
@@ -259,34 +344,12 @@ export async function moveTire(
     requireThat(tire.status === "montado", 422, "Pneu não montado.");
     const vehicle = await lockVehicle(db, tire.vehicle);
     requireThat(
-      !v.vehicle || v.vehicle === tire.vehicle,
+      !v.vehicle || v.vehicle.toLowerCase() === tire.vehicle,
       422,
       "O rodízio acontece no mesmo veículo. Para trocar de veículo, retire e monte.",
     );
-    requireThat(v.position !== tire.position, 422, "O pneu já está nesta posição.");
-    await freeSlot(vehicle, v.position!);
-    if (v.odometerKm !== undefined)
-      await setOdometer(db, a, vehicle, v.odometerKm, "movimentacao");
-    const period = rule(() => rotationKm(
-      positionOf(vehicle.axle_layout, vehicle.spares, tire.position),
-      positionOf(vehicle.axle_layout, vehicle.spares, v.position!),
-      tire.mounted_km, vehicle.odometer_km,
-    ));
-    if (period.kmRun !== null) {
-      await db.query(
-        "update tire_lives set km=km+$3 where tire=$1 and life=$2",
-        [id, tire.life, period.kmRun],
-      );
-      set.mounted_km = period.mountedKm;
-      movement.km_run = period.kmRun;
-    }
-    set.position = v.position;
-    Object.assign(movement, {
-      vehicle: vehicle.id,
-      from_position: tire.position,
-      to_position: v.position,
-      odometer_km: period.kmRun !== null ? vehicle.odometer_km : v.odometerKm ?? null,
-    });
+    const { first } = await rotate(db, a, vehicle, v, tire, v.position!);
+    return { id, version: first.version, status };
   } else if (v.type === "retirada") {
     requireThat(tire.status === "montado", 422, "Pneu não montado.");
     const vehicle = await lockVehicle(db, tire.vehicle);
@@ -521,6 +584,18 @@ export class Frota {
         await audit(db, a, "veiculo.hodometro", id, { km: v.km });
         return { id, km: v.km };
       }),
+    );
+  }
+
+  @Post("vehicles/:id/tire-swaps") async swap(
+    @Req() req: Request,
+    @Param("id") rawId: string,
+    @Body() raw: unknown,
+  ) {
+    const id = uuid.parse(rawId).toLowerCase();
+    const v = f.tireSwap.parse(raw);
+    return fleet(req, "tire_move", (db, a) =>
+      once(db, a, v.mutationId, "frota.troca", [id, v], () => swapTires(db, a, id, v)),
     );
   }
 

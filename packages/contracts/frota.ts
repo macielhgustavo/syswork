@@ -12,6 +12,7 @@ import { brazilianPlate, uuid } from "./index";
 const text = (max: number) => z.string().trim().max(max);
 const name = (max: number) => text(max).min(1, "Informe o nome.");
 const km = z.int().min(0).max(MAX_KM);
+const position = z.string().toUpperCase().regex(/^[0-9A-Z]{2,4}$/);
 const layouts = Object.keys(axleLayouts) as [string, ...string[]];
 
 export const fleetVehicle = z
@@ -80,11 +81,7 @@ export const tireMovement = z
     baseVersion: z.int().positive(),
     type: z.enum(movementTypes),
     vehicle: uuid.optional(),
-    position: z
-      .string()
-      .toUpperCase()
-      .regex(/^[0-9A-Z]{2,4}$/)
-      .optional(),
+    position: position.optional(),
     odometerKm: km.optional(),
     costCents: z.int().min(0).max(MAX_COST).default(0),
     retreader: uuid.optional(),
@@ -108,6 +105,21 @@ export const tireMovement = z
       need(!v.retreader, "retreader", "Recapadora só se aplica à recapagem.");
     if (v.type === "descarte") need(v.reason.length > 0, "reason", "Informe o motivo.");
   });
+
+const occupant = z.strictObject({ id: uuid, baseVersion: z.int().positive(), position });
+export const tireSwap = z.strictObject({
+  mutationId: uuid,
+  first: occupant,
+  second: occupant,
+  odometerKm: km.optional(),
+  reason: text(500).default(""),
+}).refine((v) => v.first.id.toLowerCase() !== v.second.id.toLowerCase()
+  && v.first.position !== v.second.position, "Informe dois pneus e posições distintos.");
+
+const swapped = z.strictObject({ id: uuid, version: z.int().positive(), position });
+export const tireSwapResult = z.strictObject({
+  correlationId: uuid, first: swapped, second: swapped,
+});
 
 export const tireInspection = z.strictObject({
   mutationId: uuid,
