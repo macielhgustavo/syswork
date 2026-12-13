@@ -220,3 +220,26 @@ test("F1: catálogo comum, auditoria e consentimento", async () => {
   const consent = await admin.query("select count(*)::int n from benchmark_consents");
   assert.equal(consent.rows[0].n, 0, "nenhum dado entra no benchmark sem consentimento");
 });
+
+test("F1: estepe não acumula km e rodízio preserva somente rodagem", async () => {
+  const v = await ok(manager, "frota/vehicles", "POST", newVehicle("QXZ9A93", 10000));
+  const t = await mk(manager, "ESTEPE-1");
+  const endpoint = "frota/tires/" + t.id;
+  const movement = endpoint + "/movements";
+  let version = (await ok(tireman, movement, "POST", move(t.version, "montagem", { vehicle: v.id, position: "E1", odometerKm: 10000 }))).version;
+  await ok(tireman, "frota/vehicles/" + v.id + "/odometer", "POST", { mutationId: id(), km: 20000 });
+  let d = await ok(manager, endpoint);
+  assert.deepEqual([d.tire.km, d.tire.cpk], [0, null]);
+  version = (await ok(tireman, movement, "POST", move(version, "rodizio", { position: "1E" }))).version;
+  await ok(tireman, "frota/vehicles/" + v.id + "/odometer", "POST", { mutationId: id(), km: 25000 });
+  d = await ok(manager, endpoint);
+  assert.equal(d.tire.km, 5000);
+  version = (await ok(tireman, movement, "POST", move(version, "rodizio", { position: "E1", odometerKm: 26000 }))).version;
+  await ok(tireman, "frota/vehicles/" + v.id + "/odometer", "POST", { mutationId: id(), km: 30000 });
+  d = await ok(manager, endpoint);
+  assert.deepEqual([d.tire.km, d.lives[0].km], [6000, 6000]);
+  await ok(tireman, movement, "POST", move(version, "retirada", { odometerKm: 31000 }));
+  d = await ok(manager, endpoint);
+  assert.deepEqual([d.tire.km, d.lives[0].km], [6000, 6000]);
+  assert.equal(d.movements.find((m: any) => m.type === "retirada").km_run, 0);
+});
