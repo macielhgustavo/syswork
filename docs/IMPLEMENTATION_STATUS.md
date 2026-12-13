@@ -1,5 +1,16 @@
 # Matriz de implementação
 
+## F1.1 · Integridade do domínio de pneus
+
+| Entrega | Estado e evidência | Limite |
+|---|---|---|
+| Rodízio entre duas vagas ocupadas e manutenção da rota de vaga livre | VERIFIED local. [ADR 003](adr/003-rodizio-atomico.md), contratos, OpenAPI e API NestJS | Mesmo veículo próprio ativo. Integração HTTP |
+| Estados, posições, vidas, estepes, hodômetro, sulcos e CPK | VERIFIED local. Domínio e consultas com PostgreSQL 17 em `npm test` | [Diagnóstico do legado](../scripts/diagnostico-pneus.sql) separado e sem alterações automáticas |
+| Concorrência, isolamento, recibo e rollback | VERIFIED local. Duas empresas sintéticas, bloqueios observados no banco, auditorias correlacionadas e exceção após escrita do recibo | Medir filas com carga representativa |
+| Operação em campo | BLOCKED até [homologação da transportadora](runbooks/homologacao.md) | Conferência física, validação dos procedimentos e aceite dos responsáveis |
+
+O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os critérios de CI. Para o aceite técnico, exigir sucesso do [workflow do mesmo SHA](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao), inclusive restauração. Escopo encerrado na F1.1. A matriz do piloto de oficina segue abaixo.
+
 **Decisão de release.** R0/R1 têm uma jornada executável e verificações automatizadas locais. A liberação do piloto continua BLOCKED por homologação da oficina, do aparelho e do destino Excel. R2 e R3 aguardam esse gate. A matriz registra o escopo exato de cada verificação.
 
 Estados utilizados: TODO (em backlog), IN_PROGRESS (há entrega parcial), VERIFIED (evidência executada no escopo indicado) e BLOCKED (dependência identificada). Os testes referidos abaixo são os do repositório. Resultados, regressões e ambiente estão em [Verificação](VERIFICACAO.md).

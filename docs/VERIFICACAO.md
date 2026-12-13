@@ -1,5 +1,31 @@
 # Registro de verificação
 
+## F1.1 · Execução local de 13/12/2026
+
+Base confirmada no GitHub em `507f8a99a13616c1fe621a90cb0ec811060b145a`, com [CI de referência aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49139634885). Revisão de código ensaiada em `14983e5`. Node 24.22.3, npm 11.19.1, PostgreSQL 17.12 em volume novo do Compose e Chromium 156.0.8078.79. Apenas dados sintéticos. A integração e o navegador criaram bases descartáveis distintas.
+
+| Verificação | Resultado observado |
+|---|---|
+| `npm ci`, `npm run env:init`, `docker compose up -d --wait`, `npm run db:generate` | Instalação reproduzível e serviço saudável |
+| `npm run db:migrate` e `npm run db:seed` | Atualização de 006 para 007 com 38 pneus existentes. Repetição bem-sucedida. As suítes também partiram de base vazia |
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados, incluindo build de produção Next.js |
+| `npm run api:spec:check` | 56 operações. Arquivo gerado confere |
+| `npm run test:unit` | 13 aprovados |
+| `npm test` | 51 aprovados, incluindo os 13 unitários. Zero falhas, cancelamentos ou testes pulados |
+| `npm run test:e2e` | 5 aprovados no Chromium em 17,1 s. Regressão da interface da oficina. A troca de pneus é testada via HTTP e PostgreSQL |
+| `npm run db:restore-drill` | 448 ms na restauração e verificação após uma troca sintética 1E ↔ E1 pela API com replay. Hashes reconciliados, incluindo 38 pneus, 40 vidas, 84 movimentos, 22 aferições, 67 leituras, 281 auditorias e um recibo |
+| `npm audit --omit=dev` | Zero vulnerabilidades reportadas pelo registro nessa consulta |
+
+### Evidência e limites
+
+- `tests/frota-domain.test.ts` cobre os dois sentidos das trocas, validade do mapa, hodômetro, retirada e CPK agregado. `tests/frota-api.test.ts` confronta a resposta, o mapa, o detalhe e o banco. Há casos de versões vencidas, empresas diferentes, veículo inativo, posições inválidas, descarte, replay e corpo divergente.
+- As disputas usam conexões independentes e `pg_blocking_pids` para confirmar espera antes de liberar o bloqueio. Incluem ordens iguais e inversas, montagem, retirada, aferição, leitura manual, envio, retorno e descarte. A aferição com versão desatualizada é recusada. Sem versão, o teste confere o estado sob bloqueio.
+- Um trigger de teste em `AFTER INSERT` no recibo só entra na barreira após localizar dois movimentos vinculados às duas auditorias. Outra conexão vê o original. A exceção intencional produz um log `api.error` e HTTP 500. O teste compara integralmente pneus, versões, vidas, movimentos, veículo, leituras, auditoria, recibo e detalhe com CPK. A mesma intenção pode ser reenviada após remover a falha.
+- Na demo criada antes da 007, o diagnóstico encontrou quatro fechamentos com horários empatados, em TX-0301 e TX-0401 das duas empresas. Os eventos do seed anterior compartilhavam o horário inicial da transação. Foram classificados como insuficientes para ordenar pelo horário e preservados. O seed novo e operações válidas passaram no diagnóstico sob RLS. Casos artificiais das três classes estão cobertos. Não houve consulta a dados de produção.
+- Para reproduzir o ensaio de restore com troca, usar a demo local, gestor de Rota Azul, placa RTA1B23 e os ocupantes de 1E e E1 do mapa inicial. Informar 412980 km, enviar o mesmo corpo duas vezes, encerrar a sessão e executar o drill. O CI usa o seed padrão em volume novo. A duração local não constitui RTO de produção.
+
+A execução de referência cobre a base anterior. Conferir o SHA da entrega no [GitHub Actions da branch](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao) e registrar o aceite operacional conforme o [runbook do piloto](runbooks/homologacao.md).
+
 ## Resultado da execução local
 
 Em 11/12/2026, a instalação em checkout separado usou Node 24.22.3, npm 11.19.1, PostgreSQL 17.12 em um novo volume Docker e Chromium 156.0.8078.79. A execução integrada incluiu API e banco reais e o build de produção do Next.js. Os testes que requerem falha externa usam o adaptador Excel explicitamente demonstrativo.

@@ -63,3 +63,15 @@ Serviço de teste B;24,00
 Em erro de campo ou regra (422), corrija os campos indicados ou abra a fila para revisar o rascunho. Conflito (409) indica versão, preço ou cadastro divergente. A aplicação preserva a mutação local e apresenta o estado atual. Sessão expirada (401) exige novo login. Falta de permissão (403) requer atuação de um perfil autorizado. Um recurso fora da unidade pode responder 404. Ao solicitar suporte, informe o identificador de correlação, sem compartilhar senhas ou fotos reais.
 
 A fila e o processo de recuperação estão detalhados em [Sincronização](runbooks/sync.md). O uso em campo depende dos ensaios de [Homologação](runbooks/homologacao.md).
+
+## Transportadoras · pneus e rodízio
+
+A F1.1 está disponível pela API de frota. O roteiro pressupõe um cliente autorizado da integração. Administrador, gestor de frota e borracheiro podem movimentar e aferir. Financeiro consulta. Motorista e perfis da oficina não executam a operação.
+
+1. Confira a empresa e a filial da sessão. Leia o mapa do veículo e compare placa, números de fogo, posições e versões com a intervenção física. E1 e E2 são estepes quando previstos na configuração de eixos.
+2. Para destino livre, use a movimentação de rodízio de um pneu. Para duas vagas ocupadas no mesmo veículo, envie a troca com as duas posições **atuais** e suas versões. Informe a leitura real do painel. Para outro veículo, registre retirada e montagem.
+3. Confira no mapa os dois números de fogo invertidos e as duas versões incrementadas. Guarde a correlação e confira uma movimentação por pneu. Se perder a resposta, reenvie exatamente o mesmo comando com o mesmo identificador e a mesma conta e filial.
+4. Em conflito 409, recarregue o mapa e confira a situação física antes de iniciar uma nova operação. Em erro 422, revise o estado, o eixo, a leitura e a vida. Se faltar referência histórica, preserve o registro e encaminhe ao gestor. Uma troca física já feita exige conciliação antes de outro lançamento.
+5. Aferir com o mapa atualizado e enviar a versão observada. Registre os três sulcos em décimos de milímetro e a pressão em psi. Vale o menor sulco. Abaixo de 1,6 mm é crítico. A partir desse valor e abaixo do aviso da filial é atenção. Na nova vida, a leitura anterior permanece no histórico.
+
+Um estepe não ganha km. Uma troca entre posições de rodagem mantém o período aberto. Na passagem de ou para estepe, a leitura separa os períodos. Na ausência de leitura explícita, o rodízio usa o último valor registrado. Evite essa opção se o veículo se deslocou. Montagem e retirada exigem a leitura. CPK nulo indica falta de distância ou de referência confiável. Com `km_incomplete`, o total exibido contém apenas os períodos contabilizados. Registre a divergência no [roteiro do piloto](runbooks/homologacao.md).

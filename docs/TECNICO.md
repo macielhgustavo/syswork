@@ -57,3 +57,31 @@ BRL usa centavos inteiros. Quantidade usa milésimos, representação 1000 para 
 ## Dependências e ativos
 
 Versões diretas são exatas em package.json. O lockfile fixa a árvore. Próximas atualizações devem repetir instalações limpas e as três suítes. Next/React/Nest, pg, Zod, Sharp, Prisma, PDFKit e leitores/escritores XLSX têm suas licenças distribuídas nos pacotes. Geist é hospedada no projeto através de Fontsource; ícones são Lucide. A foto da tela de login é o ativo Unsplash photo-1486262715619-67b85e0b08d3, obtido de https://images.unsplash.com/photo-1486262715619-67b85e0b08d3. O cliente carrega a cópia local. Sem provedor pago ou assinatura técnica exigida para a demo. Custos de produção dependem de volume, hospedagem, storage, backup e suporte.
+
+## F1.1 · Integridade do domínio de pneus
+
+A [ADR 003](adr/003-rodizio-atomico.md) descreve o protocolo transacional. Aplicar a migration 007 com o migrador usual antes de habilitar a API atualizada. O índice parcial de ocupação, as políticas FORCE RLS e as permissões de runtime continuam ativos. A FK da vida atual é diferida até o commit para permitir cadastrar o pneu e a primeira vida na mesma transação. As FKs de eventos referenciam empresa, pneu e vida. As constraints novas usam `NOT VALID` para proteger escritas sem impor uma correção em massa. Medir tempo de lock e validar o legado em ambiente autorizado antes de `VALIDATE CONSTRAINT`.
+
+### Integração HTTP
+
+Usar a sessão da transportadora e `X-Syswork-Request: 1`. Confirmar a membership com `X-Syswork-Member`. Partir de `GET /api/v1/frota/vehicles/{id}`. Em `POST /api/v1/frota/vehicles/{id}/tire-swaps`, trocar os UUIDs sintéticos pelos retornados no mapa e gerar um mutationId por intenção.
+
+```json
+{
+  "mutationId": "d460cebb-86e7-4716-bf70-6845409597bc",
+  "first":  { "id": "256fb815-0f11-486b-bbcc-43238cf6738d", "baseVersion": 2, "position": "1E" },
+  "second": { "id": "ccd05a93-f24b-4094-8117-23bdaa2535a8", "baseVersion": 4, "position": "E1" },
+  "odometerKm": 125000,
+  "reason": "Rodízio programado"
+}
+```
+
+HTTP 201 traz `first` em E1 na versão 3, `second` em 1E na versão 5 e `correlationId` da operação original. O cabeçalho de correlação do retry identifica a nova chamada. O recibo conserva a resposta original. Um identificador fora da empresa fica invisível sob RLS. Os erros previstos incluem 403 por perfil ou segmento, 404 por pneu ausente, 409 por versão/posição divergente ou mutationId reutilizado e 422 por dados ou estado inválidos. O contrato completo está em [OpenAPI](openapi.json).
+
+`POST /api/v1/frota/tires/{id}/movements` preserva o rodízio para destino livre. Custo positivo de movimento cabe a conserto ou retorno de recapagem. A vida 9 é a última e impede novo envio. Em `POST /api/v1/frota/tires/{id}/inspections`, enviar `baseVersion` sempre que a coleta vier de um mapa previamente carregado. Clientes antigos podem omiti-la. A leitura corrente filtra pela vida atual e usa o limite da filial, com padrão de 50 décimos de mm.
+
+### Quilometragem e verificações
+
+Cada vida guarda custos em centavos e km encerrados. As consultas adicionam a distância aberta uma vez à vida atual e ao total da carcaça. O limite de 10 milhões de km vale por vida e para a leitura do hodômetro. Uma carcaça pode somar as vidas de 0 a 9. O CPK em milésimos de centavo por km usa arredondamento half-up sobre custo total × 1000 dividido pelos km. Sem distância, retorna nulo.
+
+A consulta confere o último marco de montagem ou mudança de condição. Em caso de ausência, empate de marcos, leitura incoerente ou transição histórica incompleta, `km_incomplete` indica que a projeção do período foi suspensa. A lista, o mapa e o detalhe omitem o CPK nessa situação. O histórico fechado permanece registrado. O [runbook](runbooks/homologacao.md) descreve o diagnóstico e as evidências para reconciliação. O limite de listagem de 200 pneus e os históricos de 100 movimentos e 20 aferições no detalhe não limitam a consulta SQL de diagnóstico.
