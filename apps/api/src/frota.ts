@@ -228,17 +228,30 @@ export async function moveTire(
     await freeSlot(vehicle, v.position!);
     if (v.odometerKm !== undefined)
       await setOdometer(db, a, vehicle, v.odometerKm, "movimentacao");
+    const fromSpare = /^E[1-2]$/.test(tire.position);
+    const toSpare = /^E[1-2]$/.test(v.position!);
+    if (fromSpare !== toSpare) {
+      const boundary = vehicle.odometer_km;
+      requireThat(boundary !== null, 422, "Informe o hodômetro para mudar entre estepe e rodagem.");
+      const run = fromSpare ? 0 : rule(() => stintKm(tire.mounted_km, boundary!));
+      await db.query(
+        "update tire_lives set km=km+$3 where tire=$1 and life=$2",
+        [id, tire.life, run],
+      );
+      set.mounted_km = boundary;
+      movement.km_run = run;
+    }
     set.position = v.position;
     Object.assign(movement, {
       vehicle: vehicle.id,
       from_position: tire.position,
       to_position: v.position,
-      odometer_km: v.odometerKm ?? null,
+      odometer_km: fromSpare !== toSpare ? vehicle.odometer_km : v.odometerKm ?? null,
     });
   } else if (v.type === "retirada") {
     const vehicle = await lockVehicle(db, tire.vehicle);
     await setOdometer(db, a, vehicle, v.odometerKm!, "movimentacao");
-    const run = rule(() => stintKm(tire.mounted_km, v.odometerKm!));
+    const run = /^E[1-2]$/.test(tire.position) ? 0 : rule(() => stintKm(tire.mounted_km, v.odometerKm!));
     await db.query(
       "update tire_lives set km=km+$3 where tire=$1 and life=$2",
       [id, tire.life, run],
@@ -344,7 +357,210 @@ const level = (min: number | null, warn = 50) =>
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
  b.name brand,m.name model,s.name size,l.cost,
- (l.km+case when t.status='montado' then greatest(coalesce(v.odometer_km,0)-t.mounted_km,0) else 0 end)::int km,
+ (l.km+case when t.status='montado' and t.position !~ '^E[1-2](coalesce(v.odometer_km,0)-t.mounted_km,0) else 0 end)::int km,
+ i.min_groove,i.pressure_psi,i.at inspected_at
+ from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
+ left join vehicles v on v.id=t.vehicle
+ left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
+ left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
+
+function withCpk(r: any) {
+  return {
+    ...r,
+    cpk: cpk(r.cost, r.km),
+    level: level(r.min_groove),
+  };
+}
+
+@Controller("frota")
+export class Frota {
+  @Get("catalog") async catalog(@Req() req: Request) {
+    return fleet(req, "fleet_view", async (db) => ({
+      brands: (await db.query("select id,name from tire_brands order by name")).rows,
+      models: (
+        await db.query(
+          "select m.id,m.name,m.brand,b.name brand_name from tire_models m join tire_brands b on b.id=m.brand order by b.name,m.name",
+        )
+      ).rows,
+      sizes: (await db.query("select id,name from tire_sizes order by name")).rows,
+      retreaders: (await db.query("select id,name from retreaders order by name")).rows,
+    }));
+  }
+
+  @Post("catalog/:kind") async addCatalog(
+    @Req() req: Request,
+    @Param("kind") key: string,
+    @Body() raw: unknown,
+  ) {
+    const kind = z.enum(f.catalogKinds).parse(key);
+    return fleet(req, "fleet_admin", async (db, a) => {
+      const v: any = f.catalogEntry[kind].parse(raw);
+      const row = (
+        kind === "models"
+          ? await db.query(
+              "insert into tire_models(brand,name) values($1,$2) returning id",
+              [v.brand, v.name],
+            )
+          : await db.query(
+              `insert into ${{ brands: "tire_brands", sizes: "tire_sizes", retreaders: "retreaders" }[kind]}(name) values($1) returning id`,
+              [v.name],
+            )
+      ).rows[0];
+      await audit(db, a, "catalogo." + kind, row.id, { name: v.name });
+      return { id: row.id as string };
+    });
+  }
+
+  @Get("vehicles") async vehicles(@Req() req: Request) {
+    return fleet(req, "fleet_view", async (db) => ({
+      rows: (
+        await db.query(
+          `select v.id,v.plate,v.kind,v.axle_layout,v.spares,v.odometer_km,v.brand,v.model,v.year,v.active,
+ (select count(*) from tires t where t.vehicle=v.id and t.status='montado')::int mounted
+ from vehicles v where v.ownership='propria' order by v.plate`,
+        )
+      ).rows,
+    }));
+  }
+
+  @Post("vehicles") async addVehicle(@Req() req: Request, @Body() raw: unknown) {
+    const v = f.fleetVehicle.parse(raw);
+    return fleet(req, "fleet_admin", (db, a) =>
+      once(db, a, v.mutationId, "frota.veiculo", v, () => createVehicle(db, a, v)),
+    );
+  }
+
+  @Get("vehicles/:id") async vehicle(@Req() req: Request, @Param("id") id: string) {
+    uuid.parse(id);
+    return fleet(req, "fleet_view", async (db) => {
+      const vehicle = (
+        await db.query(
+          "select id,plate,kind,axle_layout,spares,odometer_km,brand,model,year,active from vehicles where id=$1 and ownership='propria'",
+          [id],
+        )
+      ).rows[0];
+      requireThat(vehicle, 404, "Veículo não encontrado.");
+      const tires = (
+        await db.query(tireSelect + " where t.vehicle=$1 and t.status='montado'", [id])
+      ).rows.map(withCpk);
+      const warn =
+        (await db.query("select tire_warn_groove w from policies")).rows[0]?.w ?? 50;
+      return {
+        vehicle,
+        positions: positionsOf(vehicle.axle_layout, vehicle.spares).map((p) => {
+          const t = tires.find((x: any) => x.position === p.code);
+          return {
+            ...p,
+            tire: t ? { ...t, level: level(t.min_groove, warn) } : null,
+          };
+        }),
+      };
+    });
+  }
+
+  @Post("vehicles/:id/odometer") async setKm(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() raw: unknown,
+  ) {
+    uuid.parse(id);
+    const v = f.odometer.parse(raw);
+    return fleet(req, "tire_move", (db, a) =>
+      once(db, a, v.mutationId, "frota.hodometro", [id, v], async () => {
+        const vehicle = await lockVehicle(db, id);
+        await setOdometer(db, a, vehicle, v.km, "manual");
+        await audit(db, a, "veiculo.hodometro", id, { km: v.km });
+        return { id, km: v.km };
+      }),
+    );
+  }
+
+  @Get("tires") async tires(@Req() req: Request, @Query() raw: unknown) {
+    const q = f.tireList.parse(raw);
+    return fleet(req, "fleet_view", async (db) => {
+      const like = "%" + (q.q ?? "").replace(/[\\%_]/g, "\\$&") + "%";
+      const rows = (
+        await db.query(
+          tireSelect +
+            ` where ($1::text is null or t.status=$1) and ($2='%%' or t.fire_number ilike $2 or v.plate ilike $2 or m.name ilike $2 or b.name ilike $2)
+ order by t.fire_number limit 200`,
+          [q.status ?? null, like],
+        )
+      ).rows.map(withCpk);
+      return { rows };
+    });
+  }
+
+  @Post("tires") async addTire(@Req() req: Request, @Body() raw: unknown) {
+    const v = f.tireCreate.parse(raw);
+    return fleet(req, "fleet_admin", (db, a) =>
+      once(db, a, v.mutationId, "frota.pneu", v, () => registerTire(db, a, v)),
+    );
+  }
+
+  @Get("tires/:id") async tire(@Req() req: Request, @Param("id") id: string) {
+    uuid.parse(id);
+    return fleet(req, "fleet_view", async (db) => {
+      const tire = (await db.query(tireSelect + " where t.id=$1", [id])).rows[0];
+      requireThat(tire, 404, "Pneu não encontrado.");
+      const lives = (
+        await db.query(
+          "select l.life,l.cost_cents,l.km,l.tread,r.name retreader,l.started_at,l.ended_at from tire_lives l left join retreaders r on r.id=l.retreader where l.tire=$1 order by l.life",
+          [id],
+        )
+      ).rows;
+      const current = tire.km - lives.reduce((s: number, l: any) => s + l.km, 0);
+      const result = tireCpk(
+        lives.map((l: any, i: number) => ({
+          life: l.life,
+          costCents: l.cost_cents,
+          km: l.km + (i === lives.length - 1 ? current : 0),
+        })),
+      );
+      return {
+        tire: withCpk(tire),
+        lives: result.byLife,
+        movements: (
+          await db.query(
+            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents,m.reason,m.at,u.name actor,vh.plate from tire_movements m join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
+            [id],
+          )
+        ).rows,
+        inspections: (
+          await db.query(
+            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
+            [id],
+          )
+        ).rows,
+      };
+    });
+  }
+
+  @Post("tires/:id/movements") async movement(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() raw: unknown,
+  ) {
+    uuid.parse(id);
+    const v = f.tireMovement.parse(raw);
+    return fleet(req, "tire_move", (db, a) =>
+      once(db, a, v.mutationId, "frota.movimento", [id, v], () => moveTire(db, a, id, v)),
+    );
+  }
+
+  @Post("tires/:id/inspections") async inspect(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() raw: unknown,
+  ) {
+    uuid.parse(id);
+    const v = f.tireInspection.parse(raw);
+    return fleet(req, "inspect", (db, a) =>
+      once(db, a, v.mutationId, "frota.afericao", [id, v], () => inspectTire(db, a, id, v)),
+    );
+  }
+}
+ then greatest(coalesce(v.odometer_km,0)-t.mounted_km,0) else 0 end)::int km,
  i.min_groove,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
