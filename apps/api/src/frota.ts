@@ -266,7 +266,7 @@ export async function moveTire(
   } else if (v.type === "retorno_recapagem") {
     requireThat(tire.life < 9, 422, "O pneu atingiu o limite de vidas.");
     await db.query(
-      "update tire_lives set ended_at=now() where tire=$1 and life=$2",
+      "update tire_lives set ended_at=clock_timestamp() where tire=$1 and life=$2",
       [id, tire.life],
     );
     await db.query(
@@ -290,7 +290,7 @@ export async function moveTire(
     if (tire.vehicle) movement.vehicle = tire.vehicle;
   } else if (v.type === "descarte") {
     await db.query(
-      "update tire_lives set ended_at=now() where tire=$1 and life=$2",
+      "update tire_lives set ended_at=clock_timestamp() where tire=$1 and life=$2",
       [id, tire.life],
     );
   }
