@@ -117,6 +117,10 @@ test("F1: montar, aferir, retirar e recapar — CPK por pneu e por vida", async 
   assert.deepEqual([d.tire.life, d.tire.cost, d.tire.cpk, d.lives.length], [1, 285000, 6333, 2]);
   assert.equal(d.lives[0].cpk, 4889);
   assert.equal(d.lives[1].cpk, null);
+  assert.equal(d.tire.min_groove, null, "a nova vida não herda sulco da vida anterior");
+  assert.equal(d.tire.level, null);
+  assert.equal(d.tire.inspected_at, null);
+  assert.ok(d.inspections.some((i: any) => i.life === 0), "histórico anterior preservado");
   assert.equal(map.vehicle.odometer_km, 100000);
   assert.equal((await ok(manager, "frota/vehicles/" + v.id)).vehicle.odometer_km, 145000);
 });
