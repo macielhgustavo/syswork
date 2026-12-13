@@ -421,3 +421,191 @@ test("F1.1: valida ambas as versões, posições, layout, veículo, estado, empr
   await ok(tireman, movementPath(second.id), "POST", move(3, "descarte", { reason: "sintético" }));
   await fail(tireman, path, 422, "POST", { ...body, second: { ...second, baseVersion: 4 } });
 });
+
+// A fila real do PostgreSQL, e não um atraso no cliente, determina quando
+// soltar a transação de controle. O observador usa outra conexão.
+async function waitForBlocker(...pids: number[]) {
+  const until = Date.now() + 5000;
+  while (Date.now() < until) {
+    const { rows } = await admin.query(
+      `select pid from pg_stat_activity where datname=current_database()
+       and usename='syswork_runtime' and wait_event_type='Lock'
+       and not (pid=any($1::int[])) and pg_blocking_pids(pid) && $1::int[]`, [pids],
+    );
+    if (rows.length) return rows[0].pid as number;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw Error("A operação não entrou na fila de bloqueios esperada.");
+}
+
+type Operation = () => Promise<Response>;
+const post = (path: string, body: unknown): Operation => () => request(tireman, path, "POST", body);
+async function compete(
+  table: "vehicles" | "tires", target: string, first: Operation, second: Operation,
+  expected: [number, number],
+) {
+  const gate = new Client({ connectionString: process.env.DATABASE_ADMIN_URL });
+  await gate.connect();
+  const requests: Promise<Response>[] = [];
+  try {
+    await gate.query("begin");
+    const lock = await gate.query(`select pg_backend_pid() pid from ${table} where id=$1 for update`, [target]);
+    const pid = lock.rows[0].pid;
+    requests.push(first());
+    const waiting = await waitForBlocker(pid);
+    requests.push(second());
+    await waitForBlocker(pid, waiting);
+  } finally {
+    await gate.query("rollback");
+    await gate.end();
+  }
+  const results = await Promise.all(requests);
+  const payloads = await Promise.all(results.map((r) => r.json()));
+  assert.deepEqual(results.map((r) => r.status), expected, JSON.stringify(payloads));
+  return payloads;
+}
+
+for (const reverse of [false, true]) {
+  test("F1.1: duas trocas concorrentes em ordem " + (reverse ? "inversa" : "igual"), async () => {
+    const p = await pair();
+    const competing = {
+      ...p.body, mutationId: id(),
+      first: reverse ? p.second : p.first, second: reverse ? p.first : p.second,
+    };
+    const [, conflict] = await compete("vehicles", p.vehicle, post(p.path, p.body),
+      post(p.path, competing), [201, 409]);
+    assert.equal(conflict.code, "CONFLITO");
+    await assertSwap(p);
+  });
+}
+
+test("F1.1: retirada e troca simultâneas têm somente uma vencedora em cada ordem", async () => {
+  for (const swapFirst of [true, false]) {
+    const p = await pair("1E", "E1");
+    const swap = post(p.path, p.body);
+    const remove = post(movementPath(p.first.id), move(2, "retirada", { odometerKm: 17000 }));
+    await compete("vehicles", p.vehicle, swapFirst ? swap : remove, swapFirst ? remove : swap, [201, 409]);
+    if (swapFirst) await assertSwap(p);
+    else {
+      const t = await detail(p.first.id), peer = await detail(p.second.id);
+      assert.deepEqual([t.tire.status, t.tire.km, peer.tire.position, peer.tire.version], ["estoque", 7000, "E1", 2]);
+      assert.equal(peer.movements.length, 2);
+    }
+  }
+});
+
+const measurement = () => ({
+  mutationId: id(), grooveExt: 90, grooveCenter: 82, grooveInt: 85, pressurePsi: 105,
+});
+
+test("F1.1: aferição concorrente lê a posição sob lock ou recusa versão antiga", async () => {
+  for (const order of ["aferir antes", "aferir depois", "versão antiga"]) {
+    const p = await pair();
+    const swap = post(p.path, p.body);
+    const inspect = post(tirePath(p.first.id) + "/inspections", {
+      ...measurement(), baseVersion: order === "versão antiga" ? 2 : undefined,
+    });
+    const before = order === "aferir antes";
+    await compete("vehicles", p.vehicle, before ? inspect : swap, before ? swap : inspect,
+      [201, order === "versão antiga" ? 409 : 201]);
+    const d = await detail(p.first.id);
+    if (order === "versão antiga") assert.equal(d.inspections.length, 0);
+    else assert.deepEqual(d.inspections.map((i: any) => [i.life, i.position]), [[0, before ? "1E" : "1D"]]);
+    await assertSwap(p);
+  }
+});
+
+test("F1.1: hodômetro concorrente fecha no marco correto e rejeita regressão na ordem inversa", async () => {
+  for (const swapFirst of [true, false]) {
+    const p = await pair("1E", "E1");
+    const swap = post(p.path, p.body);
+    const read = post(vehiclePath(p.vehicle) + "/odometer", { mutationId: id(), km: 18000 });
+    await compete("vehicles", p.vehicle, swapFirst ? swap : read, swapFirst ? read : swap,
+      [201, swapFirst ? 201 : 422]);
+    const a = await detail(p.first.id), b = await detail(p.second.id);
+    assert.deepEqual([a.tire.km, b.tire.km, a.tire.version, b.tire.version],
+      swapFirst ? [5000, 3000, 3, 3] : [8000, 0, 2, 2]);
+    assert.equal((await ok(manager, vehiclePath(p.vehicle))).vehicle.odometer_km, 18000);
+  }
+});
+
+test("F1.1: duas montagens disputam a mesma vaga sem sobrescrever a primeira", async () => {
+  const p = await pair();
+  const a = await mk(manager, "MONT-A"), b = await mk(manager, "MONT-B");
+  const mount = (t: string) => post(movementPath(t), move(1, "montagem", {
+    vehicle: p.vehicle, position: "2EE", odometerKm: 11000,
+  }));
+  const [, loser] = await compete("vehicles", p.vehicle, mount(a.id), mount(b.id), [201, 409]);
+  assert.equal(loser.code, "OCUPADA");
+  assert.equal((await detail(a.id)).tire.position, "2EE");
+  assert.equal((await detail(b.id)).tire.version, 1);
+});
+
+test("F1.1: envio, retorno, descarte e aferição são serializados pela carcaça", async () => {
+  const t = await mk(manager, "VIDAS-F11");
+  const path = movementPath(t.id);
+  const inspect = () => post(tirePath(t.id) + "/inspections", measurement());
+  await compete("tires", t.id, post(path, move(1, "envio_recapagem")),
+    post(path, move(1, "descarte", { reason: "sintético" })), [201, 409]);
+  await compete("tires", t.id, post(path, move(2, "retorno_recapagem", { costCents: 50000 })),
+    inspect(), [201, 201]);
+  const d = await detail(t.id);
+  assert.equal(d.tire.min_groove, 82);
+  assert.deepEqual(d.inspections.map((i: any) => [i.life, i.position]), [[1, null]]);
+  await fail(tireman, tirePath(t.id) + "/inspections", 409, "POST", { ...measurement(), baseVersion: 2 });
+  await compete("tires", t.id, post(path, move(3, "descarte", { reason: "sintético" })), inspect(), [201, 422]);
+  assert.equal((await detail(t.id)).inspections.length, 1);
+  assert.equal((await admin.query("select 1 from tire_lives where tire=$1 and ended_at is null", [t.id])).rowCount, 0);
+});
+
+test("F1.1: rollback real após movimentos, auditorias e recibo preserva todo o agregado", async () => {
+  const p = await pair("1E", "E1");
+  await readKm(p.vehicle, 12500);
+  const snapshot = async () => (await admin.query(
+    `select
+       (select jsonb_agg(t order by id) from tires t where id=any($1)) tires,
+       (select jsonb_agg(l order by tire,life) from tire_lives l where tire=any($1)) lives,
+       (select jsonb_agg(m order by id) from tire_movements m where tire=any($1)) movements,
+       (select jsonb_agg(a order by id) from audit a where resource=any($1) or resource=$2) audit,
+       (select jsonb_agg(o order by id) from odometer_readings o where vehicle=$2) readings,
+       (select to_jsonb(v) from vehicles v where id=$2) vehicle,
+       (select to_jsonb(r) from receipts r where id=$3) receipt`,
+    [[p.first.id, p.second.id], p.vehicle, p.body.mutationId],
+  )).rows[0];
+  const before = await snapshot(), initial = await detail(p.first.id);
+  assert.equal(initial.tire.cpk, 88000);
+  assert.match((await admin.query("select current_database() db")).rows[0].db, /^sw_test_[a-f0-9]{32}$/);
+  // Só alcança a barreira se as duas auditorias apontarem para movimentos
+  // já inseridos na transação. O UUID é gerado localmente pelo teste.
+  await admin.query(`
+    create function fail_f11_receipt() returns trigger language plpgsql as $$
+    begin
+      if (select count(*) from audit a join tire_movements m on m.id=(a.detail->>'movement')::uuid
+          where a.correlation=(new.result->>'correlationId')::uuid and m.type='rodizio')=2 then
+        perform pg_advisory_xact_lock(420523);
+        raise exception 'falha F1.1 depois das escritas';
+      end if;
+      return new;
+    end $$;
+    create trigger fail_f11 after insert on receipts for each row
+      when (new.id='${p.body.mutationId}') execute function fail_f11_receipt();
+  `);
+  const gate = (await admin.query("select pg_backend_pid() pid,pg_advisory_lock(420523)")).rows[0];
+  const pending = request(tireman, p.path, "POST", p.body);
+  try {
+    await waitForBlocker(gate.pid);
+    assert.deepEqual(await snapshot(), before, "escritas não confirmadas invisíveis a outra sessão");
+    const visible = (await ok(manager, "frota/tires?q=F11-")).rows.find((t: any) => t.id === p.first.id);
+    assert.deepEqual(visible, initial.tire);
+  } finally {
+    await admin.query("select pg_advisory_unlock(420523)");
+    await admin.query("drop trigger fail_f11 on receipts; drop function fail_f11_receipt()");
+  }
+  const failed = await pending;
+  assert.equal(failed.status, 500);
+  assert.equal((await failed.json()).code, "INTERNO");
+  assert.deepEqual(await snapshot(), before);
+  assert.deepEqual(await detail(p.first.id), initial);
+  await ok(tireman, p.path, "POST", p.body);
+  await assertSwap(p);
+});
