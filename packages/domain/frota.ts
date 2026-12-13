@@ -100,6 +100,12 @@ export function positionsOf(layout: string, spares = 1): Position[] {
   return out;
 }
 
+export function positionOf(layout: string, spares: number, code: string) {
+  const position = positionsOf(layout, spares).find((p) => p.code === code);
+  if (!position) throw Error("Posição inexistente neste veículo.");
+  return position;
+}
+
 export const tireStatuses = {
   estoque: "Em estoque",
   montado: "Montado",
@@ -158,13 +164,36 @@ export function stintKm(mountKm: number, removeKm: number) {
   return removeKm - mountKm;
 }
 
+export function closedKm(from: Position, mountedKm: number, boundary: number) {
+  const distance = stintKm(mountedKm, boundary);
+  return from.kind === "estepe" ? 0 : distance;
+}
+
+// null mantém o período aberto. Zero encerra um período sem rodagem.
+export function rotationKm(
+  from: Position,
+  to: Position,
+  mountedKm: number,
+  boundary: number | null,
+) {
+  if (from.code === to.code) throw Error("O pneu já está nesta posição.");
+  checkOdometer(null, mountedKm);
+  if (boundary !== null) checkOdometer(mountedKm, boundary);
+  if ((from.kind === "estepe") === (to.kind === "estepe"))
+    return { mountedKm, kmRun: null };
+  if (boundary === null)
+    throw Error("Informe o hodômetro para mudar entre estepe e rodagem.");
+  return { mountedKm: boundary, kmRun: closedKm(from, mountedKm, boundary) };
+}
+
 export type LifeCost = { life: number; costCents: number; km: number };
 
 // CPK em milésimos de centavo por km (inteiro, half-up). null quando ainda não rodou.
 export function cpk(costCents: number, km: number): number | null {
   if (!Number.isInteger(costCents) || costCents < 0)
     throw Error("Custo inválido.");
-  if (!Number.isInteger(km) || km < 0 || km > MAX_KM)
+  // A carcaça pode somar as dez vidas (0 a 9), cada uma limitada a MAX_KM.
+  if (!Number.isInteger(km) || km < 0 || km > 10 * MAX_KM)
     throw Error("Quilometragem inválida.");
   if (km === 0) return null;
   return Math.floor((costCents * 1000 * 2 + km) / (2 * km));

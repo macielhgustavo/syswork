@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import {
   axleLayouts,
   checkOdometer,
+  closedKm,
   cpk,
   formatCpk,
   inspection,
   nextStatus,
   parseDot,
+  positionOf,
   positionsOf,
+  rotationKm,
   stintKm,
   tireCpk,
 } from "../packages/domain/frota";
@@ -91,4 +94,45 @@ test("F1: DOT semana/ano", () => {
   assert.deepEqual(parseDot("2324"), { week: 23, year: 2024 });
   assert.throws(() => parseDot("5424"));
   assert.throws(() => parseDot("23A4"));
+});
+
+const slot = (code: string) => positionOf("cavalo_6x2", 2, code);
+for (const [from, to, run, reverseRun] of [
+  ["1E", "2EI", null, null],
+  ["1E", "E1", 5000, 0],
+  ["E1", "E2", null, null],
+] as const) {
+  test(`F1.1: períodos independentes de ${from} e ${to} no rodízio`, () => {
+    assert.deepEqual(rotationKm(slot(from), slot(to), 10000, 15000), {
+      mountedKm: run === null ? 10000 : 15000, kmRun: run,
+    });
+    assert.deepEqual(rotationKm(slot(to), slot(from), 12000, 15000), {
+      mountedKm: reverseRun === null ? 12000 : 15000, kmRun: reverseRun,
+    });
+  });
+}
+
+test("F1.1: limites de posição, retirada e hodômetro ausente ou regressivo", () => {
+  assert.throws(() => positionOf("cavalo_6x2", 1, "E2"));
+  assert.throws(() => slot("1EE"));
+  assert.throws(() => rotationKm(slot("1E"), slot("1E"), 0, 1));
+  assert.throws(() => rotationKm(slot("E1"), slot("1E"), 0, null));
+  assert.throws(() => rotationKm(slot("1E"), slot("E1"), 0, null));
+  assert.throws(() => rotationKm(slot("E1"), slot("E2"), 10, 9));
+  assert.deepEqual(rotationKm(slot("1E"), slot("1D"), 10, null), {
+    mountedKm: 10, kmRun: null,
+  });
+  assert.equal(closedKm(slot("E1"), 100, 500), 0);
+  assert.equal(closedKm(slot("1E"), 100, 500), 400);
+  assert.throws(() => closedKm(slot("E1"), 100, 99));
+});
+
+test("F1.1: CPK da carcaça pode ultrapassar o limite de km de uma vida", () => {
+  const result = tireCpk([
+    { life: 0, costCents: 220000, km: 8000000 },
+    { life: 1, costCents: 65000, km: 7000000 },
+  ]);
+  assert.equal(result.cpk, 19);
+  assert.deepEqual(result.byLife.map((l) => l.cpk), [28, 9]);
+  assert.throws(() => cpk(1, 100000001));
 });
