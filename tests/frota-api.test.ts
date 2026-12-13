@@ -249,9 +249,9 @@ test("F1: classificação de sulco usa a mesma política em todas as consultas",
   const t = await mk(manager, "SULCO-1");
   const endpoint = "frota/tires/" + t.id;
   await ok(tireman, endpoint + "/movements", "POST", move(t.version, "montagem", { vehicle: v.id, position: "1E", odometerKm: 10000 }));
-  const policy = await admin.query("select * from policies where org=(select org from tires where id=$1)", [t.id]);
+  const policy = await admin.query("select * from policies where tenant=(select tenant from tires where id=$1)", [t.id]);
   assert.equal(policy.rowCount, 1);
-  await admin.query("update policies set tire_warn_groove=70 where org=(select org from tires where id=$1)", [t.id]);
+  await admin.query("update policies set tire_warn_groove=70 where tenant=(select tenant from tires where id=$1)", [t.id]);
   try {
     for (const [groove, expected] of [[15, "critico"], [16, "atencao"], [60, "atencao"], [70, "ok"]] as const) {
       const result = await ok(tireman, endpoint + "/inspections", "POST", { mutationId: id(), grooveExt: groove, grooveCenter: 80, grooveInt: 80, pressurePsi: 100 });
@@ -261,6 +261,6 @@ test("F1: classificação de sulco usa a mesma política em todas as consultas",
       assert.equal((await ok(manager, "frota/vehicles/" + v.id)).positions.find((p: any) => p.code === "1E").tire.level, expected);
     }
   } finally {
-    await admin.query("update policies set tire_warn_groove=$2 where org=(select org from tires where id=$1)", [t.id, policy.rows[0].tire_warn_groove]);
+    await admin.query("update policies set tire_warn_groove=$2 where tenant=(select tenant from tires where id=$1)", [t.id, policy.rows[0].tire_warn_groove]);
   }
 });
