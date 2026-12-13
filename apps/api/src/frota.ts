@@ -349,7 +349,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
  left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
- left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id order by at desc limit 1) i on true`;
+ left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
 
 function withCpk(r: any) {
   return {
