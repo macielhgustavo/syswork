@@ -249,9 +249,11 @@ test("F1: classificação de sulco usa a mesma política em todas as consultas",
   const t = await mk(manager, "SULCO-1");
   const endpoint = "frota/tires/" + t.id;
   await ok(tireman, endpoint + "/movements", "POST", move(t.version, "montagem", { vehicle: v.id, position: "1E", odometerKm: 10000 }));
-  const policy = await admin.query("select * from policies where tenant=(select tenant from tires where id=$1)", [t.id]);
-  assert.equal(policy.rowCount, 1);
-  await admin.query("update policies set tire_warn_groove=70 where tenant=(select tenant from tires where id=$1)", [t.id]);
+  const scope = (await admin.query("select tenant,branch from tires where id=$1", [t.id])).rows[0];
+  assert.ok(scope, "pneu de teste deve existir");
+  const keys = [scope.tenant, scope.branch];
+  const policy = await admin.query("select tire_warn_groove from policies where tenant=$1 and branch=$2", keys);
+  await admin.query("insert into policies(tenant,branch,tire_warn_groove) values($1,$2,70) on conflict(tenant,branch) do update set tire_warn_groove=excluded.tire_warn_groove", keys);
   try {
     for (const [groove, expected] of [[15, "critico"], [16, "atencao"], [60, "atencao"], [70, "ok"]] as const) {
       const result = await ok(tireman, endpoint + "/inspections", "POST", { mutationId: id(), grooveExt: groove, grooveCenter: 80, grooveInt: 80, pressurePsi: 100 });
@@ -261,6 +263,9 @@ test("F1: classificação de sulco usa a mesma política em todas as consultas",
       assert.equal((await ok(manager, "frota/vehicles/" + v.id)).positions.find((p: any) => p.code === "1E").tire.level, expected);
     }
   } finally {
-    await admin.query("update policies set tire_warn_groove=$2 where tenant=(select tenant from tires where id=$1)", [t.id, policy.rows[0].tire_warn_groove]);
+    if (policy.rowCount)
+      await admin.query("update policies set tire_warn_groove=$3 where tenant=$1 and branch=$2", [...keys, policy.rows[0].tire_warn_groove]);
+    else
+      await admin.query("delete from policies where tenant=$1 and branch=$2", keys);
   }
 });
