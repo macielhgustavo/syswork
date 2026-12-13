@@ -1,8 +1,9 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Client } from "pg";
-import { pool } from "../packages/db";
+import { pool, setScope, transaction } from "../packages/db";
 import { tireSwapResult } from "../packages/contracts/frota";
 
 const url = process.env.API_URL!,
@@ -608,4 +609,57 @@ test("F1.1: rollback real após movimentos, auditorias e recibo preserva todo o 
   assert.deepEqual(await detail(p.first.id), initial);
   await ok(tireman, p.path, "POST", p.body);
   await assertSwap(p);
+});
+
+test("F1.1: diagnóstico sob RLS separa históricos sem corrigir nem estimar km", async () => {
+  const p = await pair("1E", "E1"), foreign = await pair("1E", "E1", other);
+  const scope = (await admin.query("select tenant,branch from tires where id=$1", [p.first.id])).rows[0];
+  const sql = readFileSync("scripts/diagnostico-pneus.sql", "utf8");
+  const diagnose = () => transaction(async (db) => {
+    await db.query("set transaction read only");
+    await setScope(db, scope);
+    return (await db.query(sql)).rows;
+  });
+  assert.deepEqual(await diagnose(), []);
+  await admin.query("update tires set mounted_km=9000 where id=any($1)", [[p.first.id, foreign.first.id]]);
+  const d = await detail(p.first.id);
+  assert.deepEqual([d.tire.km, d.tire.cpk, d.tire.km_incomplete], [0, null, true]);
+  await fail(tireman, p.path, 422, "POST", p.body);
+  const recovered = await diagnose();
+  assert.equal(recovered.length, 1);
+  assert.deepEqual([recovered[0].tire, recovered[0].classe], [p.first.id, "recuperavel"]);
+  assert.equal((await admin.query("select mounted_km from tires where id=$1", [p.first.id])).rows[0].mounted_km, 9000);
+  await admin.query("update tires set mounted_km=10000 where id=$1", [p.first.id]);
+  await admin.query("update vehicles set odometer_km=null where id=$1", [p.vehicle]);
+  await fail(tireman, p.path, 422, "POST", { ...p.body, odometerKm: undefined });
+  await fail(tireman, movementPath(p.first.id), 422, "POST", move(2, "retirada"));
+  await fail(tireman, movementPath(p.first.id), 422, "POST", move(2, "rodizio", { position: "E2" }));
+  assert.deepEqual((await diagnose()).map((r) => r.classe), ["insuficiente", "insuficiente"]);
+  await admin.query("update vehicles set odometer_km=10000 where id=$1", [p.vehicle]);
+  await admin.query("update tire_lives set ended_at=clock_timestamp() where tire=$1", [p.first.id]);
+  await fail(tireman, p.path, 422, "POST", p.body);
+  assert.deepEqual((await diagnose()).map((r) => r.classe), ["divergente"]);
+});
+
+test("F1.1: limites de vida, custos, sulcos e constraints SQL", async () => {
+  const t = await ok(manager, "frota/tires", "POST", { ...newTire("ULTIMA-VIDA"), life: 9 });
+  await fail(manager, movementPath(t.id), 422, "POST", move(1, "envio_recapagem"));
+  await fail(manager, movementPath(t.id), 422, "POST", move(1, "descarte", { costCents: 1, reason: "teste" }));
+  for (const grooveExt of [-1, 301])
+    await fail(tireman, tirePath(t.id) + "/inspections", 422, "POST", { ...measurement(), grooveExt });
+  for (const grooveExt of [0, 300])
+    await ok(tireman, tirePath(t.id) + "/inspections", "POST", { ...measurement(), grooveExt });
+  await assert.rejects(admin.query("update tires set position='1E' where id=$1", [t.id]),
+    { code: "23514", constraint: "tire_unmounted_clear" });
+  await assert.rejects(admin.query("update tire_inspections set life=8 where tire=$1", [t.id]),
+    { code: "23503", constraint: "inspection_life" });
+  await assert.rejects(admin.query("update tire_movements set life=8 where tire=$1", [t.id]),
+    { code: "23503", constraint: "movement_life" });
+  await assert.rejects(admin.query("update tires set life=8 where id=$1", [t.id]),
+    { code: "23503", constraint: "tire_current_life" });
+  const p = await pair();
+  await assert.rejects(admin.query("update tires set position='1D' where id=$1", [p.first.id]),
+    { code: "23505", constraint: "tires_slot" });
+  await assert.rejects(admin.query("update tire_movements set to_position=null where tire=$1 and type='montagem'", [p.first.id]),
+    { code: "23514", constraint: "movement_route" });
 });

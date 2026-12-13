@@ -67,6 +67,22 @@ type Tire = { id: string; version: number; life: number } & (
   | { status: Exclude<TireStatus, "montado">; vehicle: null; position: null; mounted_km: null }
 );
 
+// Um rodízio legado pode ter atravessado o estepe sem reiniciar mounted_km.
+// Não inferir a fronteira pelo hodômetro atual, nem desempatar por UUID.
+const confirmedPeriod = `exists (
+  select 1 from (
+    select type,vehicle,to_position,odometer_km,km_run from tire_movements
+    where tire=t.id and life=t.life and (type in ('montagem','retirada') or
+      (type='rodizio' and (from_position in ('E1','E2'))<>(to_position in ('E1','E2'))))
+    order by at desc fetch first 1 row with ties
+  ) start_event
+  having count(*)=1 and bool_and(
+    vehicle=t.vehicle and odometer_km=t.mounted_km
+    and (to_position in ('E1','E2'))=(t.position in ('E1','E2'))
+    and (type='montagem' or (type='rodizio' and km_run is not null))
+  )
+)`;
+
 // A ordem da entrada só é usada depois de bloquear todos os pneus por UUID.
 async function lockTires(db: Db, expected: { id: string; baseVersion?: number }[]) {
   const ids = expected.map((e) => e.id.toLowerCase());
@@ -91,12 +107,12 @@ async function lockTires(db: Db, expected: { id: string; baseVersion?: number }[
   // READ COMMITTED: consultar as vidas depois da espera por uma possível recapagem.
   const valid = await db.query(
     `select t.id from tires t join tire_lives l on l.tire=t.id
-     where t.id=any($1::uuid[]) group by t.id
+     where t.id=any($1::uuid[]) and (t.status<>'montado' or ${confirmedPeriod}) group by t.id
      having max(l.life)=t.life and count(*)=t.life-min(l.life)+1
        and bool_and((l.ended_at is null)=(l.life=t.life and t.status<>'descartado'))`,
     [ids],
   );
-  requireThat(valid.rowCount === ids.length, 422, "Histórico de vidas inconsistente.");
+  requireThat(valid.rowCount === ids.length, 422, "Confira o histórico de vidas e o início da rodagem.");
   return tires;
 }
 
@@ -470,17 +486,23 @@ const level = (min: number | null, warn: number) =>
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
  b.name brand,m.name model,s.name size,l.cost,
- (l.km+case when t.status='montado' and t.position not in ('E1','E2') then greatest(coalesce(v.odometer_km,0)-t.mounted_km,0) else 0 end)::int km,
+ run.km is null as km_incomplete, (l.km+coalesce(run.km,0))::int km,
  i.min_groove,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
+ cross join lateral (select case
+   when t.status<>'montado' then 0
+   when not ${confirmedPeriod} then null
+   when t.position in ('E1','E2') then 0
+   when v.odometer_km>=t.mounted_km then v.odometer_km-t.mounted_km
+   end km offset 0) run
  left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
  left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
 
 function withCpk(r: any, warn: number) {
   return {
     ...r,
-    cpk: cpk(r.cost, r.km),
+    cpk: r.km_incomplete ? null : cpk(r.cost, r.km),
     level: level(r.min_groove, warn),
   };
 }
@@ -639,15 +661,17 @@ export class Frota {
       ).rows;
       const current = tire.km - lives.reduce((s: number, l: any) => s + l.km, 0);
       const result = tireCpk(
-        lives.map((l: any, i: number) => ({
+        lives.map((l: any) => ({
           life: l.life,
           costCents: l.cost_cents,
-          km: l.km + (i === lives.length - 1 ? current : 0),
+          km: l.km + (l.life === tire.life ? current : 0),
         })),
       );
       return {
         tire: withCpk(tire, await warningGroove(db)),
-        lives: result.byLife,
+        lives: result.byLife.map((l) =>
+          tire.km_incomplete && l.life === tire.life ? { ...l, cpk: null } : l,
+        ),
         movements: (
           await db.query(
             "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents,m.reason,m.at,u.name actor,vh.plate from tire_movements m join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
