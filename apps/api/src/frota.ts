@@ -7,13 +7,17 @@ import type { Db } from "../../../packages/db";
 import type { Action } from "../../../packages/domain";
 import {
   checkOdometer,
+  closedKm,
   cpk,
   inspection,
   LEGAL_MIN_GROOVE,
+  MAX_KM,
   nextStatus,
+  positionOf,
   positionsOf,
-  stintKm,
+  rotationKm,
   tireCpk,
+  type TireStatus,
 } from "../../../packages/domain/frota";
 import {
   audit,
@@ -58,6 +62,44 @@ function fleet<T>(
   });
 }
 
+type Tire = { id: string; version: number; life: number } & (
+  | { status: "montado"; vehicle: string; position: string; mounted_km: number }
+  | { status: Exclude<TireStatus, "montado">; vehicle: null; position: null; mounted_km: null }
+);
+
+// A ordem da entrada só é usada depois de bloquear todos os pneus por UUID.
+async function lockTires(db: Db, expected: { id: string; baseVersion?: number }[]) {
+  const ids = expected.map((e) => e.id.toLowerCase());
+  const { rows } = await db.query<Tire>(
+    `select id,version,life,status,vehicle,position,mounted_km from tires
+     where id=any($1::uuid[]) order by id for update`,
+    [ids],
+  );
+  requireThat(rows.length === ids.length, 404, "Pneu não encontrado.");
+  const tires = expected.map(({ baseVersion }, i) => {
+    const t = rows.find((row) => row.id === ids[i])!;
+    requireThat(
+      baseVersion === undefined || t.version === baseVersion,
+      409, "O pneu foi alterado por outra pessoa. Recarregue e tente de novo.", "CONFLITO",
+    );
+    requireThat(
+      t.status === "montado" || (t.position === null && t.vehicle === null && t.mounted_km === null),
+      422, "Vínculo de montagem inconsistente.",
+    );
+    return t;
+  });
+  // READ COMMITTED: consultar as vidas depois da espera por uma possível recapagem.
+  const valid = await db.query(
+    `select t.id from tires t join tire_lives l on l.tire=t.id
+     where t.id=any($1::uuid[]) group by t.id
+     having max(l.life)=t.life and count(*)=t.life-min(l.life)+1
+       and bool_and((l.ended_at is null)=(l.life=t.life and t.status<>'descartado'))`,
+    [ids],
+  );
+  requireThat(valid.rowCount === ids.length, 422, "Histórico de vidas inconsistente.");
+  return tires;
+}
+
 async function lockVehicle(db: Db, id: string) {
   const v = (
     await db.query(
@@ -83,6 +125,15 @@ async function setOdometer(
   source: "manual" | "afericao" | "movimentacao",
 ) {
   rule(() => checkOdometer(vehicle.odometer_km, next));
+  // O veículo serializa todos os inícios/fins de período. Não bloquear pneus
+  // aqui: a leitura manual começa no veículo e nunca inverte a ordem de locks.
+  const invalid = await db.query(
+    `select 1 from tires t join tire_lives l on l.tire=t.id and l.life=t.life
+     where t.vehicle=$1 and t.status='montado' and
+       (t.mounted_km>$2 or (t.position not in ('E1','E2') and l.km+$2-t.mounted_km>$3)) limit 1`,
+    [vehicle.id, next, MAX_KM],
+  );
+  requireThat(!invalid.rowCount, 422, "Hodômetro incompatível com o período ou o limite da vida.");
   await db.query("update vehicles set odometer_km=$2 where id=$1", [
     vehicle.id,
     next,
@@ -167,17 +218,10 @@ export async function moveTire(
   id: string,
   v: Input<typeof f.tireMovement>,
 ) {
-  const tire = (
-    await db.query("select * from tires where id=$1 for update", [id])
-  ).rows[0];
-  requireThat(tire, 404, "Pneu não encontrado.");
-  requireThat(
-    tire.version === v.baseVersion,
-    409,
-    "O pneu foi alterado por outra pessoa. Recarregue e tente de novo.",
-    "CONFLITO",
-  );
+  const [tire] = await lockTires(db, [{ id, baseVersion: v.baseVersion }]);
   const status = rule(() => nextStatus(tire.status, v.type));
+  if (v.type === "envio_recapagem" || v.type === "retorno_recapagem")
+    requireThat(tire.life < 9, 422, "O pneu atingiu o limite de vidas.");
   const set: Record<string, unknown> = { status };
   const movement: Record<string, unknown> = {
     tire: id,
@@ -189,13 +233,7 @@ export async function moveTire(
     actor: a.actor,
   };
   const freeSlot = async (vehicle: { id: string; axle_layout: string; spares: number }, position: string) => {
-    requireThat(
-      rule(() => positionsOf(vehicle.axle_layout, vehicle.spares)).some(
-        (p) => p.code === position,
-      ),
-      422,
-      "Posição inexistente neste veículo.",
-    );
+    rule(() => positionOf(vehicle.axle_layout, vehicle.spares, position));
     const busy = await db.query(
       "select 1 from tires where vehicle=$1 and position=$2 and status='montado'",
       [vehicle.id, position],
@@ -218,6 +256,7 @@ export async function moveTire(
       odometer_km: v.odometerKm,
     });
   } else if (v.type === "rodizio") {
+    requireThat(tire.status === "montado", 422, "Pneu não montado.");
     const vehicle = await lockVehicle(db, tire.vehicle);
     requireThat(
       !v.vehicle || v.vehicle === tire.vehicle,
@@ -228,30 +267,36 @@ export async function moveTire(
     await freeSlot(vehicle, v.position!);
     if (v.odometerKm !== undefined)
       await setOdometer(db, a, vehicle, v.odometerKm, "movimentacao");
-    const fromSpare = /^E[1-2]$/.test(tire.position);
-    const toSpare = /^E[1-2]$/.test(v.position!);
-    if (fromSpare !== toSpare) {
-      const boundary = vehicle.odometer_km;
-      requireThat(boundary !== null, 422, "Informe o hodômetro para mudar entre estepe e rodagem.");
-      const run = fromSpare ? 0 : rule(() => stintKm(tire.mounted_km, boundary!));
+    const period = rule(() => rotationKm(
+      positionOf(vehicle.axle_layout, vehicle.spares, tire.position),
+      positionOf(vehicle.axle_layout, vehicle.spares, v.position!),
+      tire.mounted_km, vehicle.odometer_km,
+    ));
+    if (period.kmRun !== null) {
       await db.query(
         "update tire_lives set km=km+$3 where tire=$1 and life=$2",
-        [id, tire.life, run],
+        [id, tire.life, period.kmRun],
       );
-      set.mounted_km = boundary;
-      movement.km_run = run;
+      set.mounted_km = period.mountedKm;
+      movement.km_run = period.kmRun;
     }
     set.position = v.position;
     Object.assign(movement, {
       vehicle: vehicle.id,
       from_position: tire.position,
       to_position: v.position,
-      odometer_km: fromSpare !== toSpare ? vehicle.odometer_km : v.odometerKm ?? null,
+      odometer_km: period.kmRun !== null ? vehicle.odometer_km : v.odometerKm ?? null,
     });
   } else if (v.type === "retirada") {
+    requireThat(tire.status === "montado", 422, "Pneu não montado.");
     const vehicle = await lockVehicle(db, tire.vehicle);
+    requireThat(!v.vehicle || v.vehicle.toLowerCase() === vehicle.id, 422, "Veículo divergente.");
+    requireThat(!v.position || v.position === tire.position, 422, "Posição divergente.");
     await setOdometer(db, a, vehicle, v.odometerKm!, "movimentacao");
-    const run = /^E[1-2]$/.test(tire.position) ? 0 : rule(() => stintKm(tire.mounted_km, v.odometerKm!));
+    const run = rule(() => closedKm(
+      positionOf(vehicle.axle_layout, vehicle.spares, tire.position),
+      tire.mounted_km, v.odometerKm!,
+    ));
     await db.query(
       "update tire_lives set km=km+$3 where tire=$1 and life=$2",
       [id, tire.life, run],
@@ -264,7 +309,6 @@ export async function moveTire(
       km_run: run,
     });
   } else if (v.type === "retorno_recapagem") {
-    requireThat(tire.life < 9, 422, "O pneu atingiu o limite de vidas.");
     await db.query(
       "update tire_lives set ended_at=clock_timestamp() where tire=$1 and life=$2",
       [id, tire.life],
@@ -315,16 +359,17 @@ export async function inspectTire(
   id: string,
   v: Input<typeof f.tireInspection>,
 ) {
-  const tire = (await db.query("select * from tires where id=$1", [id])).rows[0];
-  requireThat(tire, 404, "Pneu não encontrado.");
+  const [tire] = await lockTires(db, [{ id, baseVersion: v.baseVersion }]);
   requireThat(tire.status !== "descartado", 422, "Pneu descartado não recebe aferição.");
   const result = rule(() =>
     inspection([v.grooveExt, v.grooveCenter, v.grooveInt], v.pressurePsi),
   );
-  if (v.odometerKm !== undefined) {
-    requireThat(tire.vehicle, 422, "Hodômetro só se aplica a pneu montado.");
-    await setOdometer(db, a, await lockVehicle(db, tire.vehicle), v.odometerKm, "afericao");
-  }
+  if (tire.status === "montado") {
+    const vehicle = await lockVehicle(db, tire.vehicle);
+    rule(() => positionOf(vehicle.axle_layout, vehicle.spares, tire.position));
+    if (v.odometerKm !== undefined)
+      await setOdometer(db, a, vehicle, v.odometerKm, "afericao");
+  } else requireThat(v.odometerKm === undefined, 422, "Hodômetro só se aplica a pneu montado.");
   await db.query(
     `insert into tire_inspections(tire,life,vehicle,position,groove_ext,groove_center,groove_int,pressure_psi,odometer_km,actor)
  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -342,7 +387,9 @@ export async function inspectTire(
     ],
   );
   const warn = await warningGroove(db);
-  await audit(db, a, "pneu.aferido", id, { min: result.minGroove });
+  await audit(db, a, "pneu.aferido", id, {
+    min: result.minGroove, life: tire.life, version: tire.version, position: tire.position,
+  });
   return {
     id,
     minGroove: result.minGroove,
@@ -438,7 +485,7 @@ export class Frota {
     return fleet(req, "fleet_view", async (db) => {
       const vehicle = (
         await db.query(
-          "select id,plate,kind,axle_layout,spares,odometer_km,brand,model,year,active from vehicles where id=$1 and ownership='propria'",
+          "select id,plate,kind,axle_layout,spares,odometer_km,brand,model,year,active from vehicles where id=$1 and ownership='propria' for share",
           [id],
         )
       ).rows[0];
@@ -504,6 +551,9 @@ export class Frota {
   @Get("tires/:id") async tire(@Req() req: Request, @Param("id") id: string) {
     uuid.parse(id);
     return fleet(req, "fleet_view", async (db) => {
+      // Estabiliza a vida e os movimentos entre as consultas do detalhe.
+      const locked = await db.query("select id from tires where id=$1 for share", [id]);
+      requireThat(locked.rowCount, 404, "Pneu não encontrado.");
       const tire = (await db.query(tireSelect + " where t.id=$1", [id])).rows[0];
       requireThat(tire, 404, "Pneu não encontrado.");
       const lives = (

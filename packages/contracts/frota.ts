@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   axleLayouts,
   MAX_COST,
+  MAX_GROOVE,
   MAX_KM,
   parseDot,
   type MovementType,
@@ -102,14 +103,18 @@ export const tireMovement = z
       need(v.odometerKm !== undefined, "odometerKm", "Informe o hodômetro.");
     if (v.type === "retorno_recapagem" || v.type === "conserto")
       need(v.costCents > 0, "costCents", "Informe o custo.");
+    else need(v.costCents === 0, "costCents", "Esta movimentação não recebe custo.");
+    if (v.type !== "retorno_recapagem" && v.type !== "envio_recapagem")
+      need(!v.retreader, "retreader", "Recapadora só se aplica à recapagem.");
     if (v.type === "descarte") need(v.reason.length > 0, "reason", "Informe o motivo.");
   });
 
 export const tireInspection = z.strictObject({
   mutationId: uuid,
-  grooveExt: z.int().min(0).max(300),
-  grooveCenter: z.int().min(0).max(300),
-  grooveInt: z.int().min(0).max(300),
+  baseVersion: z.int().positive().optional(),
+  grooveExt: z.int().min(0).max(MAX_GROOVE),
+  grooveCenter: z.int().min(0).max(MAX_GROOVE),
+  grooveInt: z.int().min(0).max(MAX_GROOVE),
   pressurePsi: z.int().min(0).max(200),
   odometerKm: km.optional(),
 });
