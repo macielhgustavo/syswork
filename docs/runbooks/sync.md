@@ -1,5 +1,14 @@
 # Sincronização e integração
-## Do navegador ao PostgreSQL
+
+## Transportadora · F1.2
+
+1. Entre com rede e abra mapa e pneu no aparelho. A janela offline termina em até quatro horas ou antes, no vencimento da sessão. O navegador guarda até 20 consultas recentes. Os dados financeiros da frota ficam fora dessas cópias. O acesso desconectado não recebe revogações em tempo real.
+2. Salve aferições e KM. **Sincronização** mostra o estado local de cada item. Movimentações, decisões de custo e resoluções exigem conexão. Em caso de falha local, preserve o aparelho, o horário e a mensagem. Não limpe o navegador, remova a PWA ou crie outro lançamento para compensar.
+3. Reconecte, autentique a mesma conta na mesma filial e use **Sincronizar agora**. O navegador mantém o identificador original nas tentativas. Falha de transporte mantém o item na fila. A confirmação do servidor remove a cópia da fila mesmo quando a leitura vai para revisão.
+4. Em **Conflitos na filial**, confira leitura original e situação atual. Apenas o gestor da frota pode corrigir KM ou descartar com justificativa. Aferição de versão antiga exige nova coleta. Horário mais de cinco minutos adiantado em relação ao recebimento também exige descarte e nova coleta após ajustar o relógio. O servidor preserva leitura e decisão para consulta.
+5. Antes de devolver o aparelho, confirme fila sem pendências e a situação das divergências. Ao sair, a aplicação limpa as consultas em cache e mantém a fila vinculada ao usuário e filial. Não há garantia de sincronização em segundo plano ou recuperação após exclusão do armazenamento do navegador.
+
+## Oficina · do navegador ao PostgreSQL
 1. Conectar, autenticar, carregar catálogo e instalar o service worker do build de produção. HTTPS ou localhost é necessário. A janela offline vai até quatro horas da carga autorizada ou o vencimento da sessão. IndexedDB guarda recursos autorizados, até 20 consultas recentes de OS e a fila da membership. Recursos estáticos residem em Cache Storage. A API envia no-store.
 2. Criar ou editar rascunho, atualizar execução ou adicionar foto. A aplicação atribui UUID de entidade/mutação e grava no dispositivo antes de indicar salvamento. O número oficial é atribuído quando o servidor confirma. A fila continua após recarga. Pendências de uma OS respeitam sua ordem.
 3. Reconectar ou usar **Sincronizar agora**. Criações, edições e transições verificam identidade, membership, expected version e recibo. Falha de rede mantém o item. 409 pede comparação e intervenção. No rascunho com conflito, **Revisar rascunho** mostra a versão remota, permite preparar uma edição explícita e usa nova mutationId. O técnico revisa uma transição conflitante abrindo o estado atual da OS. Descarte local exige confirmação.

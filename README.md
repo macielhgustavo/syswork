@@ -32,7 +32,21 @@ Abra `http://localhost:3000`. O comando de início sobe Next.js, API em loopback
 
 A senha das contas de demonstração é o valor de `DEMO_PASSWORD` no .env local. A instalação gera esse valor aleatoriamente. Para consultar somente a senha de demonstração, execute `node --env-file=.env -p "process.env.DEMO_PASSWORD"` na raiz. A alteração posterior da variável não redefine senhas existentes. O proprietário do ambiente pode consultar o arquivo em um editor local. Preços, empresas, nomes e transações do seed são sintéticos.
 
-## Percorrer a jornada
+## Transportadora piloto · F1.2 local
+
+Nesta branch a jornada da transportadora funciona pelo navegador. A publicação da Vercel indicada acima corresponde à etapa anterior. Use as dez migrações em uma base de teste isolada. O seed preserva organizações existentes. Na migração de dados anteriores, valores sem evidência de aprovação exigem conciliação.
+
+| Perfil | Rota Azul | Cargas Sul |
+|---|---|---|
+| Administrador | admin@rotaazul.example | admin@cargasul.example |
+| Gestor | gestor@rotaazul.example | gestor@cargasul.example |
+| Borracheiro | borracheiro@rotaazul.example | borracheiro@cargasul.example |
+| Financeiro | financeiro@rotaazul.example | financeiro@cargasul.example |
+| Motorista | motorista@rotaazul.example | motorista@cargasul.example |
+
+As contas acima usam a senha aleatória da demonstração. Comece em **Veículos** e siga o [guia da transportadora](docs/GUIA_OPERADOR.md#transportadoras). Para validar os perfis em paralelo, use sessões separadas do navegador. Confira também o [roteiro de homologação](docs/runbooks/homologacao.md) antes do uso em campo.
+
+## Percorrer a jornada da oficina
 
 1. Entre como administradora da Aurora. O painel abre na unidade atual.
 2. Use **Nova OS**, selecione veículo e alinhador, inclua alinhamento dianteiro a R$ 150 e duas unidades de balanceamento a R$ 45. Com R$ 10 de desconto, o total da OS é R$ 230. Salve o rascunho e confira o número oficial.
@@ -62,14 +76,17 @@ A senha das contas de demonstração é o valor de `DEMO_PASSWORD` no .env local
 
 ```bash
 npm run lint
+npm run typecheck
 npm run api:spec:check
 npm run build
+npm run test:unit
 npm test
 npm run test:e2e
+npm run test:vercel
 npm run db:restore-drill
 npm audit --omit=dev
 ```
 
-`npm test` cria um banco efêmero com nome exclusivo, aplica migrations, semeia duas unidades e inicia uma API real em porta livre. E2E cria outro banco e executa o build Next.js sob Chromium. O runner remove apenas seus bancos temporários. Para o navegador instalado pelo Playwright use `npx playwright install chromium`. Em Linux com Chromium de sistema, o runner detecta /usr/bin/chromium. CHROMIUM_PATH permite escolher outro executável compatível. CI está em .github/workflows/ci.yml.
+`npm test` cria um banco efêmero com nome exclusivo, aplica migrations, semeia duas oficinas e duas transportadoras e inicia uma API real em porta livre. E2E cria outro banco e executa o build Next.js sob Chromium. O runner remove apenas seus bancos temporários. Para o navegador instalado pelo Playwright use `npx playwright install chromium`. Em Linux com Chromium de sistema, o runner detecta /usr/bin/chromium. CHROMIUM_PATH permite escolher outro executável compatível. CI está em .github/workflows/ci.yml.
 
-O código publicado está em `macielhgustavo/syswork`, branch `main`. O histórico dos commits de implementação está na branch local `implementacao/piloto-oficina` e no bundle Git entregue ao proprietário. A credencial Git do ambiente pertence a outra conta. A publicação usou a conexão GitHub autorizada de `macielhgustavo` e conferiu que a árvore de arquivos do remoto corresponde à local.
+O repositório é `macielhgustavo/syswork`. A F1.2 está na branch de trabalho `feat/f1-2-piloto`. O comando `test:vercel` exercita o modo integrado em loopback. Os [resultados locais](docs/VERIFICACAO.md) identificam a revisão de partida do CI e os limites da validação.

@@ -1,4 +1,6 @@
-# Operar a oficina
+# Guia do operador
+
+Para o piloto de frota, vá direto a [Transportadoras](#transportadoras).
 
 No [piloto da Vercel](runbooks/vercel.md), use o convite da Oficina Piloto para entrar no painel. Use cadastros sintéticos. Cada foto pode ter até 3 MiB no piloto publicado e 4 MiB na instalação local.
 
@@ -8,7 +10,7 @@ Entre com seu e-mail e senha. No menu de perfil, selecione uma das unidades auto
 
 Em **Equipe**, o administrador gera um convite com e-mail e função. Copie o link e entregue-o pelo canal aprovado pela empresa. O sistema não realiza o envio. O convidado cria senha e informa seu nome. Para usar um e-mail já cadastrado, confirma a senha atual. O convite tem um resgate e validade de 24 horas. A ação **Revogar** encerra acesso àquela unidade. O administrador precisa de outra conta administrativa para revogar o próprio vínculo.
 
-## Perfis fixos
+## Perfis da oficina
 
 | Perfil | Operações disponíveis nesta versão |
 |---|---|
@@ -66,14 +68,37 @@ Em erro de campo ou regra (422), corrija os campos indicados ou abra a fila para
 
 A fila e o processo de recuperação estão detalhados em [Sincronização](runbooks/sync.md). O uso em campo depende dos ensaios de [Homologação](runbooks/homologacao.md).
 
-## Transportadoras · pneus e rodízio
+## Transportadoras
 
-A F1.1 está disponível pela API de frota. O roteiro pressupõe um cliente autorizado da integração. Administrador, gestor de frota e borracheiro podem movimentar e aferir. Financeiro consulta. Motorista e perfis da oficina não executam a operação.
+A F1.2 está em validação local. Entre com uma conta da transportadora. Confira empresa e unidade no perfil antes de lançar qualquer operação. **Unidade ativa** só oferece filiais autorizadas. Para trabalhar em uma segunda filial, peça ao administrador dessa filial um convite para o mesmo e-mail. Cada unidade tem permissões e fila próprias.
 
-1. Confira a empresa e a filial da sessão. Leia o mapa do veículo e compare placa, números de fogo, posições e versões com a intervenção física. E1 e E2 são estepes quando previstos na configuração de eixos.
-2. Para destino livre, use a movimentação de rodízio de um pneu. Para duas vagas ocupadas no mesmo veículo, envie a troca com as duas posições **atuais** e suas versões. Informe a leitura real do painel. Para outro veículo, registre retirada e montagem.
-3. Confira no mapa os dois números de fogo invertidos e as duas versões incrementadas. Guarde a correlação e confira uma movimentação por pneu. Se perder a resposta, reenvie exatamente o mesmo comando com o mesmo identificador e a mesma conta e filial.
-4. Em conflito 409, recarregue o mapa e confira a situação física antes de iniciar uma nova operação. Em erro 422, revise o estado, o eixo, a leitura e a vida. Se faltar referência histórica, preserve o registro e encaminhe ao gestor. Uma troca física já feita exige conciliação antes de outro lançamento.
-5. Aferir com o mapa atualizado e enviar a versão observada. Registre os três sulcos em décimos de milímetro e a pressão em psi. Vale o menor sulco. Abaixo de 1,6 mm é crítico. A partir desse valor e abaixo do aviso da filial é atenção. Na nova vida, a leitura anterior permanece no histórico.
+| Perfil | O que pode fazer na unidade ativa |
+|---|---|
+| Administrador | Criar filial e convidar ou revogar pessoas em **Equipe**. Cadastrar, movimentar, aferir e consultar custos, decisões e CPK |
+| Gestor de frota | Cadastrar, movimentar, aferir, consultar CPK, decidir custos e resolver conflitos da equipe |
+| Borracheiro | Ver o mapa e o histórico operacional, movimentar, informar o valor de um serviço, aferir, lançar KM e acompanhar as próprias divergências. Valores anteriores e CPK ficam ocultos |
+| Financeiro | Consultar frota, histórico e CPK, aprovar ou rejeitar custos |
+| Motorista | Sem acesso à operação de pneus nesta etapa |
 
-Um estepe não ganha km. Uma troca entre posições de rodagem mantém o período aberto. Na passagem de ou para estepe, a leitura separa os períodos. Na ausência de leitura explícita, o rodízio usa o último valor registrado. Evite essa opção se o veículo se deslocou. Montagem e retirada exigem a leitura. CPK nulo indica falta de distância ou de referência confiável. Com `km_incomplete`, o total exibido contém apenas os períodos contabilizados. Registre a divergência no [roteiro do piloto](runbooks/homologacao.md).
+### Do cadastro à retirada
+
+1. Em **Veículos → Novo veículo**, informe a placa, o tipo de veículo, a configuração de eixos, os estepes e o hodômetro real. Salve e confira o mapa com o veículo. E1 e E2 identificam estepes.
+2. Em **Pneus → Novo pneu**, informe número de fogo, modelo, medida, DOT se conhecido, vida e valor de compra. A vida zero representa um pneu novo. Use apenas nomes genéricos no catálogo compartilhado. Nunca escreva nomes de clientes, contratos ou preços nesse catálogo.
+3. Abra o pneu em estoque, escolha **Montagem**, selecione veículo e vaga livre e confirme o hodômetro do painel. A placa e a posição levam de volta ao mapa.
+4. Em **Rodízio**, confira o destino. Para uma vaga livre, use **Confirmar operação**. Se já houver um pneu ali, confira os dois números de fogo e use **Confirmar troca**. Confira as posições e os dois históricos. Para mudar de veículo, faça **Retirada** com o KM atual e depois monte no outro veículo.
+5. Em **Aferir**, digite os sulcos externo, central e interno em milímetros e a pressão em psi. Vale o menor sulco. Abaixo de 1,6 mm é crítico. A partir daí, abaixo do aviso da filial, é atenção. No mapa do veículo use **Registrar KM** para atualizar apenas o hodômetro.
+6. Abra **Pneus** e busque por número de fogo ou placa. O detalhe mostra carcaça, vidas, movimentações e aferições. Escolha **Conserto**, **Envio para recapagem**, **Retorno da recapagem** ou **Descarte** conforme o estado. O retorno inicia outra vida. Aferições da vida anterior permanecem no histórico.
+
+Montagens, retiradas, rodízios e demais movimentações exigem conexão. Se perder a resposta, confira **Atualizar mapa** e o histórico antes de repetir. Se houver divergência, suspenda lançamentos do par e chame o gestor para comparar o registro com a situação física. Um estepe não acumula KM. A passagem entre rodagem e reserva separa os períodos. Nunca preencha uma leitura ausente por estimativa.
+
+### Conferir valores e CPK
+
+Compra, conserto e retorno com valor positivo geram uma pendência em **Custos**. O registro operacional já vale. Gestor de frota ou financeiro confere pneu, vida, operação e comprovante, escolhe **Aprovar** ou **Rejeitar**, informa a justificativa e confirma. A decisão é única. **Ver histórico** mostra autor, decisão, responsável, motivo e horário. Se outra pessoa já decidiu, consulte o histórico antes de qualquer nova ação.
+
+O CPK considera somente valores aprovados e inclui o percurso em aberto. Por exemplo, R$ 1.000 aprovados em 8.000 km resultam em R$ 0,1250/km. Um conserto de R$ 200 muda o indicador para R$ 0,1500/km quando aprovado. Rejeitar mantém o valor anterior. Sem distância ou com KM incompleto, o indicador fica indisponível. **Revisar legado** ou **Sem comprovação** indica que o gestor deve reunir documentos e seguir o [roteiro de conciliação](runbooks/homologacao.md). Não relance o custo histórico.
+
+### Coleta sem rede e revisão do gestor
+
+Entre online e abra previamente o veículo e o pneu no aparelho. Sem rede, salve apenas aferições e leituras de KM. Confirme a contagem em **Sincronização**. Ela indica o que ainda está no aparelho. Reconecte com a mesma conta e filial e use **Sincronizar agora**. Confira também **Conflitos na filial**. Uma fila local vazia pode ter leituras aguardando revisão no servidor.
+
+O gestor confere valor, horário e situação física. Se houver KM incorreto, use **Corrigir KM** com a leitura conferida e uma justificativa. Se houve mudança de versão do pneu ou horário futuro inválido, use **Descartar leitura**, justifique, confira o relógio e faça uma nova coleta no mapa atualizado. O registro original e a decisão ficam no histórico. Uma falha local de envio exige verificar rede, sessão e unidade antes de prosseguir. Preserve o armazenamento do navegador até conciliar todas as pendências.

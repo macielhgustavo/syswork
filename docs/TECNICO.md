@@ -62,7 +62,7 @@ Versões diretas são exatas em package.json. O lockfile fixa a árvore. Próxim
 
 ## F1.1 · Integridade do domínio de pneus
 
-A [ADR 003](adr/003-rodizio-atomico.md) descreve o protocolo transacional. Aplicar a migration 007 com o migrador usual antes de habilitar a API atualizada. O índice parcial de ocupação, as políticas FORCE RLS e as permissões de runtime continuam ativos. A FK da vida atual é diferida até o commit para permitir cadastrar o pneu e a primeira vida na mesma transação. As FKs de eventos referenciam empresa, pneu e vida. As constraints novas usam `NOT VALID` para proteger escritas sem impor uma correção em massa. Medir tempo de lock e validar o legado em ambiente autorizado antes de `VALIDATE CONSTRAINT`.
+A [ADR 003](adr/003-rodizio-atomico.md) descreve o protocolo transacional. A migration 007 introduziu a integridade da F1.1. O código da F1.2 requer também 008 a 010. O índice parcial de ocupação, as políticas FORCE RLS e as permissões de runtime continuam ativos. A FK da vida atual é diferida até o commit para permitir cadastrar o pneu e a primeira vida na mesma transação. As FKs de eventos referenciam empresa, pneu e vida. As constraints novas usam `NOT VALID` para proteger escritas sem impor uma correção em massa. Medir tempo de lock e validar o legado em ambiente autorizado antes de `VALIDATE CONSTRAINT`.
 
 ### Integração HTTP
 
@@ -84,6 +84,36 @@ HTTP 201 traz `first` em E1 na versão 3, `second` em 1E na versão 5 e `correla
 
 ### Quilometragem e verificações
 
-Cada vida guarda custos em centavos e km encerrados. As consultas adicionam a distância aberta uma vez à vida atual e ao total da carcaça. O limite de 10 milhões de km vale por vida e para a leitura do hodômetro. Uma carcaça pode somar as vidas de 0 a 9. O CPK em milésimos de centavo por km usa arredondamento half-up sobre custo total × 1000 dividido pelos km. Sem distância, retorna nulo.
+Cada vida guarda km encerrados. Na F1.2 a soma financeira em centavos considera apenas os movimentos aprovados da vida. As consultas adicionam a distância aberta uma vez à vida atual e ao total da carcaça. O limite de 10 milhões de km vale por vida e para a leitura do hodômetro. Uma carcaça pode somar as vidas de 0 a 9. O CPK em milésimos de centavo por km usa arredondamento half-up sobre custo total × 1000 dividido pelos km. Sem distância, retorna nulo.
 
 A consulta confere o último marco de montagem ou mudança de condição. Em caso de ausência, empate de marcos, leitura incoerente ou transição histórica incompleta, `km_incomplete` indica que a projeção do período foi suspensa. A lista, o mapa e o detalhe omitem o CPK nessa situação. O histórico fechado permanece registrado. O [runbook](runbooks/homologacao.md) descreve o diagnóstico e as evidências para reconciliação. O limite de listagem de 200 pneus e os históricos de 100 movimentos e 20 aferições no detalhe não limitam a consulta SQL de diagnóstico.
+
+## F1.2 · Transportadora
+
+### Sessão e isolamento
+
+A seleção de filial usa o UUID do vínculo. O servidor obtém empresa, filial, ator, papel e segmento pela sessão. Verifica a organização, filial, conta e vínculo ativos e bloqueia o vínculo com `FOR SHARE`. A troca exige o mesmo ator, rotaciona o cookie e rejeita o vínculo anterior. O cliente envia `X-Syswork-Member` para evitar gravar em outra unidade quando duas abas compartilham o cookie.
+
+A 008 aplica `fleet_branch` com direitos do chamador. As políticas restritivas de leitura e escrita exigem `app.tenant`, `app.branch` e `app.actor` locais à transação, além do vínculo ativo com função de frota. A API estabelece o ator autenticado depois de `setScope`. Veículos próprios, pneus, vidas, movimentos, aferições e hodômetros respeitam a filial. Novas FKs compostas impedem vincular pneu ou evento a veículo de outra filial. As FKs `NOT VALID` protegem novas escritas e preservam os dados anteriores para conciliação. A role de runtime é exclusiva do servidor. Não fornecer conexão SQL aos usuários.
+
+A autorização financeira em lista, mapa, detalhe e histórico é feita na API. O catálogo genérico preexistente da 006 continua compartilhado entre empresas. Inserir apenas especificações públicas de marca, modelo, medida e recapadora. O vínculo com os pneus, valores e histórico são operacionais e privados. A matrícula do motorista não habilita consultas de frota.
+
+### Decisões financeiras
+
+A 009 adiciona `submitted_at` sem preencher movimentos existentes. Um novo valor positivo de cadastro, conserto ou retorno de recapagem fica pendente até decisão, inclusive quando lançado pela gestão. `GET /api/v1/frota/costs` exige administrador, gestor de frota ou financeiro. Apenas os dois últimos usam `POST /api/v1/frota/costs/{id}/decision` com identificador de mutação, decisão e justificativa.
+
+A transação reserva o recibo de idempotência e bloqueia a vida de destino. Em nova consulta verifica decisão anterior e limite por vida. `tire_cost_decisions` tem RLS forçada, escrita única por movimento e nenhum grant de atualização ou remoção para a aplicação. A decisão, autor, justificativa, auditoria e recibo são confirmados juntos. Repetir o mesmo comando devolve o recibo. Uma decisão concorrente com outro identificador recebe 409. A consulta de detalhe financeiro bloqueia primeiro o pneu e depois as vidas em ordem, com `FOR SHARE`, para manter carcaça, vidas e histórico coerentes.
+
+A view `fleet_life_totals` usa `security_invoker` e soma apenas valores aprovados. O saldo anterior em `tire_lives.cost_cents` permanece intacto. Um saldo legado diferente de zero ou um movimento positivo sem data de submissão ativa `unverified`. A vida afetada e a carcaça ficam com CPK nulo. O saldo original continua visível como `legacy` para os perfis autorizados. Movimentos anteriores sem prova recebem `sem_evidencia` e não aceitam decisão pelo fluxo normal. Seguir o [diagnóstico do legado](runbooks/homologacao.md).
+
+### Leituras e revisão
+
+A 010 separa horário de coleta e gravação. O navegador envia `POST /api/v1/frota/readings` com `mutationId`, `target`, `observedAt`, tipo e valores. Aferição exige `baseVersion`. A transação verifica o destino na filial e usa um savepoint antes de aplicar a leitura. Conflitos de negócio desfazem a tentativa e gravam os dados originais, motivo, auditoria e recibo com estado `conflito`. Um destino fora do escopo retorna 404. A sincronização idempotente não duplica medições ou conflitos.
+
+Em `GET /api/v1/frota/conflicts` o borracheiro consulta os próprios envios. Administrador e gestor veem a filial. Apenas o gestor resolve em `POST /api/v1/frota/conflicts/{id}/resolve`. A linha bloqueada só admite uma resolução, com autor, motivo e hora. Uma correção de KM repete as validações originais. Mudança de versão ou relógio mais de cinco minutos à frente do recebimento exige descarte justificado e nova coleta. A sequência operacional consta no [runbook de sincronização](runbooks/sync.md).
+
+### Demonstração descartável
+
+O seed versionado usa `DEMO_PASSWORD` gerada localmente. Criação de conta e convites continuam exigindo 12 caracteres. Uma identidade com hash de teste curto só autentica se a senha corresponder e todas as condições de `apps/api/src/local-demo.ts` forem satisfeitas. Exige modo demo, origem HTTP exata em 127.0.0.1 com porta, banco em 127.0.0.1 sem opções na URL e nome `sw_local_` com 32 dígitos hexadecimais idêntico a `SYSWORK_DISPOSABLE_DB`. Indicadores da Vercel bloqueiam a exceção. O supervisor restringe o servidor web a loopback nesse modo.
+
+A configuração privada e o usuário de teste dessa base são locais e descartáveis. Não os copie para preview, backup de produção, túnel ou implantação remota. O fluxo de instalação do README permanece independente dessa demonstração.

@@ -1,6 +1,32 @@
 # Registro de verificação
 
-## Piloto Vercel · 14/12/2026 UTC
+## F1.2 · Validação local de 14/12/2026 UTC
+
+Antes das alterações, a branch `feat/f1-2-piloto` apontava para `30447a3de3756c4dbd8d1be9151ca878fc1fa83d`, com [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49193472246). A main apontava para `3b8c6de`. Os dois apontamentos remotos permaneceram iguais ao final. A validação abaixo é local. Estes commits ainda não foram enviados ao GitHub. A instalação publicada e seu banco ficaram fora do ensaio.
+
+Node 24, PostgreSQL 17 local, dez migrações, role de aplicação restrita, dados fictícios, Playwright e Chromium. Suíte completa com o código e cenários até `632a215`. Após ampliar o ensaio de recuperação em `e06e9bd`, repetidos lint, typecheck e restauração.
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 61 operações no contrato |
+| `npm run test:unit` | 16 de 16, incluídos na suíte principal |
+| `npm test` | 61 de 61, sem falhas ou exclusões |
+| `npm run test:e2e` | 9 de 9 em 38,2 s, API separada |
+| `npm run test:vercel` | Os mesmos 9 de 9 em 39,7 s, Nest integrado ao Next em loopback |
+| `npm run db:restore-drill` | Restaurado e verificado em 394 ms. Comparação de 39 tabelas, com uma decisão e um conflito sintéticos e verificação do saldo aprovado |
+| `npm audit --omit=dev` | Zero vulnerabilidades reportadas |
+
+### Evidências e limites
+
+- PostgreSQL e HTTP verificaram troca de filial, revogação, leitura e escrita entre filiais e empresas, acesso direto com a role restrita, idempotência e concorrência em decisões. Uma leitura concorrente espera a decisão antes de montar o detalhe financeiro. A carcaça, a vida e o movimento refletem a mesma aprovação.
+- O Chromium percorreu os cinco perfis em sessões separadas. Incluiu criação de filial, veículo e pneu, mapa, montagem, troca com estepe, rodízio livre, retirada, conserto, recapagem, aprovação e rejeição. Após confirmar conserto, o formulário deixa de exibir o valor informado. O CPK passou de R$ 0,1250 para R$ 0,1500/km com a aprovação de R$ 200 em 8.000 km. O motorista não acessou a frota.
+- Aferição e KM sobreviveram à recarga sem conexão. Na reconexão, o gestor corrigiu uma leitura regressiva. Em outro ensaio descartou a aferição coletada antes da recapagem. A nova vida ficou sem essa medição. O detalhe recuperado sem rede omitiu valores e CPK. O teste HTTP também cobre relógio adiantado e nova leitura válida.
+- Em uma base descartável separada, a conta local solicitada abriu no Chromium um mapa com 11 posições e encerrou sessão. O login curto sem origem foi recusado. Em duas simulações locais com `VERCEL=1` e `VERCEL_ENV` igual a `preview` ou `production`, a mesma conta e senha retornaram 401 sem cookie. O teste unitário também rejeita URL remota. Não houve autenticação no ambiente público.
+- O [diagnóstico](../scripts/diagnostico-pneus.sql) em transação de leitura encontrou, na filial Campinas da demo migrada de 007 a 010, 20 vidas com custo sem evidência, nenhuma aprovação automática e dois períodos com horário de montagem e retirada empatado no seed anterior. TX-0301 e TX-0401 permaneceram classificados como evidência insuficiente para o fechamento. Nenhum saldo ou evento foi reescrito para conciliação.
+- Faltam [homologação operacional](runbooks/homologacao.md), aparelhos e conectividade reais, aferição física, validação dos responsáveis por custos e reconciliação documental de eventual legado. A duração da restauração em amostra local não mede o tempo de recuperação de produção.
+
+## Piloto Vercel anterior à F1.2 · 14/12/2026 UTC
 
 - A API passou a usar a raiz oficial do Supabase e o host do pooler correspondente ao projeto. A publicação de `1e656ee` teve [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49191217093). No domínio público, a página, a saúde e o OpenAPI retornaram 200. Sessão ausente, login inválido e cron sem autorização retornaram 401.
 - Com uma terceira empresa sintética isolada, o aceite do convite retornou 201 e a reutilização retornou 403. A sessão abriu com cookie seguro e HttpOnly. A consulta aos recursos respeitou a separação da oficina. O catálogo de frota respondeu 200. O Chromium confirmou login, painel e saída. Conta de controle e empresa de teste desativadas, sem sessão restante.

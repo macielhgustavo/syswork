@@ -12,11 +12,19 @@
 
 O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os critérios de CI. Para o aceite técnico, exigir sucesso do [workflow do mesmo SHA](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao), inclusive restauração. Este registro descreve o encerramento da F1.1.
 
-## F1.2 · Permissões do piloto (entrega parcial)
+## F1.2 · Operação da transportadora no navegador
 
-- Na listagem de pneus, no mapa de eixos e no detalhe do pneu, custos e CPK são retornados somente para administrador, gestor de frota ou financeiro. O borracheiro mantém acesso operacional, inclusive às vidas, aos movimentos e ao KM, sem os campos financeiros.
-- Validação local em PostgreSQL 17.12: 54 testes aprovados na suíte principal, incluindo o teste HTTP dos quatro perfis e das três consultas.
-- Esta entrega não inclui escopo adicional por filial nem aprovação de custos. O registro da operação e a validação do custo continuam como entregas separadas.
+| Frente | Entrega na branch local `feat/f1-2-piloto` | Limite de validação |
+|---|---|---|
+| Acesso | Sessão por vínculo ativo, seleção de unidade, revogação, RLS restritiva e chaves compostas de frota | PostgreSQL 17 e HTTP em duas filiais da mesma empresa e em outra empresa sintética |
+| Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição e legado sem comprovante |
+| Navegador | Equipe, filial, veículo, mapa, pneus, montagem, retirada, rodízio livre e atômico, aferição, KM, conserto, recapagem, custos e histórico | Chromium com cinco perfis e dados fictícios. O perfil motorista continua sem acesso à frota |
+| Sincronização | Fila por vínculo para aferições e KM, conflitos com justificativa e revisão exclusiva do gestor | Recarga, reconexão, hodômetro regressivo e versão antiga. Movimentações e decisões exigem rede |
+| Homologação | [Roteiro por perfil](runbooks/homologacao.md) e [evidência local](VERIFICACAO.md) | Pendentes aprovação para publicar, CI do novo SHA, teste em aparelho físico, política de custos e aceite da transportadora |
+
+A F1.2 não alterou a instalação publicada. O checklist que abre uma OS na sincronização permanece fora desta entrega e depende do aceite do piloto.
+
+## Oficina · matriz histórica
 
 **Decisão de release.** R0/R1 têm uma jornada executável e verificações automatizadas locais. A liberação do piloto continua BLOCKED por homologação da oficina, do aparelho e do destino Excel. R2 e R3 aguardam esse gate. A matriz registra o escopo exato de cada verificação.
 
