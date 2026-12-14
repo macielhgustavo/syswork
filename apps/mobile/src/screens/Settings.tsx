@@ -1,0 +1,102 @@
+import React, { useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { API_URL, ApiError } from "../api";
+import { useAuth } from "../auth";
+import { Button, Card, Chip, Muted, RowLine, Title } from "../components";
+import { colors, font } from "../theme";
+
+const roleLabel: Record<string, string> = {
+  admin: "Administrador",
+  gestor: "Gestor",
+  gestor_frota: "Gestor de frota",
+  borracheiro: "Borracheiro",
+  motorista: "Motorista",
+  financeiro: "Financeiro",
+  atendimento: "Atendimento",
+  tecnico: "Técnico",
+};
+
+export function SettingsScreen() {
+  const { me, queue, signOut, switchUnit } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  async function changeUnit(member: string) {
+    if (!me || member === me.member) return;
+    if (queue.length > 0) {
+      Alert.alert(
+        "Fila pendente nesta unidade",
+        "As leituras na fila ficam guardadas para esta unidade e sincronizam quando você voltar para ela.",
+      );
+    }
+    setBusy(true);
+    try {
+      await switchUnit(member);
+    } catch (e) {
+      Alert.alert("Não foi possível trocar", e instanceof ApiError ? e.message : "Tente de novo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmSignOut() {
+    Alert.alert(
+      "Sair da conta?",
+      queue.length > 0
+        ? `Há ${queue.length} leitura(s) na fila. Elas ficam no aparelho, isoladas por unidade, e sincronizam no próximo login.`
+        : "Você precisará entrar novamente para usar o app.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Sair", style: "destructive", onPress: () => void signOut() },
+      ],
+    );
+  }
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <Title>Configurações</Title>
+      <Card>
+        <Text style={styles.section}>Conta</Text>
+        <RowLine label="Nome" value={me?.name ?? "—"} />
+        <RowLine label="Perfil" value={roleLabel[me?.role ?? ""] ?? me?.role ?? "—"} />
+        <RowLine label="Empresa" value={me?.org ?? "—"} />
+        <RowLine label="Unidade atual" value={me?.unit ?? "—"} />
+        <RowLine
+          label="Sessão expira"
+          value={me ? new Date(me.expires_at).toLocaleString("pt-BR") : "—"}
+        />
+      </Card>
+      {(me?.memberships.length ?? 0) > 1 ? (
+        <Card>
+          <Text style={styles.section}>Trocar de unidade</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {me!.memberships.map((m) => (
+              <Chip
+                key={m.id}
+                label={`${m.org} · ${m.unit}`}
+                active={m.id === me!.member}
+                onPress={() => void changeUnit(m.id)}
+              />
+            ))}
+          </View>
+          {busy ? <Muted>Trocando…</Muted> : null}
+        </Card>
+      ) : null}
+      <Card>
+        <Text style={styles.section}>Sobre</Text>
+        <RowLine label="Versão" value="0.1.0" />
+        <RowLine label="Servidor" value={API_URL.replace(/^https?:\/\//, "")} />
+        <Muted>
+          App operacional de frotas e pneus. Cadastros, custos e relatórios completos ficam no
+          Syswork web.
+        </Muted>
+      </Card>
+      <Button label="Sair" variant="danger" onPress={confirmSignOut} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 20, gap: 12 },
+  section: { fontFamily: font.bold, fontSize: 16, color: colors.text },
+});

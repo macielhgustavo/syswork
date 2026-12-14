@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+*.tsbuildinfo
+# PNGs gerados por `npm run assets` (o snapshot de push só aceita UTF-8);
+# gere localmente antes de buildar para as lojas.
+assets/icon.png
+assets/adaptive-icon.png
+assets/splash.png

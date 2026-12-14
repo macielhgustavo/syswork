@@ -1,0 +1,133 @@
+import { Geist_400Regular, Geist_500Medium, Geist_700Bold, useFonts } from "@expo-google-fonts/geist";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { NavigationContainer } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { StatusBar } from "expo-status-bar";
+import React from "react";
+import { Text } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AuthProvider, useAuth } from "./src/auth";
+import { Loading } from "./src/components";
+import { HomeScreen } from "./src/screens/Home";
+import { LoginScreen } from "./src/screens/Login";
+import { SettingsScreen } from "./src/screens/Settings";
+import { SyncScreen } from "./src/screens/Sync";
+import { InspectionScreen, TireDetailScreen, TiresScreen } from "./src/screens/Tires";
+import { VehicleDetailScreen, VehiclesScreen } from "./src/screens/Vehicles";
+import { colors, font } from "./src/theme";
+
+const Tab = createBottomTabNavigator();
+type VehicleParams = { Vehicles: undefined; VehicleDetail: { id: string; plate: string } };
+const VehicleStack = createNativeStackNavigator<VehicleParams>();
+type TireParams = {
+  Tires: undefined;
+  TireDetail: { id: string; fireNumber: string };
+  Inspection: { id: string; fireNumber: string; baseVersion?: number };
+};
+const TireStack = createNativeStackNavigator<TireParams>();
+
+const stackOptions = {
+  headerStyle: { backgroundColor: colors.petrol },
+  headerTintColor: "#fff",
+  headerTitleStyle: { fontFamily: font.bold },
+  contentStyle: { backgroundColor: colors.bg },
+};
+
+function VehiclesTab() {
+  return (
+    <VehicleStack.Navigator screenOptions={stackOptions}>
+      <VehicleStack.Screen name="Vehicles" component={VehiclesScreen} options={{ headerShown: false }} />
+      <VehicleStack.Screen
+        name="VehicleDetail"
+        component={VehicleDetailScreen}
+        options={({ route }) => ({ title: (route.params as { plate?: string })?.plate ?? "Veículo" })}
+      />
+    </VehicleStack.Navigator>
+  );
+}
+
+function TiresTab() {
+  return (
+    <TireStack.Navigator screenOptions={stackOptions}>
+      <TireStack.Screen name="Tires" component={TiresScreen} options={{ headerShown: false }} />
+      <TireStack.Screen
+        name="TireDetail"
+        component={TireDetailScreen}
+        options={({ route }) => ({
+          title: `Pneu ${(route.params as { fireNumber?: string })?.fireNumber ?? ""}`,
+        })}
+      />
+      <TireStack.Screen name="Inspection" component={InspectionScreen} options={{ title: "Nova aferição" }} />
+    </TireStack.Navigator>
+  );
+}
+
+function tabIcon(glyph: string) {
+  return ({ color }: { color: string }) => (
+    <Text style={{ color, fontSize: 20, fontFamily: font.bold }}>{glyph}</Text>
+  );
+}
+
+function Root() {
+  const { me, booting, queue } = useAuth();
+  if (booting) return <Loading label="Abrindo o Syswork…" />;
+  if (!me) return <LoginScreen />;
+  return (
+    <NavigationContainer>
+      <Tab.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.petrol },
+          headerTintColor: "#fff",
+          headerTitleStyle: { fontFamily: font.bold },
+          tabBarActiveTintColor: colors.emeraldDark,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarLabelStyle: { fontFamily: font.medium, fontSize: 12 },
+        }}
+      >
+        <Tab.Screen
+          name="Inicio"
+          component={HomeScreen}
+          options={{ title: "Visão geral", tabBarLabel: "Início", tabBarIcon: tabIcon("⌂") }}
+        />
+        <Tab.Screen
+          name="Veiculos"
+          component={VehiclesTab}
+          options={{ headerShown: false, tabBarLabel: "Veículos", tabBarIcon: tabIcon("▦") }}
+        />
+        <Tab.Screen
+          name="Pneus"
+          component={TiresTab}
+          options={{ headerShown: false, tabBarLabel: "Pneus", tabBarIcon: tabIcon("◎") }}
+        />
+        <Tab.Screen
+          name="Sincronizar"
+          component={SyncScreen}
+          options={{
+            title: "Sincronização",
+            tabBarLabel: "Sincronizar",
+            tabBarIcon: tabIcon("⇄"),
+            tabBarBadge: queue.length > 0 ? queue.length : undefined,
+          }}
+        />
+        <Tab.Screen
+          name="Ajustes"
+          component={SettingsScreen}
+          options={{ title: "Configurações", tabBarLabel: "Ajustes", tabBarIcon: tabIcon("⚙") }}
+        />
+      </Tab.Navigator>
+    </NavigationContainer>
+  );
+}
+
+export default function App() {
+  const [fontsLoaded] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_700Bold });
+  if (!fontsLoaded) return <Loading label="Carregando…" />;
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      <AuthProvider>
+        <Root />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
