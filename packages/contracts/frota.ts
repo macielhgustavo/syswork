@@ -152,3 +152,9 @@ export const tireList = z.strictObject({
 
 export const idVersion = z.object({ id: uuid, version: z.int() });
 export const rows = z.object({ rows: z.array(z.looseObject({ id: uuid })) });
+
+export const costDecision = z.strictObject({
+  mutationId: uuid,
+  decision: z.enum(["aprovado", "rejeitado"]),
+  note: name(500),
+});

@@ -12,9 +12,12 @@ with marcos as (
     lag(to_position) over w origem,lag(simultaneos) over w empates
   from marcos m window w as (partition by tire,life order by at,id)
 ), totais as (
-  select tire,life,sum(km_run) km,sum(cost_cents) custo
+  select tire,life,sum(km_run) km,coalesce(sum(cost_cents) filter(where submitted_at is null),0) custo
   from tire_movements group by tire,life
 ), achados as (
+  select tire,life,null::uuid evento,'insuficiente' classe,'custo anterior sem evidência de aprovação' motivo
+  from fleet_life_totals where unverified
+  union all
   select tire,life,id evento,
     case
       when simultaneos>1 or empates>1 or inicio is null or odometer_km is null

@@ -47,7 +47,17 @@ const move = (baseVersion: number, type: string, extra: Record<string, unknown> 
   mutationId: id(), baseVersion, type, ...extra,
 });
 async function mk(cookie: string, fire: string) {
-  return ok(cookie, "frota/tires", "POST", newTire(fire));
+  const t = await ok(cookie, "frota/tires", "POST", newTire(fire));
+  if (cookie === manager || cookie === other) await approve(t.id, cookie);
+  return t;
+}
+async function approve(tire: string, reviewer = finance) {
+  const d = await ok(reviewer, "frota/tires/" + tire);
+  const entry = d.movements.find((m: any) => m.cost_state === "pendente");
+  assert.ok(entry);
+  return ok(reviewer, "frota/costs/" + entry.id + "/decision", "POST", {
+    mutationId: id(), decision: "aprovado", note: "Conferência da nota sintética",
+  });
 }
 
 before(async () => {
@@ -144,6 +154,7 @@ test("F1: montar, aferir, retirar e recapar — CPK por pneu e por vida", async 
 
   version = (await ok(manager, "frota/tires/" + t.id + "/movements", "POST", move(version, "envio_recapagem"))).version;
   await ok(manager, "frota/tires/" + t.id + "/movements", "POST", move(version, "retorno_recapagem", { costCents: 65000 }));
+  await approve(t.id);
   d = await ok(manager, "frota/tires/" + t.id);
   assert.deepEqual([d.tire.life, d.tire.cost, d.tire.cpk, d.lives.length], [1, 285000, 6333, 2]);
   assert.equal(d.lives[0].cpk, 4889);
@@ -185,6 +196,7 @@ test("F1: regras de movimentação rejeitam estados e dados inválidos", async (
   assert.equal((await ok(manager, "frota/tires/" + a.id)).tire.position, "1D");
   await fail(tireman, url(a.id), 422, "POST", move(3, "retirada", { odometerKm: 49999 }));
   await ok(manager, url(b.id), "POST", move(b.version, "conserto", { costCents: 8000 }));
+  await approve(b.id);
   assert.equal((await ok(manager, "frota/tires/" + b.id)).tire.cost, 228000);
   await ok(manager, url(b.id), "POST", move(2, "descarte", { reason: "Corte lateral" }));
   await fail(manager, url(b.id), 422, "POST", move(3, "montagem", { vehicle: v.id, position: "1D", odometerKm: 50000 }));
@@ -396,6 +408,7 @@ test("F1.1: rodagem ↔ estepe usa a leitura do veículo e soma km de duas vidas
   assert.equal((await detail(first.id)).movements[0].km_run, 0);
   await ok(tireman, path, "POST", move(4, "envio_recapagem"));
   await ok(tireman, path, "POST", move(5, "retorno_recapagem", { costCents: 65000 }));
+  await approve(first.id);
   await ok(tireman, path, "POST", move(6, "montagem", { vehicle, position: "1D", odometerKm: 23000 }));
   await readKm(vehicle, 28000);
   const open = await detail(first.id);
@@ -743,4 +756,56 @@ test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revoga�
   await admin.query("update memberships set active=false where id=$1",[member]);
   await fail(second, "frota/tires",401);
   await fail(owner,"switch",403,"POST",{member});
+});
+
+test("F1.2: custo pendente não entra no CPK, concorrência e replay decidem uma vez", async () => {
+  const t = await mk(manager, "CUSTO-ALVO");
+  const v = await ok(manager, "frota/vehicles", "POST", newVehicle("COS1A01"));
+  await ok(tireman, movementPath(t.id), "POST", move(1, "montagem", {vehicle:v.id,position:"1E",odometerKm:100000}));
+  await readKm(v.id,101000);
+  const repair = move(2,"conserto",{costCents:15000});
+  await ok(tireman, movementPath(t.id), "POST", repair);
+  await ok(tireman, movementPath(t.id), "POST", repair);
+  const d = await detail(t.id);
+  assert.deepEqual([d.tire.version,d.tire.cost,d.tire.cpk],[3,220000,220000]);
+  const m = d.movements[0];
+  assert.equal(m.cost_state,"pendente");
+  const path = "frota/costs/"+m.id+"/decision";
+  const body = {mutationId:id(),decision:"aprovado",note:"Orçamento conferido"};
+  const second = {...body,mutationId:id()};
+  await fail(tireman,"frota/costs",403);
+  await fail(owner,path,403,"POST",body);
+  await fail(tireman,path,403,"POST",body);
+  await fail(other,path,404,"POST",body);
+  assert.ok(!(await ok(other,"frota/costs")).rows.some((x:any)=>x.id===m.id));
+  const hidden = await ok(tireman,"frota/tires/"+t.id);
+  assert.doesNotMatch(JSON.stringify(hidden), /"((?:cost|legacy|cpk)[^"]*|unverified)":/i);
+  const races = await Promise.all([request(manager,path,"POST",body),request(finance,path,"POST",second)]);
+  assert.deepEqual(races.map(r=>r.status).sort(),[201,409]);
+  const winner = races[0].ok ? manager : finance;
+  const intent = races[0].ok ? body : second;
+  assert.deepEqual(await ok(winner,path,"POST",intent),{id:m.id,decision:"aprovado"});
+  await fail(winner,path,409,"POST",{...intent,decision:"rejeitado"});
+  const approved = await detail(t.id);
+  assert.deepEqual([approved.tire.cost,approved.tire.cpk,approved.lives[0].costCents],[235000,235000,235000]);
+  assert.equal((await admin.query("select 1 from audit where action='custo.aprovado' and resource=$1",[m.id])).rowCount,1);
+  await ok(tireman,movementPath(t.id),"POST",move(3,"conserto",{costCents:1000}));
+  const last = (await detail(t.id)).movements[0];
+  await ok(finance,"frota/costs/"+last.id+"/decision","POST",{mutationId:id(),decision:"rejeitado",note:"Documento duplicado"});
+  const list = (await ok(owner,"frota/costs")).rows.find((x:any)=>x.id===last.id);
+  assert.equal(list.note,"Documento duplicado");
+  assert.ok(list.decided_at && list.reviewer);
+  assert.equal((await detail(t.id)).tire.cpk,235000);
+});
+
+test("F1.2: legado sem prova continua intacto e não recebe decisão automática", async () => {
+  const t = await ok(manager,"frota/tires","POST",newTire("ANTIGO-SEM-NOTA"));
+  await admin.query("update tire_movements set submitted_at=null where tire=$1",[t.id]);
+  await admin.query("update tire_lives set cost_cents=220000,km=1000 where tire=$1",[t.id]);
+  const d = await detail(t.id);
+  assert.deepEqual([d.tire.cost,d.tire.cpk,d.lives[0].legacy,d.lives[0].cpk,d.movements[0].cost_state],
+    [0,null,220000,null,"sem_evidencia"]);
+  await fail(manager,"frota/costs/"+d.movements[0].id+"/decision",409,"POST",
+    {mutationId:id(),decision:"aprovado",note:"Sem comprovante"});
+  assert.equal((await admin.query("select cost_cents from tire_lives where tire=$1",[t.id])).rows[0].cost_cents,220000);
 });

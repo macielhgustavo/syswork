@@ -335,6 +335,10 @@ endpoint(
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
 const fleetKinds = { kind: [...fr.catalogKinds] };
+endpoint("get", "/frota/costs", "Custos da filial, situação e histórico de decisão (admin, gestor e financeiro)", { response: fleetRows });
+endpoint("post", "/frota/costs/{id}/decision", "Aprovar ou rejeitar custo do movimento (gestor ou financeiro)", {
+  request: fr.costDecision, response: obj({ id, decision: z.enum(["aprovado","rejeitado"]) }),
+});
 endpoint("get", "/frota/catalog", "Catálogo comum de marcas, modelos, medidas e recapadoras", {
   response: z.object({
     brands: z.array(z.looseObject({ id })),

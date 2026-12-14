@@ -218,7 +218,7 @@ export async function registerTire(
   ).rows[0];
   await db.query(
     "insert into tire_lives(tire,life,cost_cents,retreader) values($1,$2,$3,$4)",
-    [tire.id, v.life, v.costCents, v.retreader ?? null],
+    [tire.id, v.life, 0, v.retreader ?? null],
   );
   await db.query(
     "insert into tire_movements(tire,type,life,cost_cents,retreader,actor) values($1,'cadastro',$2,$3,$4,$5)",
@@ -394,22 +394,11 @@ export async function moveTire(
     );
     await db.query(
       "insert into tire_lives(tire,life,cost_cents,retreader) values($1,$2,$3,$4)",
-      [id, tire.life + 1, v.costCents, v.retreader ?? null],
+      [id, tire.life + 1, 0, v.retreader ?? null],
     );
     set.life = tire.life + 1;
     movement.life = tire.life + 1;
   } else if (v.type === "conserto") {
-    const sum = (
-      await db.query(
-        "select cost_cents from tire_lives where tire=$1 and life=$2 for update",
-        [id, tire.life],
-      )
-    ).rows[0].cost_cents;
-    requireThat(sum + v.costCents <= MAX_LIFE_COST, 422, "Custo acumulado acima do limite.");
-    await db.query(
-      "update tire_lives set cost_cents=cost_cents+$3 where tire=$1 and life=$2",
-      [id, tire.life, v.costCents],
-    );
     if (tire.vehicle) movement.vehicle = tire.vehicle;
   } else if (v.type === "descarte") {
     await db.query(
@@ -485,7 +474,7 @@ const level = (min: number | null, warn: number) =>
   min === null ? null : min < LEGAL_MIN_GROOVE ? "critico" : min < warn ? "atencao" : "ok";
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
- b.name brand,m.name model,s.name size,l.cost,
+ b.name brand,m.name model,s.name size,l.cost,l.unverified,
  run.km is null as km_incomplete, (l.km+coalesce(run.km,0))::int km,
  i.min_groove,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
@@ -496,7 +485,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
    when t.position in ('E1','E2') then 0
    when v.odometer_km>=t.mounted_km then v.odometer_km-t.mounted_km
    end km offset 0) run
- left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
+ left join lateral (select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,coalesce(sum(km),0)::int km from fleet_life_totals where tire=t.id) l on true
  left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
 
 function hideFinancialFields<T extends object, K extends keyof T>(
@@ -511,12 +500,56 @@ function hideFinancialFields<T extends object, K extends keyof T>(
 function fleetTire(r: any, warn: number, showCosts: boolean) {
   const result = { ...r, level: level(r.min_groove, warn) };
   return showCosts
-    ? { ...result, cpk: r.km_incomplete ? null : cpk(r.cost, r.km) }
-    : hideFinancialFields(result, false, "cost");
+    ? { ...result, cpk: r.km_incomplete || r.unverified ? null : cpk(r.cost, r.km) }
+    : hideFinancialFields(result, false, "cost", "unverified");
 }
+
+const costState = `case when m.cost_cents=0 then null when m.submitted_at is null
+  then 'sem_evidencia' else coalesce(d.decision,'pendente') end`;
 
 @Controller("frota")
 export class Frota {
+  @Get("costs") async costs(@Req() req: Request) {
+    return fleet(req, "fleet_cost_view", async (db) => ({
+      rows: (await db.query(`select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
+        m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer
+        from tire_movements m join tires t on t.id=m.tire join accounts u on u.id=m.actor
+        left join tire_cost_decisions d on d.movement=m.id left join accounts r on r.id=d.actor
+        where m.cost_cents>0 order by (m.submitted_at is not null and d.id is null) desc,m.at desc`)).rows,
+    }));
+  }
+
+  @Post("costs/:id/decision") async decide(
+    @Req() req: Request, @Param("id") rawId: string, @Body() raw: unknown,
+  ) {
+    const id = uuid.parse(rawId).toLowerCase();
+    const v = f.costDecision.parse(raw);
+    return fleet(req, "fleet_decide", (db, a) =>
+      once(db, a, v.mutationId, "frota.custo", [id, v], async () => {
+        // A vida serializa aprovações distintas inclusive após recapagem.
+        const m = (await db.query(
+          `select m.tire,m.life,m.cost_cents,m.submitted_at from tire_movements m
+           join tire_lives l on l.tire=m.tire and l.life=m.life
+           where m.id=$1 and m.cost_cents>0 for update of l`, [id],
+        )).rows[0];
+        requireThat(m, 404, "Custo não encontrado.");
+        requireThat(m.submitted_at, 409, "Reconcilie o histórico antes de decidir.");
+        const previous = (await db.query("select decision from tire_cost_decisions where movement=$1", [id])).rows[0];
+        requireThat(!previous, 409, "Este custo já tem uma decisão.", "CONFLITO");
+        if (v.decision === "aprovado") {
+          const life = (await db.query("select approved from fleet_life_totals where tire=$1 and life=$2", [m.tire,m.life])).rows[0];
+          requireThat(life.approved + m.cost_cents <= MAX_LIFE_COST, 422, "Custo acumulado acima do limite.");
+        }
+        await db.query(
+          "insert into tire_cost_decisions(movement,decision,note,actor) values($1,$2,$3,$4)",
+          [id, v.decision, v.note, a.actor],
+        );
+        await audit(db,a,"custo."+v.decision,id,{tire:m.tire,life:m.life,mutationId:v.mutationId});
+        return {id, decision:v.decision};
+      }),
+    );
+  }
+
   @Get("catalog") async catalog(@Req() req: Request) {
     return fleet(req, "fleet_view", async (db) => ({
       brands: (await db.query("select id,name from tire_brands order by name")).rows,
@@ -666,7 +699,7 @@ export class Frota {
       requireThat(tire, 404, "Pneu não encontrado.");
       const lives = (
         await db.query(
-          "select l.life,l.cost_cents,l.km,l.tread,r.name retreader,l.started_at,l.ended_at from tire_lives l left join retreaders r on r.id=l.retreader where l.tire=$1 order by l.life",
+          "select l.life,l.approved cost_cents,l.unverified,l.cost_cents legacy,l.km,l.tread,r.name retreader,l.started_at,l.ended_at from fleet_life_totals l left join retreaders r on r.id=l.retreader where l.tire=$1 order by l.life",
           [id],
         )
       ).rows;
@@ -680,16 +713,18 @@ export class Frota {
       );
       return {
         tire: fleetTire(tire, await warningGroove(db), showCosts),
-        lives: result.byLife.map((l) => hideFinancialFields(
-          tire.km_incomplete && l.life === tire.life ? { ...l, cpk: null } : l,
-          showCosts, "costCents", "cpk",
-        )),
+        lives: result.byLife.map((l, i) => {
+          if (!showCosts) return { life: l.life, km: l.km };
+          const { unverified, legacy } = lives[i];
+          return { ...l, unverified, legacy,
+            cpk: unverified || (tire.km_incomplete && l.life === tire.life) ? null : l.cpk };
+        }),
         movements: (
           await db.query(
-            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents,m.reason,m.at,u.name actor,vh.plate from tire_movements m join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
+            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents," + costState + " as cost_state,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_decisions d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
             [id],
           )
-        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents")),
+        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state")),
         inspections: (
           await db.query(
             "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",

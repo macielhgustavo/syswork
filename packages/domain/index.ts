@@ -50,6 +50,7 @@ export type Action =
   | "fleet_view"
   | "fleet_admin"
   | "fleet_cost_view"
+  | "fleet_decide"
   | "tire_move"
   | "inspect";
 export function can(role: string, action: Action) {
@@ -62,6 +63,7 @@ export function can(role: string, action: Action) {
     manage: ["admin", "gestor"],
     fleet_view: ["admin", "gestor_frota", "borracheiro", "financeiro"],
     fleet_admin: ["admin", "gestor_frota"],
+    fleet_decide: ["gestor_frota", "financeiro"],
     fleet_cost_view: ["admin", "gestor_frota", "financeiro"],
     tire_move: ["admin", "gestor_frota", "borracheiro"],
     inspect: ["admin", "gestor_frota", "borracheiro"],
