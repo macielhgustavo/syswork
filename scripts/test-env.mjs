@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
@@ -77,9 +78,18 @@ try {
   created = true;
   await run(binOf("tsx", "tsx"), ["packages/db/migrate.ts"]);
   await run(binOf("tsx", "tsx"), ["packages/db/seed.ts"]);
-  start("--import", ["tsx", "apps/api/src/main.ts"]);
-  await healthy(env.API_URL + "health");
-  if (mode === "e2e") {
+  if (mode === "vercel") {
+    Object.assign(env, {
+      VERCEL: "1",
+      SYSWORK_DB_SCHEMA: "public",
+      CRON_SECRET: randomUUID(),
+      API_URL: env.APP_ORIGIN + "/api/v1/",
+    });
+  } else {
+    start("--import", ["tsx", "apps/api/src/main.ts"]);
+    await healthy(env.API_URL + "health");
+  }
+  if (mode === "e2e" || mode === "vercel") {
     start(binOf("next", "next"), [
       "start",
       "apps/web",
@@ -89,6 +99,23 @@ try {
       "127.0.0.1",
     ]);
     await healthy(env.APP_ORIGIN);
+    if (mode === "vercel") {
+      await healthy(env.API_URL + "health");
+      const spec = await (await fetch(env.API_URL + "openapi.json")).json();
+      assert.ok(spec.paths["/frota/vehicles/{id}/tire-swaps"].post);
+      const denied = await fetch(env.API_URL + "login", {
+        method: "POST",
+        headers: { origin: "https://other.invalid", "x-syswork-request": "1" },
+      });
+      assert.equal(denied.status, 403);
+      const cron = env.APP_ORIGIN + "/api/cron/outbox";
+      assert.equal((await fetch(cron)).status, 401);
+      const run = await fetch(cron, {
+        headers: { authorization: "Bearer " + env.CRON_SECRET },
+      });
+      assert.equal(run.status, 200);
+      assert.ok((await run.json()).processed > 0);
+    }
     await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else
     await run(binOf("tsx", "tsx"), [
