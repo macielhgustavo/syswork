@@ -1,0 +1,204 @@
+import { test, expect, type Page, type Browser } from "@playwright/test";
+
+async function signIn(browser: Browser, role: string) {
+  const page = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
+  await page.goto("/");
+  await page.getByLabel("E-mail").fill(role + "@rotaazul.example");
+  await page
+    .getByLabel("Senha", { exact: true })
+    .fill(process.env.DEMO_PASSWORD!);
+  await click(page, "Entrar");
+  if (role === "motorista")
+    await expect(
+      page.getByText("Seu perfil não permite esta consulta."),
+    ).toBeVisible();
+  else await heading(page, "Veículos");
+  return page;
+}
+const click = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true }).click();
+const heading = (p: Page, name: string) =>
+  expect(p.getByRole("heading", { name, exact: true })).toBeVisible();
+const nav = (p: Page, name: string) =>
+  p.getByRole("navigation").getByRole("link", { name, exact: true }).click();
+async function tire(p: Page, fire: string) {
+  await nav(p, "Pneus");
+  await p.locator(".tireRow").filter({ hasText: fire }).click();
+  await heading(p, fire);
+}
+async function vehicle(p: Page) {
+  await nav(p, "Veículos");
+  await p.locator(".vehicleCard").filter({ hasText: "PIL1A23" }).click();
+  await heading(p, "PIL1A23");
+}
+async function mount(p: Page, fire: string, position: string) {
+  await tire(p, fire);
+  await click(p, "Montagem");
+  await p
+    .getByRole("combobox", { name: "Veículo", exact: true })
+    .selectOption({ label: "PIL1A23" });
+  await p.getByLabel("Posição de destino").selectOption(position);
+  await click(p, "Confirmar operação");
+  await expect(
+    p.getByRole("link", { name: "PIL1A23 · " + position }),
+  ).toBeVisible();
+}
+async function decide(
+  p: Page,
+  fire: string,
+  operation: string,
+  decision: string,
+) {
+  const card = p
+    .locator("article")
+    .filter({ hasText: fire })
+    .filter({ hasText: operation });
+  await card.getByLabel("Decisão").selectOption(decision);
+  await card.getByLabel("Justificativa").fill("Conferido em teste");
+  await card.getByRole("button", { name: "Confirmar decisão" }).click();
+  await expect(card).toHaveCount(0);
+}
+async function inspect(p: Page) {
+  await click(p, "Aferir");
+  for (const point of ["Externo", "Central", "Interno"])
+    await p.getByLabel(point + " (mm)").fill("7.2");
+  await p.getByLabel("Pressão (psi)").fill("104");
+  await click(p, "Salvar aferição");
+  await heading(p, "Sincronização");
+}
+test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", async ({
+  browser,
+}) => {
+  test.setTimeout(150000);
+  const admin = await signIn(browser, "admin");
+  await click(admin, "Novo veículo");
+  await admin.getByLabel("Placa", { exact: true }).fill("PIL1A23");
+  await admin.getByLabel("Hodômetro (km)").fill("10000");
+  await click(admin, "Salvar veículo");
+  await heading(admin, "PIL1A23");
+  for (const fire of ["PIL-A", "PIL-B"]) {
+    await nav(admin, "Pneus");
+    await click(admin, "Novo pneu");
+    await admin.getByLabel("Número de fogo").fill(fire);
+    await admin.getByLabel("Valor informado (R$)").fill("1000");
+    await click(admin, "Salvar pneu");
+    await heading(admin, fire);
+    await expect(admin.getByText(/Aprovado ·/)).toContainText("0,00");
+  }
+  await nav(admin, "Custos");
+  await expect(admin.getByText("PIL-A", { exact: true })).toBeVisible();
+  await expect(admin.getByText("Confirmar decisão")).toHaveCount(0);
+  const manager = await signIn(browser, "gestor");
+  await nav(manager, "Custos");
+  await decide(manager, "PIL-A", "Compra", "aprovado");
+  await decide(manager, "PIL-B", "Compra", "aprovado");
+
+  const op = await signIn(browser, "borracheiro");
+  await expect(op.getByRole("link", { name: "Custos" })).toHaveCount(0);
+  await expect(op.getByText("Novo veículo")).toHaveCount(0);
+  await mount(op, "PIL-A", "1E");
+  await mount(op, "PIL-B", "E1");
+  await tire(op, "PIL-A");
+  await expect(op.locator("main")).not.toContainText(/CPK|R\$/);
+  await click(op, "Rodízio");
+  await op.getByLabel("Posição de destino").selectOption("E1");
+  await op.getByLabel("Hodômetro (km)").fill("15000");
+  await click(op, "Confirmar troca");
+  await expect(op.getByRole("link", { name: "PIL1A23 · E1" })).toBeVisible();
+  await vehicle(op);
+  await expect(op.locator(".slot").filter({ hasText: "PIL-B" })).toContainText(
+    "1E",
+  );
+  await op.getByLabel("Nova leitura (km)").fill("20000");
+  await click(op, "Registrar KM");
+  await heading(op, "Sincronização");
+  await tire(op, "PIL-B");
+  await op.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await op.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await op.context().setOffline(true);
+  await expect(op.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await expect(op.getByRole("button", { name: "Retirada" })).toBeDisabled();
+  await inspect(op);
+  await expect(op.getByText(/1 na fila local/)).toBeVisible();
+  await op.reload();
+  await expect(op.getByText(/1 na fila local/)).toBeVisible();
+  await vehicle(op);
+  await op.getByLabel("Nova leitura (km)").fill("21000");
+  await click(op, "Registrar KM");
+  await expect(op.getByText(/2 na fila local/)).toBeVisible();
+  await vehicle(manager);
+  await manager.getByLabel("Nova leitura (km)").fill("22000");
+  await click(manager, "Registrar KM");
+  await heading(manager, "Sincronização");
+  await op.context().setOffline(false);
+  await expect(op.getByText(/0 na fila local/)).toBeVisible();
+  await expect(
+    op.getByText("Aguardando revisão do gestor de frota."),
+  ).toBeVisible();
+  await expect(op.getByText("Resolver conflito")).toHaveCount(0);
+  await click(manager, "Sincronizar agora");
+  await manager.getByLabel("Resolução").selectOption("corrigir");
+  await manager.getByLabel("KM conferido").fill("23000");
+  await manager.getByLabel("Justificativa").fill("Leitura física confirmada");
+  await click(manager, "Resolver conflito");
+  await expect(manager.getByText(/Corrigido para 23.000 km/)).toBeVisible();
+  await tire(op, "PIL-B");
+  await expect(op.getByText("7.2 / 7.2 / 7.2 mm")).toHaveCount(1);
+  await click(op, "Rodízio");
+  await op.getByLabel("Posição de destino").selectOption("1D");
+  await click(op, "Confirmar operação");
+  await expect(op.getByRole("link", { name: "PIL1A23 · 1D" })).toBeVisible();
+  await click(op, "Retirada");
+  await click(op, "Confirmar operação");
+  await expect(op.getByText(/Retirada · Vida/)).toBeVisible();
+  await click(op, "Conserto");
+  await op.getByLabel("Valor informado (R$)").fill("200");
+  await click(op, "Confirmar operação");
+  await expect(op.getByText(/Conserto · Vida/)).toBeVisible();
+  await expect(op.locator("main")).not.toContainText(/CPK|R\$/);
+  const finance = await signIn(browser, "financeiro");
+  await tire(finance, "PIL-B");
+  await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1250");
+  await expect(finance.getByText("Aferir", { exact: true })).toHaveCount(0);
+  await nav(finance, "Custos");
+  await decide(finance, "PIL-B", "Conserto", "aprovado");
+  await tire(finance, "PIL-B");
+  await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1500");
+  await tire(manager, "PIL-A");
+  await expect(manager.getByText(/Aprovado ·/)).toContainText("0,2000");
+  await manager.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await manager.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await Promise.all([op, admin, manager, finance].map((p) => p.close()));
+});
+
+test("F1.2 · motorista sem permissão e troca de filial pelo administrador", async ({
+  browser,
+}) => {
+  const driver = await signIn(browser, "motorista");
+  await driver.goto("/#/pneus");
+  await expect(
+    driver.getByText("Seu perfil não permite esta consulta."),
+  ).toBeVisible();
+  await expect(driver.getByRole("link", { name: "Pneus" })).toHaveCount(0);
+  await driver.close();
+  const p = await signIn(browser, "admin");
+  await nav(p, "Equipe");
+  await p.getByLabel("Nome da filial").fill("Filial vazia");
+  await click(p, "Criar filial");
+  await p.locator(".person").click();
+  const unit = p.getByLabel("Unidade ativa");
+  await expect(unit.locator("option")).toHaveCount(2);
+  await unit.selectOption({
+    label: "Transportes Rota Azul · Demo · Filial vazia",
+  });
+  await expect(p.getByText("Não há veículos nesta filial.")).toBeVisible();
+  await nav(p, "Pneus");
+  await expect(
+    p.getByText("Nenhum pneu encontrado nesta filial."),
+  ).toBeVisible();
+  await p.close();
+});
