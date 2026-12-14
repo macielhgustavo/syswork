@@ -202,3 +202,52 @@ test("F1.2 · motorista sem permissão e troca de filial pelo administrador", as
   ).toBeVisible();
   await p.close();
 });
+
+test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo rejeitado", async ({
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const op = await signIn(browser, "borracheiro");
+  const manager = await signIn(browser, "gestor");
+  await tire(op, "TX-0202");
+  await op.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await op.context().setOffline(true);
+  await expect(op.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await inspect(op);
+  await expect(op.getByText(/1 na fila local/)).toBeVisible();
+
+  await tire(manager, "TX-0202");
+  await click(manager, "Envio para recapagem");
+  await click(manager, "Confirmar operação");
+  await click(manager, "Retorno da recapagem");
+  await manager.getByLabel("Valor informado (R$)").fill("450");
+  await click(manager, "Confirmar operação");
+  await expect(manager.getByText(/Retorno da recapagem · Vida 1/)).toBeVisible();
+  await op.context().setOffline(false);
+  await expect(op.getByText(/Descarte e faça uma nova aferição/)).toBeVisible();
+  await nav(manager, "Sincronização");
+  const conflict = manager.locator("article").filter({ hasText: "TX-0202" });
+  await expect(conflict.getByText(/Versão coletada 1, atual 3/)).toBeVisible();
+  await expect(conflict.locator('option[value="corrigir"]')).toHaveCount(0);
+  await conflict.getByLabel("Resolução").selectOption("descartar");
+  await conflict.getByLabel("Justificativa").fill("Refazer após recapagem");
+  await conflict.getByRole("button", { name: "Resolver conflito" }).click();
+  await expect(conflict.getByText(/Descartado · Refazer após/)).toBeVisible();
+
+  await nav(manager, "Custos");
+  await decide(manager, "TX-0202", "Retorno da recapagem", "rejeitado");
+  await click(manager, "Ver histórico");
+  const rejected = manager
+    .locator("article")
+    .filter({ hasText: "TX-0202" })
+    .filter({ hasText: "rejeitado" });
+  await expect(rejected).toContainText("Conferido em teste");
+  await tire(manager, "TX-0202");
+  await expect(manager.getByText("Nenhuma aferição registrada.")).toBeVisible();
+  await expect(manager.getByText(/Aprovado ·/)).toContainText("0,00");
+  await manager.context().setOffline(true);
+  await expect(manager.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await heading(manager, "TX-0202");
+  await expect(manager.locator("main")).not.toContainText(/CPK|R\$|rejeitado/);
+  await Promise.all([op.close(), manager.close()]);
+});
