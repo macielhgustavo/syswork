@@ -335,6 +335,13 @@ endpoint(
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
 const fleetKinds = { kind: [...fr.catalogKinds] };
+endpoint("post", "/frota/readings", "Sincronizar aferição ou hodômetro com o identificador original", {
+  request: fr.reading, response: obj({ id, state: z.enum(["registrada","conflito"]) }),
+});
+endpoint("get", "/frota/conflicts", "Consultar leituras para conferência e decisões", { response: fleetRows });
+endpoint("post", "/frota/conflicts/{id}/resolve", "Resolver leitura da filial com justificativa do gestor", {
+  request: fr.resolution, response: recordId,
+});
 endpoint("get", "/frota/costs", "Custos da filial, situação e histórico de decisão (admin, gestor e financeiro)", { response: fleetRows });
 endpoint("post", "/frota/costs/{id}/decision", "Aprovar ou rejeitar custo do movimento (gestor ou financeiro)", {
   request: fr.costDecision, response: obj({ id, decision: z.enum(["aprovado","rejeitado"]) }),

@@ -158,3 +158,21 @@ export const costDecision = z.strictObject({
   decision: z.enum(["aprovado", "rejeitado"]),
   note: name(500),
 });
+
+const capture = {
+  mutationId: uuid,
+  target: uuid,
+  observedAt: z.iso.datetime(),
+};
+export const reading = z.discriminatedUnion("kind", [
+  z.strictObject({ ...capture, kind: z.literal("km"), km }),
+  tireInspection.extend({
+    ...capture,
+    kind: z.literal("afericao"),
+    baseVersion: z.int().positive(),
+  }),
+]);
+export const resolution = z.discriminatedUnion("action", [
+  z.strictObject({mutationId: uuid, action: z.literal("descartar"), note: name(500)}),
+  z.strictObject({mutationId: uuid, action: z.literal("corrigir"), note: name(500), km}),
+]);

@@ -139,6 +139,7 @@ async function setOdometer(
   vehicle: { id: string; odometer_km: number | null },
   next: number,
   source: "manual" | "afericao" | "movimentacao",
+  observedAt?: string,
 ) {
   rule(() => checkOdometer(vehicle.odometer_km, next));
   // O veículo serializa todos os inícios/fins de período. Não bloquear pneus
@@ -155,8 +156,8 @@ async function setOdometer(
     next,
   ]);
   await db.query(
-    "insert into odometer_readings(vehicle,km,source,actor) values($1,$2,$3,$4)",
-    [vehicle.id, next, source, a.actor],
+    "insert into odometer_readings(vehicle,km,source,actor,observed_at) values($1,$2,$3,$4,$5)",
+    [vehicle.id, next, source, a.actor, observedAt ?? null],
   );
   vehicle.odometer_km = next;
 }
@@ -426,6 +427,7 @@ export async function inspectTire(
   a: Actor,
   id: string,
   v: Input<typeof f.tireInspection>,
+  observedAt?: string,
 ) {
   const [tire] = await lockTires(db, [{ id, baseVersion: v.baseVersion }]);
   requireThat(tire.status !== "descartado", 422, "Pneu descartado não recebe aferição.");
@@ -436,11 +438,11 @@ export async function inspectTire(
     const vehicle = await lockVehicle(db, tire.vehicle);
     rule(() => positionOf(vehicle.axle_layout, vehicle.spares, tire.position));
     if (v.odometerKm !== undefined)
-      await setOdometer(db, a, vehicle, v.odometerKm, "afericao");
+      await setOdometer(db, a, vehicle, v.odometerKm, "afericao", observedAt);
   } else requireThat(v.odometerKm === undefined, 422, "Hodômetro só se aplica a pneu montado.");
   await db.query(
-    `insert into tire_inspections(tire,life,vehicle,position,groove_ext,groove_center,groove_int,pressure_psi,odometer_km,actor)
- values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    `insert into tire_inspections(tire,life,vehicle,position,groove_ext,groove_center,groove_int,pressure_psi,odometer_km,actor,observed_at)
+ values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       id,
       tire.life,
@@ -452,6 +454,7 @@ export async function inspectTire(
       v.pressurePsi,
       v.odometerKm ?? null,
       a.actor,
+      observedAt ?? null,
     ],
   );
   const warn = await warningGroove(db);
@@ -486,7 +489,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
    when v.odometer_km>=t.mounted_km then v.odometer_km-t.mounted_km
    end km offset 0) run
  left join lateral (select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,coalesce(sum(km),0)::int km from fleet_life_totals where tire=t.id) l on true
- left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
+ left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
 
 function hideFinancialFields<T extends object, K extends keyof T>(
   row: T, visible: boolean, ...fields: K[]
@@ -507,8 +510,92 @@ function fleetTire(r: any, warn: number, showCosts: boolean) {
 const costState = `case when m.cost_cents=0 then null when m.submitted_at is null
   then 'sem_evidencia' else coalesce(d.decision,'pendente') end`;
 
+async function applyReading(db: Db, a: Actor, v: Input<typeof f.reading>) {
+  if (v.kind === "afericao") {
+    await inspectTire(db, a, v.target, v, v.observedAt);
+  } else {
+    const vehicle = await lockVehicle(db,v.target);
+    await setOdometer(db,a,vehicle,v.km,"manual",v.observedAt);
+    await audit(db,a,"veiculo.hodometro",v.target,{km:v.km,observedAt:v.observedAt});
+  }
+}
+
 @Controller("frota")
 export class Frota {
+  @Post("readings") async record(@Req() req: Request, @Body() raw: unknown) {
+    const v = f.reading.parse(raw);
+    return fleet(req, "inspect", (db, a) =>
+      once(db, a, v.mutationId, "frota.leitura", v, async () => {
+        // O destino precisa existir nesta filial antes de aceitar ou criar conflito.
+        const tire = v.kind === "afericao";
+        const item = await db.query(tire
+          ? "select id from tires where id=$1 for update"
+          : "select id from vehicles where id=$1 and ownership='propria' for update", [v.target]);
+        requireThat(item.rowCount, 404, "Registro indisponível nesta filial.");
+        requireThat(Date.parse(v.observedAt) <= Date.now()+300000, 422, "Confira o relógio do dispositivo.");
+        await db.query("savepoint leitura");
+        try {
+          await applyReading(db, a, v);
+          return { id: v.target, state: "registrada" };
+        } catch (err) {
+          if (!(err instanceof Fault) || ![409,422].includes(err.status)) throw err;
+          await db.query("rollback to savepoint leitura");
+          const {id} = (await db.query(
+            "insert into fleet_conflicts(actor,reading,issue) values($1,$2,$3) returning id",
+            [a.actor,v,err.message],
+          )).rows[0];
+          await audit(db,a,"leitura.conflito",id,{mutationId:v.mutationId,target:v.target});
+          return { id, state: "conflito" };
+        }
+      }),
+    );
+  }
+
+  @Get("conflicts") async conflicts(@Req() req: Request) {
+    return fleet(req,"inspect",async (db,a) => ({
+      rows:(await db.query(
+        `select c.id,c.reading,c.issue,c.at,u.name author,c.resolution,c.resolved_at,r.name reviewer,
+          coalesce(t.fire_number,v.plate) label,coalesce(v.odometer_km,m.odometer_km) current_km,
+          t.version,t.position,t.life
+         from fleet_conflicts c join accounts u on u.id=c.actor left join accounts r on r.id=c.reviewer
+         left join tires t on t.id=(c.reading->>'target')::uuid and c.reading->>'kind'='afericao'
+         left join vehicles m on m.id=t.vehicle
+         left join vehicles v on v.id=(c.reading->>'target')::uuid and c.reading->>'kind'='km'
+         where c.actor=$1 or $2 order by c.resolved_at nulls first,c.at desc`,
+        [a.actor,a.role==="gestor_frota" || a.role==="admin"],
+      )).rows,
+    }));
+  }
+
+  @Post("conflicts/:id/resolve") async resolve(
+    @Req() req: Request, @Param("id") rawId: string, @Body() raw: unknown,
+  ) {
+    const id=uuid.parse(rawId);
+    const v=f.resolution.parse(raw);
+    return fleet(req,"inspect",(db,a)=>{
+      requireThat(a.role==="gestor_frota",403,"Apenas o gestor de frota resolve conflitos.");
+      return once(db,a,v.mutationId,"frota.resolver",[id,v],async()=>{
+        const row=(await db.query("select reading,resolution from fleet_conflicts where id=$1 for update",[id])).rows[0];
+        // RLS só permite FOR UPDATE em linhas não resolvidas.
+        if (!row) {
+          const done = await db.query("select 1 from fleet_conflicts where id=$1",[id]);
+          requireThat(done.rowCount,404,"Conflito indisponível.");
+          throw new Fault(409,"CONFLITO","Conflito já resolvido.");
+        }
+        const reading=f.reading.parse(row.reading);
+        if(v.action==="corrigir"){
+          // Conservar a versão original. Nunca mover uma aferição para outra vida ou posição.
+          await applyReading(db,a,reading.kind==="km"
+            ? {...reading,km:v.km}
+            : {...reading,odometerKm:v.km});
+        }
+        await db.query("update fleet_conflicts set resolution=$2,reviewer=$3,resolved_at=clock_timestamp() where id=$1",[id,v,a.actor]);
+        await audit(db,a,"leitura."+v.action,id,{mutationId:v.mutationId,original:reading.mutationId});
+        return {id};
+      });
+    });
+  }
+
   @Get("costs") async costs(@Req() req: Request) {
     return fleet(req, "fleet_cost_view", async (db) => ({
       rows: (await db.query(`select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
@@ -727,7 +814,7 @@ export class Frota {
         ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state")),
         inspections: (
           await db.query(
-            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
+            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
             [id],
           )
         ).rows,

@@ -809,3 +809,42 @@ test("F1.2: legado sem prova continua intacto e não recebe decisão automática
     {mutationId:id(),decision:"aprovado",note:"Sem comprovante"});
   assert.equal((await admin.query("select cost_cents from tire_lives where tire=$1",[t.id])).rows[0].cost_cents,220000);
 });
+
+test("F1.2: fila de leituras, replay e decisão exclusiva do gestor sem reapontar aferição", async () => {
+  const p=await pair("1E","E1");
+  const observedAt=new Date().toISOString();
+  const stale={mutationId:id(),target:p.first.id,kind:"afericao",baseVersion:2,observedAt,
+    grooveExt:55,grooveInt:56,grooveCenter:57,pressurePsi:90};
+  await ok(tireman,p.path,"POST",p.body);
+  const path="frota/readings";
+  await fail(other,path,404,"POST",stale);
+  await fail(finance,path,403,"POST",stale);
+  const conflict=await ok(tireman,path,"POST",stale);
+  assert.equal(conflict.state,"conflito");
+  assert.deepEqual(await ok(tireman,path,"POST",stale),conflict);
+  await fail(tireman,path,409,"POST",{...stale,pressurePsi:100});
+  const conflicts="frota/conflicts";
+  const review=(key:string)=>conflicts+"/"+key+"/resolve";
+  assert.ok((await ok(manager,conflicts)).rows.some((c:any)=>c.id===conflict.id));
+  assert.deepEqual((await ok(other,conflicts)).rows,[]);
+  const reject={mutationId:id(),action:"descartar",note:"Repetir no novo mapa"};
+  for (const c of [tireman,owner,finance]) await fail(c,review(conflict.id),403,"POST",reject);
+  await fail(other,review(conflict.id),404,"POST",reject);
+  await fail(manager,review(conflict.id),409,"POST",{...reject,action:"corrigir",km:16000});
+  await ok(manager,review(conflict.id),"POST",reject);
+  await ok(manager,review(conflict.id),"POST",reject);
+  await fail(manager,review(conflict.id),409,"POST",{...reject,mutationId:id()});
+  assert.deepEqual((await detail(p.first.id)).inspections,[]);
+  const valid={...stale,baseVersion:3,mutationId:id(),observedAt:new Date().toISOString()};
+  for(let i=0;i<2;i++) assert.equal((await ok(tireman,path,"POST",valid)).state,"registrada");
+  const inspections=(await detail(p.first.id)).inspections;
+  assert.deepEqual(inspections.map((i:any)=>[i.position,i.observed_at]),[["E1",valid.observedAt]]);
+  const reading={mutationId:id(),target:p.vehicle,kind:"km",km:4000,observedAt};
+  const bad=await ok(tireman,path,"POST",reading);
+  assert.equal(bad.state,"conflito");
+  const fix={mutationId:id(),action:"corrigir",note:"Foto conferida",km:18000};
+  await ok(manager,review(bad.id),"POST",fix);
+  await ok(manager,review(bad.id),"POST",fix);
+  assert.equal((await admin.query("select 1 from odometer_readings where vehicle=$1 and km=18000",[p.vehicle])).rowCount,1);
+  assert.equal((await ok(manager,vehiclePath(p.vehicle))).vehicle.odometer_km,18000);
+});
