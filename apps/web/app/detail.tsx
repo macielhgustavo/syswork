@@ -48,6 +48,7 @@ export default function OrderDetail({
 }) {
   const { me, resources, save, reload, notice } = useWork(),
     { data: d, error } = useRead<Detail>("orders/" + id);
+  const photoLimitMiB = me.photoLimitMiB ?? 4;
   const [busy, setBusy] = useState(false),
     [err, setErr] = useState(""),
     [reason, setReason] = useState(""),
@@ -209,7 +210,7 @@ export default function OrderDetail({
             {me.role !== "financeiro" &&
               !["concluida", "cancelada"].includes(d.status) && (
                 <label>
-                  Adicionar foto (até 4 MiB)
+                  Adicionar foto (até {photoLimitMiB} MiB)
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -218,8 +219,8 @@ export default function OrderDetail({
                       const f = e.target.files?.[0];
                       if (!f) return;
                       void action(async () => {
-                        if (f.size > 4194304)
-                          throw Error("A foto excede 4 MiB.");
+                        if (f.size > photoLimitMiB * 1024 * 1024)
+                          throw Error(`A foto excede ${photoLimitMiB} MiB.`);
                         const encoded = await new Promise<string>(
                           (resolve, reject) => {
                             const reader = new FileReader();

@@ -67,6 +67,25 @@ test("jornada da oficina: login, OS, total, execução, PDF, XLSX e painel", asy
   await page.getByRole("button", { name: "Tema escuro" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
+test("recusa foto grande antes de enviar ou enfileirar", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Nova OS" }).click();
+  await fillOrder(page);
+  await page.getByRole("button", { name: "Salvar rascunho" }).click();
+  const limit = process.env.VERCEL === "1" ? 3 : 4;
+  const input = page.getByLabel(`Adicionar foto (até ${limit} MiB)`);
+  let sent = false;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/photos")) sent = true;
+  });
+  await input.setInputFiles({
+    name: "grande.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.alloc(limit * 1024 * 1024 + 1),
+  });
+  await expect(page.getByText(`A foto excede ${limit} MiB.`)).toBeVisible();
+  expect(sent).toBe(false);
+});
 test("AC-09/13/20: mobile, rascunho offline, recarga e reautenticação preservam a fila", async ({
   page,
   context,

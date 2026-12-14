@@ -68,6 +68,8 @@ export class Auth {
     return scoped(req, async (db, a) => ({
       ...a,
       demo: process.env.APP_MODE === "demo",
+      // A foto em base64 e o envelope JSON precisam caber em 4,5 MB na Vercel.
+      photoLimitMiB: process.env.VERCEL === "1" ? 3 : 4,
       memberships: (
         await db.query(
           "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where m.actor=$1 and m.active and o.active and b.active order by o.name,b.name",

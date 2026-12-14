@@ -11,6 +11,7 @@ export type Me = {
   unit: string;
   timezone: string;
   demo: boolean;
+  photoLimitMiB?: number;
   expires_at: string;
   memberships: { id: string; org: string; unit: string }[];
 };
