@@ -1,5 +1,13 @@
 # Registro de verificação
 
+## Piloto Vercel · 14/12/2026 UTC
+
+- A API passou a usar a raiz oficial do Supabase e o host do pooler correspondente ao projeto. A publicação de `1e656ee` teve [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49191217093). No domínio público, a página, a saúde e o OpenAPI retornaram 200. Sessão ausente, login inválido e cron sem autorização retornaram 401.
+- Com uma terceira empresa sintética isolada, o aceite do convite retornou 201 e a reutilização retornou 403. A sessão abriu com cookie seguro e HttpOnly. A consulta aos recursos respeitou a separação da oficina. O catálogo de frota respondeu 200. O Chromium confirmou login, painel e saída. Conta de controle e empresa de teste desativadas, sem sessão restante.
+- O [primeiro acesso](runbooks/vercel.md) foi ensaiado em transação revertida. Foram verificados hash, empresa, filial, expiração dos convites reemitidos, bloqueio para conta existente e permissões. Restaram duas empresas ativas, zero contas ativas e nenhum convite pendente. O banco tem sete migrations, 26 tabelas com RLS forçada e role restrita. O verificador de segurança do Supabase retornou zero alertas nessa consulta.
+- Após o ajuste do limite de foto, `npm ci`, `npm run build:vercel --workspace @syswork/web` (inclui typecheck), lint e contrato de 56 operações passaram. A suíte principal aprovou 53 testes, incluindo os 15 unitários. Os mesmos seis cenários de navegador passaram com servidor separado e com Nest integrado ao Next. O segundo modo também verifica OpenAPI, origem e cron com e sem autorização. Nenhuma falha. O drill local restaurou e conferiu a cópia em 341 ms. A auditoria sem dependências de desenvolvimento reportou zero vulnerabilidades.
+- A validação no domínio cobre acesso e navegação. Os ensaios de concorrência, falha induzida, processamento da outbox e restauração usam bases sintéticas locais. A operação em campo permanece pendente.
+
 ## F1.1 · Execução local de 13/12/2026
 
 Base confirmada no GitHub em `507f8a99a13616c1fe621a90cb0ec811060b145a`, com [CI de referência aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49139634885). Revisão de código ensaiada em `14983e5`. Node 24.22.3, npm 11.19.1, PostgreSQL 17.12 em volume novo do Compose e Chromium 156.0.8078.79. Apenas dados sintéticos. A integração e o navegador criaram bases descartáveis distintas.

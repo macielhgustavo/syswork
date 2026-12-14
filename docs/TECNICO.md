@@ -15,7 +15,9 @@
 | packages/ui | Componentes visuais comuns e estados acessíveis |
 | scripts, tests | Bootstrap, supervisão local, contrato, backup, testes e CI |
 
-O processo Next encaminha /api/v1 para a API em loopback, propagando somente os cabeçalhos necessários. Estáticos são públicos. Dados operacionais exigem sessão. Nest concentra o fluxo de negócio e o worker roda continuamente. A escala horizontal requer limites globais, balanceador de borda, métricas e capacidade dimensionados. O contador de login no banco e os locks da fila funcionam entre instâncias.
+Na [Vercel](runbooks/vercel.md), uma função Node do Next carrega a mesma aplicação Nest sem abrir porta adicional. A execução curta do worker é acionada pelas mutações pertinentes e pelo cron. A API informa à interface o limite de foto do ambiente pelo campo `photoLimitMiB` em `GET /api/v1/me`.
+
+Na instalação local, o processo Next encaminha /api/v1 para a API em loopback, propagando somente os cabeçalhos necessários. Estáticos são públicos. Dados operacionais exigem sessão. Nest concentra o fluxo de negócio e o worker roda continuamente. A escala horizontal requer limites globais, balanceador de borda, métricas e capacidade dimensionados. O contador de login no banco e os locks da fila funcionam entre instâncias.
 
 ## Configuração
 

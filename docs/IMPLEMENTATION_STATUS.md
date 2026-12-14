@@ -7,6 +7,7 @@
 | Rodízio entre duas vagas ocupadas e manutenção da rota de vaga livre | VERIFIED local. [ADR 003](adr/003-rodizio-atomico.md), contratos, OpenAPI e API NestJS | Mesmo veículo próprio ativo. Integração HTTP |
 | Estados, posições, vidas, estepes, hodômetro, sulcos e CPK | VERIFIED local. Domínio e consultas com PostgreSQL 17 em `npm test` | [Diagnóstico do legado](../scripts/diagnostico-pneus.sql) separado e sem alterações automáticas |
 | Concorrência, isolamento, recibo e rollback | VERIFIED local. Duas empresas sintéticas, bloqueios observados no banco, auditorias correlacionadas e exceção após escrita do recibo | Medir filas com carga representativa |
+| [Piloto Vercel](runbooks/vercel.md) | Interface da oficina e API Nest publicadas com PostgreSQL restrito. Login, painel, isolamento e catálogo de frota verificados com dados sintéticos | Excel simulado. Rodízio via API. Aceite operacional pendente |
 | Operação em campo | BLOCKED até [homologação da transportadora](runbooks/homologacao.md) | Conferência física, validação dos procedimentos e aceite dos responsáveis |
 
 O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os critérios de CI. Para o aceite técnico, exigir sucesso do [workflow do mesmo SHA](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao), inclusive restauração. Escopo encerrado na F1.1. A matriz do piloto de oficina segue abaixo.

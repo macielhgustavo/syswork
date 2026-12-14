@@ -1,5 +1,7 @@
 # Operar a oficina
 
+No [piloto da Vercel](runbooks/vercel.md), use o convite da Oficina Piloto para entrar no painel. Use cadastros sintéticos. Cada foto pode ter até 3 MiB no piloto publicado e 4 MiB na instalação local.
+
 ## Entrar, mudar de unidade e sair
 
 Entre com seu e-mail e senha. No menu de perfil, selecione uma das unidades autorizadas. A troca renova a sessão e muda os dados disponíveis. O menu lateral pode ser recolhido; em tela pequena, o botão de navegação abre o mesmo menu. O botão de tema alterna claro e escuro. O sino abre as pendências operacionais do seu perfil.
