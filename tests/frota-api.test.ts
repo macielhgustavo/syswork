@@ -484,7 +484,7 @@ async function waitForBlocker(...pids: number[]) {
 type Operation = () => Promise<Response>;
 const post = (path: string, body: unknown): Operation => () => request(tireman, path, "POST", body);
 async function compete(
-  table: "vehicles" | "tires", target: string, first: Operation, second: Operation,
+  table: "vehicles" | "tires" | "tire_lives", target: string, first: Operation, second: Operation,
   expected: [number, number],
 ) {
   const gate = new Client({ connectionString: process.env.DATABASE_ADMIN_URL });
@@ -492,7 +492,8 @@ async function compete(
   const requests: Promise<Response>[] = [];
   try {
     await gate.query("begin");
-    const lock = await gate.query(`select pg_backend_pid() pid from ${table} where id=$1 for update`, [target]);
+    const key = table === "tire_lives" ? "tire" : "id";
+    const lock = await gate.query(`select pg_backend_pid() pid from ${table} where ${key}=$1 for update`, [target]);
     const pid = lock.rows[0].pid;
     requests.push(first());
     const waiting = await waitForBlocker(pid);
@@ -796,6 +797,20 @@ test("F1.2: custo pendente não entra no CPK, concorrência e replay decidem uma
   assert.equal(list.note,"Documento duplicado");
   assert.ok(list.decided_at && list.reviewer);
   assert.equal((await detail(t.id)).tire.cpk,235000);
+});
+
+test("F1.2: uma decisão concorrente aparece por inteiro na carcaça, vida e histórico", async () => {
+  const t = await ok(manager, "frota/tires", "POST", newTire("CUSTO-LEITURA"));
+  const purchase = (await detail(t.id)).movements[0];
+  const [, snapshot] = await compete("tire_lives", t.id,
+    () => request(finance, "frota/costs/" + purchase.id + "/decision", "POST", {
+      mutationId: id(), decision: "aprovado", note: "Compra conferida",
+    }),
+    () => request(manager, "frota/tires/" + t.id), [201, 200]);
+  assert.deepEqual(
+    [snapshot.tire.cost, snapshot.lives[0].costCents, snapshot.movements[0].cost_state],
+    [220000, 220000, "aprovado"],
+  );
 });
 
 test("F1.2: legado sem prova continua intacto e não recebe decisão automática", async () => {

@@ -782,6 +782,10 @@ export class Frota {
       // Estabiliza a vida e os movimentos entre as consultas do detalhe.
       const locked = await db.query("select id from tires where id=$1 for share", [id]);
       requireThat(locked.rowCount, 404, "Pneu não encontrado.");
+      // Uma aprovação bloqueia a vida sem editar o pneu. Mantenha a mesma
+      // decisão na carcaça, nas vidas e no histórico desta resposta.
+      if (showCosts)
+        await db.query("select life from tire_lives where tire=$1 order by life for share", [id]);
       const tire = (await db.query(tireSelect + " where t.id=$1", [id])).rows[0];
       requireThat(tire, 404, "Pneu não encontrado.");
       const lives = (
