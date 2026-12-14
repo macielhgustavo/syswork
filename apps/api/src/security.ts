@@ -82,7 +82,7 @@ export async function scoped<T>(
     const a = (
       await db.query<Actor>(
         `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,s.expires_at
- from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch join organizations o on o.id=m.tenant
+ from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
  where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active for share of m`,
         [sessionHash(req)],
       )

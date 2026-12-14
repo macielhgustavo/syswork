@@ -644,9 +644,11 @@ test("F1.1: diagnóstico sob RLS separa históricos sem corrigir nem estimar km"
   const p = await pair("1E", "E1"), foreign = await pair("1E", "E1", other);
   const scope = (await admin.query("select tenant,branch from tires where id=$1", [p.first.id])).rows[0];
   const sql = readFileSync("scripts/diagnostico-pneus.sql", "utf8");
+  const {actor} = await ok(manager,"me");
   const diagnose = () => transaction(async (db) => {
     await db.query("set transaction read only");
     await setScope(db, scope);
+    await db.query("select set_config('app.actor',$1,true)",[actor]);
     return (await db.query(sql)).rows;
   });
   assert.deepEqual(await diagnose(), []);
@@ -691,4 +693,54 @@ test("F1.1: limites de vida, custos, sulcos e constraints SQL", async () => {
     { code: "23505", constraint: "tires_slot" });
   await assert.rejects(admin.query("update tire_movements set to_position=null where tire=$1 and type='montagem'", [p.first.id]),
     { code: "23514", constraint: "movement_route" });
+});
+
+test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revogação", async () => {
+  const first = await ok(manager, "me");
+  const foreign = await ok(other, "me");
+  const original = await mk(manager, "FILIAL-ORIGEM");
+  const originalVehicle = await ok(manager, "frota/vehicles", "POST", newVehicle("FIL1A01"));
+  const creator = await login("admin@rotaazul.example");
+  const { member } = await ok(creator, "branches", "POST", { name: "Outra filial" });
+  const change = await request(creator, "switch", "POST", { member });
+  assert.equal(change.status, 201);
+  const second = change.headers.get("set-cookie")!.split(";")[0];
+  const target = await ok(second, "me");
+  assert.equal(first.tenant, target.tenant);
+  assert.notEqual(first.branch, target.branch);
+  await fail(creator, "me", 401);
+  await fail(second, "switch", 403, "POST", { member: foreign.member });
+  const vehicle = await ok(second, "frota/vehicles", "POST", newVehicle("FIL1A02"));
+  const tire = await mk(second, "FILIAL-DESTINO");
+  await fail(second, "frota/tires/" + original.id, 404);
+  await fail(second, "frota/vehicles/" + originalVehicle.id, 404);
+  for (const session of [owner, manager, tireman, finance, other]) {
+    assert.deepEqual((await ok(session, "frota/tires?q=FILIAL-DESTINO")).rows, []);
+    await fail(session, "frota/vehicles/" + vehicle.id, 404);
+    await fail(session, "frota/tires/" + tire.id, 404);
+    if (session !== owner) await fail(session, "switch", 403, "POST", { member });
+  }
+  await fail(tireman, movementPath(original.id), 422, "POST",
+    move(1,"montagem",{vehicle:vehicle.id,position:"1E",odometerKm:100000}));
+  await fail(tireman, movementPath(tire.id), 404, "POST", move(1,"descarte",{reason:"vetado"}));
+  await fail(manager, "frota/vehicles/"+vehicle.id+"/odometer", 422, "POST", {mutationId:id(),km:110000});
+  await fail(tireman, "frota/tires/"+tire.id+"/inspections", 404, "POST",
+    {mutationId:id(),grooveExt:31,grooveInt:32,grooveCenter:33,pressurePsi:90});
+  await transaction(async db => {
+    await setScope(db, target);
+    await db.query("select set_config('app.actor',$1,true)",[first.actor]);
+    for (const table of ["tires","vehicles","tire_lives","tire_movements","odometer_readings"])
+      assert.equal((await db.query("select * from "+table)).rowCount,0);
+    await setScope(db, first);
+    assert.equal((await db.query("select * from tires where id=$1",[original.id])).rowCount,1);
+    assert.equal((await db.query("update tires set version=version+1 where id=$1",[tire.id])).rowCount,0);
+  });
+  await assert.rejects(transaction(async db => {
+    await setScope(db, first);
+    await db.query("select set_config('app.actor',$1,true)",[first.actor]);
+    await db.query("insert into odometer_readings(vehicle,actor,km,source) values($1,$2,1,'manual')",[vehicle.id,first.actor]);
+  }), {code:"23503"});
+  await admin.query("update memberships set active=false where id=$1",[member]);
+  await fail(second, "frota/tires",401);
+  await fail(owner,"switch",403,"POST",{member});
 });

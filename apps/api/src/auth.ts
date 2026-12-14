@@ -49,7 +49,7 @@ export class Auth {
     return transaction(async (db) => {
       const member = (
         await db.query(
-          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where actor=$1 and m.active and o.active and b.active order by m.id limit 1",
+          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and b.active order by m.id limit 1 for share of m",
           [user.id],
         )
       ).rows[0];
@@ -72,7 +72,7 @@ export class Auth {
       photoLimitMiB: process.env.VERCEL === "1" ? 3 : 4,
       memberships: (
         await db.query(
-          "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where m.actor=$1 and m.active and o.active and b.active order by o.name,b.name",
+          "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.actor=$1 and m.active and o.active and b.active order by o.name,b.name",
           [a.actor],
         )
       ).rows,
@@ -94,7 +94,7 @@ export class Auth {
     const { member } = z.strictObject({ member: c.uuid }).parse(raw);
     return scoped(req, async (db, a) => {
       const m = await db.query(
-        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch where m.id=$1 and m.actor=$2 and m.active and b.active and o.active",
+        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.id=$1 and m.actor=$2 and m.active and b.active and o.active for share of m",
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
