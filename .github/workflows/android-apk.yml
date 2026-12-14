@@ -1,0 +1,41 @@
+name: Android APK de teste
+on:
+  push:
+    branches: ["feat/mobile-nativo"]
+    paths: ["apps/mobile/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: "true"
+      EXPO_PUBLIC_API_URL: https://syswork.vercel.app/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run assets --workspace @syswork/mobile
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
+        working-directory: apps/mobile/android
+      - name: Prepare APK
+        run: |
+          mkdir -p artifacts
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk artifacts/syswork-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syswork-preview-apk
+          path: artifacts/syswork-preview.apk
+          if-no-files-found: error
