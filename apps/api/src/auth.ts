@@ -1,3 +1,4 @@
+import { disposableLogin } from "./local-demo";
 import openapi from "../../../docs/openapi.json";
 import { Controller, Get, Post, Body, Req, Res, Param } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -45,7 +46,14 @@ export class Auth {
       input.password,
       user?.password || (await dummy),
     );
-    requireThat(valid && user?.active, 401, "E-mail ou senha inválidos.");
+    requireThat(
+      valid &&
+        user?.active &&
+        (input.password.length >= 12 ||
+          disposableLogin(process.env, req.get("origin"))),
+      401,
+      "E-mail ou senha inválidos.",
+    );
     return transaction(async (db) => {
       const member = (
         await db.query(

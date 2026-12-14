@@ -35,7 +35,7 @@ for (const [args, childEnv] of [
       "apps/web",
       ...(dev ? ["--webpack"] : []),
       "-H",
-      "0.0.0.0",
+      env.SYSWORK_DISPOSABLE_DB ? "127.0.0.1" : "0.0.0.0",
       "-p",
       process.env.PORT || "3000",
     ],
