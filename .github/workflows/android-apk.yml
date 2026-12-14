@@ -33,6 +33,21 @@ jobs:
       - run: npm run assets --workspace @syswork/mobile
       - run: npx expo prebuild --platform android --no-install
         working-directory: apps/mobile
+      - name: Fix Expo template for mandatory React Native Fabric architecture
+        working-directory: apps/mobile/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("app/src/main/java").rglob("MainActivity.kt"):
+              original = p.read_text()
+              patched = re.sub(r"(?m)^import [^\n]*\bfabricEnabled\s*\n", "", original)
+              patched = re.sub(r"\bfabricEnabled\b", "true", patched)
+              if patched != original:
+                  p.write_text(patched)
+                  print("Patched", p)
+          PY
+      - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
         working-directory: apps/mobile/android
       - name: Prepare APK
