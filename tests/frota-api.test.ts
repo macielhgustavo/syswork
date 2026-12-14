@@ -92,6 +92,35 @@ test("F1: RBAC — borracheiro movimenta mas não cadastra; motorista não acess
   assert.equal(read.tire.status, "estoque");
 });
 
+test("F1.2: custos e CPK só aparecem para perfis autorizados", async () => {
+  const v = await ok(manager, "frota/vehicles", "POST", newVehicle("GXF1A22"));
+  const t = await mk(manager, "ACESSO-CUSTO-1");
+  await ok(tireman, "frota/tires/" + t.id + "/movements", "POST",
+    move(t.version, "montagem", { vehicle: v.id, position: "1E", odometerKm: 100000 }));
+  await ok(tireman, "frota/vehicles/" + v.id + "/odometer", "POST", { mutationId: id(), km: 101000 });
+
+  for (const cookie of [owner, manager, finance, tireman]) {
+    const authorized = cookie !== tireman;
+    const list = await ok(cookie, "frota/tires?q=ACESSO-CUSTO-1");
+    const map = await ok(cookie, "frota/vehicles/" + v.id);
+    const detail = await ok(cookie, "frota/tires/" + t.id);
+    const mounted = map.positions.find((p: { code: string }) => p.code === "1E").tire;
+    for (const row of [list.rows[0], mounted, detail.tire]) {
+      assert.equal(row.id, t.id);
+      assert.equal(row.km, 1000);
+      assert.equal(Object.hasOwn(row, "cost"), authorized);
+      assert.equal(Object.hasOwn(row, "cpk"), authorized);
+      if (authorized) assert.deepEqual([row.cost, row.cpk], [220000, 220000]);
+    }
+    assert.equal(Object.hasOwn(detail.lives[0], "costCents"), authorized);
+    assert.equal(Object.hasOwn(detail.lives[0], "cpk"), authorized);
+    const acquisition = detail.movements.find((m: { type: string }) => m.type === "cadastro");
+    assert.ok(acquisition);
+    assert.equal(Object.hasOwn(acquisition, "cost_cents"), authorized);
+    if (authorized) assert.equal(acquisition.cost_cents, 220000);
+  }
+});
+
 test("F1: montar, aferir, retirar e recapar — CPK por pneu e por vida", async () => {
   const v = await ok(manager, "frota/vehicles", "POST", newVehicle("QXZ9A88", 100000));
   const t = await mk(manager, "CPK-1");

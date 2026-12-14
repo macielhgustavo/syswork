@@ -10,7 +10,13 @@
 | [Piloto Vercel](runbooks/vercel.md) | Interface da oficina e API Nest publicadas com PostgreSQL restrito. Login, painel, isolamento e catálogo de frota verificados com dados sintéticos | Excel simulado. Rodízio via API. Aceite operacional pendente |
 | Operação em campo | BLOCKED até [homologação da transportadora](runbooks/homologacao.md) | Conferência física, validação dos procedimentos e aceite dos responsáveis |
 
-O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os critérios de CI. Para o aceite técnico, exigir sucesso do [workflow do mesmo SHA](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao), inclusive restauração. Escopo encerrado na F1.1. A matriz do piloto de oficina segue abaixo.
+O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os critérios de CI. Para o aceite técnico, exigir sucesso do [workflow do mesmo SHA](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Afeat%2Ffase1-consolidacao), inclusive restauração. Este registro descreve o encerramento da F1.1.
+
+## F1.2 · Permissões do piloto (entrega parcial)
+
+- Na listagem de pneus, no mapa de eixos e no detalhe do pneu, custos e CPK são retornados somente para administrador, gestor de frota ou financeiro. O borracheiro mantém acesso operacional, inclusive às vidas, aos movimentos e ao KM, sem os campos financeiros.
+- Validação local em PostgreSQL 17.12: 54 testes aprovados na suíte principal, incluindo o teste HTTP dos quatro perfis e das três consultas.
+- Esta entrega não inclui escopo adicional por filial nem aprovação de custos. O registro da operação e a validação do custo continuam como entregas separadas.
 
 **Decisão de release.** R0/R1 têm uma jornada executável e verificações automatizadas locais. A liberação do piloto continua BLOCKED por homologação da oficina, do aparelho e do destino Excel. R2 e R3 aguardam esse gate. A matriz registra o escopo exato de cada verificação.
 

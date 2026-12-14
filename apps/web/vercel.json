@@ -4,5 +4,6 @@
   "installCommand": "cd ../.. && npm ci",
   "buildCommand": "npm run build:vercel",
   "regions": ["gru1"],
+  "git": { "deploymentEnabled": { "feat/f1-2-piloto": false } },
   "crons": [{ "path": "/api/cron/outbox", "schedule": "0 6 * * *" }]
 }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import * as f from "../../../packages/contracts/frota";
 import { uuid } from "../../../packages/contracts";
 import type { Db } from "../../../packages/db";
-import type { Action } from "../../../packages/domain";
+import { can, type Action } from "../../../packages/domain";
 import {
   checkOdometer,
   closedKm,
@@ -499,12 +499,20 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
  left join lateral (select coalesce(sum(cost_cents),0)::int cost,coalesce(sum(km),0)::int km from tire_lives where tire=t.id) l on true
  left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,at from tire_inspections where tire=t.id and life=t.life order by at desc,id desc limit 1) i on true`;
 
-function withCpk(r: any, warn: number) {
-  return {
-    ...r,
-    cpk: r.km_incomplete ? null : cpk(r.cost, r.km),
-    level: level(r.min_groove, warn),
-  };
+function hideFinancialFields<T extends object, K extends keyof T>(
+  row: T, visible: boolean, ...fields: K[]
+): Omit<T, K> & Partial<Pick<T, K>> {
+  if (visible) return row;
+  const result: Partial<T> = { ...row };
+  for (const field of fields) delete result[field];
+  return result as Omit<T, K> & Partial<Pick<T, K>>;
+}
+
+function fleetTire(r: any, warn: number, showCosts: boolean) {
+  const result = { ...r, level: level(r.min_groove, warn) };
+  return showCosts
+    ? { ...result, cpk: r.km_incomplete ? null : cpk(r.cost, r.km) }
+    : hideFinancialFields(result, false, "cost");
 }
 
 @Controller("frota")
@@ -567,7 +575,8 @@ export class Frota {
 
   @Get("vehicles/:id") async vehicle(@Req() req: Request, @Param("id") id: string) {
     uuid.parse(id);
-    return fleet(req, "fleet_view", async (db) => {
+    return fleet(req, "fleet_view", async (db, a) => {
+      const showCosts = can(a.role, "fleet_cost_view");
       const vehicle = (
         await db.query(
           "select id,plate,kind,axle_layout,spares,odometer_km,brand,model,year,active from vehicles where id=$1 and ownership='propria' for share",
@@ -578,7 +587,7 @@ export class Frota {
       const warn = await warningGroove(db);
       const tires = (
         await db.query(tireSelect + " where t.vehicle=$1 and t.status='montado'", [id])
-      ).rows.map((r) => withCpk(r, warn));
+      ).rows.map((r) => fleetTire(r, warn, showCosts));
       return {
         vehicle,
         positions: positionsOf(vehicle.axle_layout, vehicle.spares).map((p) => {
@@ -623,7 +632,8 @@ export class Frota {
 
   @Get("tires") async tires(@Req() req: Request, @Query() raw: unknown) {
     const q = f.tireList.parse(raw);
-    return fleet(req, "fleet_view", async (db) => {
+    return fleet(req, "fleet_view", async (db, a) => {
+      const showCosts = can(a.role, "fleet_cost_view");
       const warn = await warningGroove(db);
       const like = "%" + (q.q ?? "").replace(/[\\%_]/g, "\\$&") + "%";
       const rows = (
@@ -633,7 +643,7 @@ export class Frota {
  order by t.fire_number limit 200`,
           [q.status ?? null, like],
         )
-      ).rows.map((r) => withCpk(r, warn));
+      ).rows.map((r) => fleetTire(r, warn, showCosts));
       return { rows };
     });
   }
@@ -647,7 +657,8 @@ export class Frota {
 
   @Get("tires/:id") async tire(@Req() req: Request, @Param("id") id: string) {
     uuid.parse(id);
-    return fleet(req, "fleet_view", async (db) => {
+    return fleet(req, "fleet_view", async (db, a) => {
+      const showCosts = can(a.role, "fleet_cost_view");
       // Estabiliza a vida e os movimentos entre as consultas do detalhe.
       const locked = await db.query("select id from tires where id=$1 for share", [id]);
       requireThat(locked.rowCount, 404, "Pneu não encontrado.");
@@ -668,16 +679,17 @@ export class Frota {
         })),
       );
       return {
-        tire: withCpk(tire, await warningGroove(db)),
-        lives: result.byLife.map((l) =>
+        tire: fleetTire(tire, await warningGroove(db), showCosts),
+        lives: result.byLife.map((l) => hideFinancialFields(
           tire.km_incomplete && l.life === tire.life ? { ...l, cpk: null } : l,
-        ),
+          showCosts, "costCents", "cpk",
+        )),
         movements: (
           await db.query(
             "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents,m.reason,m.at,u.name actor,vh.plate from tire_movements m join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
             [id],
           )
-        ).rows,
+        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents")),
         inspections: (
           await db.query(
             "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
