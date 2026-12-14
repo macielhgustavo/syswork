@@ -1,11 +1,12 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { existsSync } from "node:fs";
 import { Pool, type PoolClient } from "pg";
+import { connectionOptions } from "./connection";
 const serverless = process.env.VERCEL === "1";
 if (!serverless && !process.env.SYSWORK_MANAGED_ENV && existsSync(".env"))
   process.loadEnvFile(".env");
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  ...connectionOptions(process.env.DATABASE_URL),
   max: serverless ? 3 : 12,
   connectionTimeoutMillis: serverless ? 8000 : 0,
   idleTimeoutMillis: serverless ? 5000 : 10000,
