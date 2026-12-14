@@ -103,7 +103,7 @@ async function fingerprint(db) {
   return out;
 }
 try {
-  // Snapshot the demo without interfering with active sessions. Add one synthetic photo only to the isolated source.
+  // Os dados adicionais do ensaio só entram na cópia isolada.
   for (const n of [src, dst]) {
     await owner.query("create database " + n);
     created.push(n);
@@ -137,7 +137,7 @@ try {
   }
   restore(src);
   const source = await connect(src);
-  let original;
+  let original, sample;
   try {
     const o = (
       await source.query(
@@ -160,6 +160,34 @@ try {
         createHash("sha256").update(bytes).digest("hex"),
         bytes,
       ],
+    );
+    // Uma demo migrada pode ainda não ter decisões e conflitos na F1.2.
+    sample = (await source.query(
+      `select t.tenant,t.branch,t.id tire,t.life,l.approved,m.actor,v.id vehicle
+       from tires t join fleet_life_totals l on l.tire=t.id and l.life=t.life
+       join memberships m on m.tenant=t.tenant and m.branch=t.branch
+       join vehicles v on v.tenant=t.tenant and v.branch=t.branch
+       where t.status='estoque' and m.active and m.role='gestor_frota'
+         and v.ownership='propria' and v.odometer_km>0 limit 1`,
+    )).rows[0];
+    if (!sample) throw Error("Execute o seed da transportadora para ensaiar a F1.2.");
+    const { tenant, branch, tire, life, actor, vehicle } = sample;
+    await source.query(
+      `with movement as (
+         insert into tire_movements(tenant,branch,tire,life,actor,type,cost_cents)
+         values($1,$2,$3,$4,$5,'conserto',1500) returning *
+       )
+       insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
+       select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement`,
+      [tenant, branch, tire, life, actor],
+    );
+    await source.query(
+      `insert into fleet_conflicts(tenant,branch,actor,reading,issue)
+       values($1,$2,$3,$4,'KM regressivo no ensaio sintético')`,
+      [tenant, branch, actor, {
+        mutationId: randomUUID(), target: vehicle, kind: "km",
+        km: 0, observedAt: new Date().toISOString(),
+      }],
     );
     original = await fingerprint(source);
   } finally {
@@ -192,6 +220,12 @@ try {
       )
     ).rows[0].n;
     if (lives) throw Error("Vida do pneu divergente das vidas registradas.");
+    const totals = await restored.query(
+      "select approved from fleet_life_totals where tire=$1 and life=$2",
+      [sample.tire, sample.life],
+    );
+    if (totals.rows[0]?.approved !== sample.approved + 1500)
+      throw Error("Saldo aprovado divergente após a restauração.");
     console.log(
       JSON.stringify(
         {
