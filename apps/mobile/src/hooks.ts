@@ -18,7 +18,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // deps dinâmicas de propósito: o chamador controla quando recarregar.
   }, deps);
 
   useEffect(() => {
