@@ -1,21 +1,33 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { existsSync } from "node:fs";
 import { Pool, type PoolClient } from "pg";
-if (!process.env.SYSWORK_MANAGED_ENV && existsSync(".env"))
+const serverless = process.env.VERCEL === "1";
+if (!serverless && !process.env.SYSWORK_MANAGED_ENV && existsSync(".env"))
   process.loadEnvFile(".env");
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 12,
-  statement_timeout: 10000,
+  max: serverless ? 3 : 12,
+  connectionTimeoutMillis: serverless ? 8000 : 0,
+  idleTimeoutMillis: serverless ? 5000 : 10000,
+  // No Supavisor, o limite é aplicado pela role de runtime.
+  statement_timeout: serverless ? undefined : 10000,
 });
+if (serverless) attachDatabasePool(pool);
 pool.on("error", () =>
   console.error(JSON.stringify({ event: "database.connection_lost" })),
 );
 export async function requireRestrictedRole() {
   const r = (
     await pool.query(
-      "select rolsuper,rolbypassrls from pg_roles where rolname=current_user",
+      "select rolsuper,rolbypassrls,current_schema() as schema, current_user as role from pg_roles where rolname=current_user",
     )
   ).rows[0];
+  if (
+    serverless &&
+    (r?.role !== "syswork_runtime" ||
+      r.schema !== process.env.SYSWORK_DB_SCHEMA)
+  )
+    throw Error("Papel ou schema inesperado no banco do Syswork.");
   if (!r || r.rolsuper || r.rolbypassrls)
     throw Error("DATABASE_URL deve usar uma role restrita por RLS.");
 }

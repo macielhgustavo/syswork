@@ -34,7 +34,11 @@ export const digest = (text: string | Buffer) =>
 export const hashPassword = (password: string) => hash(digest(password), 12);
 export const verifyPassword = (password: string, encoded: string) =>
   compare(digest(password), encoded);
-export const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+export const prisma = new PrismaClient({
+  adapter: new PrismaPg(pool, {
+    schema: process.env.SYSWORK_DB_SCHEMA || "public",
+  }),
+});
 export type Actor = Scope & {
   member: string;
   name: string;
@@ -53,7 +57,9 @@ export const sessionHash = (req: Request) =>
   );
 const cookieOptions = () => ({
   httpOnly: true,
-  secure: process.env.APP_ORIGIN?.startsWith("https://"),
+  secure:
+    process.env.VERCEL === "1" ||
+    process.env.APP_ORIGIN?.startsWith("https://"),
   sameSite: "strict" as const,
   path: "/",
 });

@@ -1,1 +1,13 @@
-{"name":"@syswork/web","version":"0.1.0","private":true}
+{
+  "name": "@syswork/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:vercel": "cd ../.. && npm run db:generate && npm run build"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

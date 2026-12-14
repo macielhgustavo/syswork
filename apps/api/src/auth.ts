@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import openapi from "../../../docs/openapi.json";
 import { Controller, Get, Post, Body, Req, Res, Param } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
@@ -24,7 +24,7 @@ const dummy = hashPassword(randomBytes(32).toString("hex"));
 @Controller()
 export class Auth {
   @Get("openapi.json") spec() {
-    return JSON.parse(readFileSync("docs/openapi.json", "utf8"));
+    return openapi;
   }
   @Get("health") async health() {
     await pool.query("select 1");
