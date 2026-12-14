@@ -863,3 +863,26 @@ test("F1.2: fila de leituras, replay e decisão exclusiva do gestor sem reaponta
   assert.equal((await admin.query("select 1 from odometer_readings where vehicle=$1 and km=18000",[p.vehicle])).rowCount,1);
   assert.equal((await ok(manager,vehiclePath(p.vehicle))).vehicle.odometer_km,18000);
 });
+
+test("F1.2: relógio adiantado segue para revisão sem bloquear a próxima leitura", async () => {
+  const vehicle = await ok(manager, "frota/vehicles", "POST", newVehicle("CLK1A23"));
+  const future = {
+    kind: "km", target: vehicle.id, km: 100500, mutationId: id(),
+    observedAt: new Date(Date.now() + 3_600_000).toISOString(),
+  };
+  const conflict = await ok(tireman, "frota/readings", "POST", future);
+  assert.equal(conflict.state, "conflito");
+  assert.deepEqual(await ok(tireman, "frota/readings", "POST", future), conflict);
+  const queue = await ok(manager, "frota/conflicts");
+  assert.equal(queue.rows.find((c: any) => c.id === conflict.id).valid_clock, false);
+  const path = "frota/conflicts/" + conflict.id + "/resolve";
+  const note = "Relógio do dispositivo adiantado";
+  await fail(manager, path, 409, "POST", { mutationId: id(), action: "corrigir", km: 100500, note });
+  await ok(manager, path, "POST", { mutationId: id(), action: "descartar", note });
+  assert.equal((await ok(manager, vehiclePath(vehicle.id))).vehicle.odometer_km, 100000);
+  const next = await ok(tireman, "frota/readings", "POST", {
+    ...future, mutationId: id(), observedAt: new Date().toISOString(), km: 100100,
+  });
+  assert.equal(next.state, "registrada");
+  assert.equal((await ok(manager, vehiclePath(vehicle.id))).vehicle.odometer_km, 100100);
+});

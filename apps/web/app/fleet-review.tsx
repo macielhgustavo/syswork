@@ -108,6 +108,7 @@ type Conflict = {
   author: string;
   label: string;
   current_km: number | null;
+  valid_clock: boolean;
   version: number;
   position: string;
   life: number;
@@ -251,7 +252,7 @@ function ConflictItem({ c }: { c: Conflict }) {
               required
             >
               <option value="">Selecione</option>
-              {!mismatch && km !== undefined && (
+              {c.valid_clock && !mismatch && km !== undefined && (
                 <option value="corrigir">Corrigir KM</option>
               )}
               <option value="descartar">Descartar leitura</option>

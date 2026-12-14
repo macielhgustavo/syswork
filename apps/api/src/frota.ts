@@ -510,6 +510,10 @@ function fleetTire(r: any, warn: number, showCosts: boolean) {
 const costState = `case when m.cost_cents=0 then null when m.submitted_at is null
   then 'sem_evidencia' else coalesce(d.decision,'pendente') end`;
 
+function validClock(observedAt: string, receivedAt: Date) {
+  return Date.parse(observedAt) <= receivedAt.getTime() + 5 * 60_000;
+}
+
 async function applyReading(db: Db, a: Actor, v: Input<typeof f.reading>) {
   if (v.kind === "afericao") {
     await inspectTire(db, a, v.target, v, v.observedAt);
@@ -529,12 +533,13 @@ export class Frota {
         // O destino precisa existir nesta filial antes de aceitar ou criar conflito.
         const tire = v.kind === "afericao";
         const item = await db.query(tire
-          ? "select id from tires where id=$1 for update"
-          : "select id from vehicles where id=$1 and ownership='propria' for update", [v.target]);
+          ? "select now() received from tires where id=$1 for update"
+          : "select now() received from vehicles where id=$1 and ownership='propria' for update", [v.target]);
         requireThat(item.rowCount, 404, "Registro indisponível nesta filial.");
-        requireThat(Date.parse(v.observedAt) <= Date.now()+300000, 422, "Confira o relógio do dispositivo.");
         await db.query("savepoint leitura");
         try {
+          requireThat(validClock(v.observedAt, item.rows[0].received), 422,
+            "Horário futuro. Confira o relógio do dispositivo e repita a leitura.");
           await applyReading(db, a, v);
           return { id: v.target, state: "registrada" };
         } catch (err) {
@@ -563,7 +568,7 @@ export class Frota {
          left join vehicles v on v.id=(c.reading->>'target')::uuid and c.reading->>'kind'='km'
          where c.actor=$1 or $2 order by c.resolved_at nulls first,c.at desc`,
         [a.actor,a.role==="gestor_frota" || a.role==="admin"],
-      )).rows,
+      )).rows.map((c) => ({ ...c, valid_clock: validClock(c.reading.observedAt, c.at) })),
     }));
   }
 
@@ -575,7 +580,7 @@ export class Frota {
     return fleet(req,"inspect",(db,a)=>{
       requireThat(a.role==="gestor_frota",403,"Apenas o gestor de frota resolve conflitos.");
       return once(db,a,v.mutationId,"frota.resolver",[id,v],async()=>{
-        const row=(await db.query("select reading,resolution from fleet_conflicts where id=$1 for update",[id])).rows[0];
+        const row=(await db.query("select reading,at,resolution from fleet_conflicts where id=$1 for update",[id])).rows[0];
         // RLS só permite FOR UPDATE em linhas não resolvidas.
         if (!row) {
           const done = await db.query("select 1 from fleet_conflicts where id=$1",[id]);
@@ -584,6 +589,8 @@ export class Frota {
         }
         const reading=f.reading.parse(row.reading);
         if(v.action==="corrigir"){
+          requireThat(validClock(reading.observedAt, row.at), 409,
+            "Horário inconsistente. Descarte e repita a leitura.");
           // Conservar a versão original. Nunca mover uma aferição para outra vida ou posição.
           await applyReading(db,a,reading.kind==="km"
             ? {...reading,km:v.km}
