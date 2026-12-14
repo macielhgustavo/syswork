@@ -2,7 +2,7 @@
 
 ## F1.2 · Validação local de 14/12/2026 UTC
 
-Antes das alterações, a branch `feat/f1-2-piloto` apontava para `30447a3de3756c4dbd8d1be9151ca878fc1fa83d`, com [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49193472246). A main apontava para `3b8c6de`. Os dois apontamentos remotos permaneceram iguais ao final. A validação abaixo é local. Estes commits ainda não foram enviados ao GitHub. A instalação publicada e seu banco ficaram fora do ensaio.
+Antes das alterações, a branch `feat/f1-2-piloto` apontava para `30447a3de3756c4dbd8d1be9151ca878fc1fa83d`, com [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49193472246). A main apontava para `3b8c6de`. A validação abaixo ocorreu antes do envio ao GitHub. A instalação publicada e seu banco ficaram fora do ensaio local. Acompanhe o [CI da F1.2](https://github.com/macielhgustavo/syswork/actions/runs/49282519380) e o [CI da main](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Amain) separadamente.
 
 Node 24, PostgreSQL 17 local, dez migrações, role de aplicação restrita, dados fictícios, Playwright e Chromium. Suíte completa com o código e cenários até `632a215`. Após ampliar o ensaio de recuperação em `e06e9bd`, repetidos lint, typecheck e restauração.
 

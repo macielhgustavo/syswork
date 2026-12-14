@@ -32,9 +32,9 @@ Abra `http://localhost:3000`. O comando de início sobe Next.js, API em loopback
 
 A senha das contas de demonstração é o valor de `DEMO_PASSWORD` no .env local. A instalação gera esse valor aleatoriamente. Para consultar somente a senha de demonstração, execute `node --env-file=.env -p "process.env.DEMO_PASSWORD"` na raiz. A alteração posterior da variável não redefine senhas existentes. O proprietário do ambiente pode consultar o arquivo em um editor local. Preços, empresas, nomes e transações do seed são sintéticos.
 
-## Transportadora piloto · F1.2 local
+## Transportadora piloto · F1.2
 
-Nesta branch a jornada da transportadora funciona pelo navegador. A publicação da Vercel indicada acima corresponde à etapa anterior. Use as dez migrações em uma base de teste isolada. O seed preserva organizações existentes. Na migração de dados anteriores, valores sem evidência de aprovação exigem conciliação.
+A jornada da transportadora funciona pelo navegador. Na Vercel, use o [convite do piloto](docs/runbooks/vercel.md#primeiro-administrador). As contas da tabela abaixo são exclusivas da demonstração local com as dez migrações. O seed preserva organizações existentes. Na migração de dados anteriores, valores sem evidência de aprovação exigem conciliação.
 
 | Perfil | Rota Azul | Cargas Sul |
 |---|---|---|
@@ -89,4 +89,4 @@ npm audit --omit=dev
 
 `npm test` cria um banco efêmero com nome exclusivo, aplica migrations, semeia duas oficinas e duas transportadoras e inicia uma API real em porta livre. E2E cria outro banco e executa o build Next.js sob Chromium. O runner remove apenas seus bancos temporários. Para o navegador instalado pelo Playwright use `npx playwright install chromium`. Em Linux com Chromium de sistema, o runner detecta /usr/bin/chromium. CHROMIUM_PATH permite escolher outro executável compatível. CI está em .github/workflows/ci.yml.
 
-O repositório é `macielhgustavo/syswork`. A F1.2 está na branch de trabalho `feat/f1-2-piloto`. O comando `test:vercel` exercita o modo integrado em loopback. Os [resultados locais](docs/VERIFICACAO.md) identificam a revisão de partida do CI e os limites da validação.
+O repositório é `macielhgustavo/syswork`. A publicação da F1.2 usa a branch `main`. O comando `test:vercel` exercita o modo integrado em loopback. Os [resultados locais](docs/VERIFICACAO.md) identificam a revisão de partida do CI e os limites da validação.

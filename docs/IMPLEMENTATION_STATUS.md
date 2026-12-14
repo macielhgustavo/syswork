@@ -14,15 +14,15 @@ O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os c
 
 ## F1.2 · Operação da transportadora no navegador
 
-| Frente | Entrega na branch local `feat/f1-2-piloto` | Limite de validação |
+| Frente | Entrega da F1.2 em `main` | Limite de validação |
 |---|---|---|
 | Acesso | Sessão por vínculo ativo, seleção de unidade, revogação, RLS restritiva e chaves compostas de frota | PostgreSQL 17 e HTTP em duas filiais da mesma empresa e em outra empresa sintética |
 | Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição e legado sem comprovante |
 | Navegador | Equipe, filial, veículo, mapa, pneus, montagem, retirada, rodízio livre e atômico, aferição, KM, conserto, recapagem, custos e histórico | Chromium com cinco perfis e dados fictícios. O perfil motorista continua sem acesso à frota |
 | Sincronização | Fila por vínculo para aferições e KM, conflitos com justificativa e revisão exclusiva do gestor | Recarga, reconexão, hodômetro regressivo e versão antiga. Movimentações e decisões exigem rede |
-| Homologação | [Roteiro por perfil](runbooks/homologacao.md) e [evidência local](VERIFICACAO.md) | Pendentes aprovação para publicar, CI do novo SHA, teste em aparelho físico, política de custos e aceite da transportadora |
+| Homologação | [Roteiro por perfil](runbooks/homologacao.md) e [evidência local](VERIFICACAO.md) | Pendentes teste em aparelho físico, política de custos e aceite da transportadora |
 
-A F1.2 não alterou a instalação publicada. O checklist que abre uma OS na sincronização permanece fora desta entrega e depende do aceite do piloto.
+A publicação é para o [piloto sintético na Vercel](runbooks/vercel.md). O checklist que abre uma OS na sincronização permanece fora desta entrega e depende do aceite do piloto.
 
 ## Oficina · matriz histórica
 

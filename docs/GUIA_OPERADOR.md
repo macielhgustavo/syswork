@@ -70,7 +70,7 @@ A fila e o processo de recuperação estão detalhados em [Sincronização](runb
 
 ## Transportadoras
 
-A F1.2 está em validação local. Entre com uma conta da transportadora. Confira empresa e unidade no perfil antes de lançar qualquer operação. **Unidade ativa** só oferece filiais autorizadas. Para trabalhar em uma segunda filial, peça ao administrador dessa filial um convite para o mesmo e-mail. Cada unidade tem permissões e fila próprias.
+Entre com uma conta da transportadora. Para o primeiro acesso na Vercel, siga o [roteiro de convite](runbooks/vercel.md#primeiro-administrador). Confira empresa e unidade no perfil antes de lançar qualquer operação. **Unidade ativa** só oferece filiais autorizadas. Para trabalhar em uma segunda filial, peça ao administrador dessa filial um convite para o mesmo e-mail. Cada unidade tem permissões e fila próprias.
 
 | Perfil | O que pode fazer na unidade ativa |
 |---|---|
