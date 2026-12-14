@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FileUp, Plus, Search } from "lucide-react";
 import { api, message, type Resources } from "../lib/model";
 import { useWork } from "../lib/context";
-import { brl, can, roles } from "../../../packages/domain";
+import { brl, can, segmentRoles } from "../../../packages/domain";
 import { Empty } from "../../../packages/ui";
 const titles = {
   customers: "Clientes",
@@ -260,7 +260,7 @@ export default function Registry({
                 <label>
                   Função
                   <select name="role">
-                    {roles.map((x) => (
+                    {segmentRoles[me.segment].map((x) => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>

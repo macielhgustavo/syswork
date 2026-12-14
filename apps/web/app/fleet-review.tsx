@@ -1,0 +1,271 @@
+"use client";
+import { useState } from "react";
+import { can, brl } from "../../../packages/domain";
+import { Busy, Empty } from "../../../packages/ui";
+import { useRead, useWork } from "../lib/context";
+import {
+  Action,
+  dateTime,
+  distance,
+  eventName,
+  Km,
+  value,
+  type Rows,
+} from "./fleet-shared";
+import { message } from "../lib/model";
+
+type Cost = {
+  id: string;
+  tire: string;
+  life: number;
+  fire_number: string;
+  type: "cadastro" | "retorno_recapagem" | "conserto";
+  state: string;
+  author: string;
+  cost_cents: number;
+  at: string;
+  decided_at?: string;
+  reviewer?: string;
+  note?: string;
+};
+export function Costs() {
+  const { me, online } = useWork();
+  const { data, error } = useRead<Rows<Cost>>("frota/costs");
+  const [all, show] = useState(false);
+  if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
+  const open = data.rows.filter((c) => c.state === "pendente");
+  const rows = all ? data.rows : open;
+  return (
+    <>
+      <div className="pageHead">
+        <div>
+          <h1>Custos</h1>
+          <p>
+            {open.length} pendentes · Somente valores aprovados entram no CPK.
+          </p>
+        </div>
+        <button onClick={() => show(!all)}>
+          {all ? "Ver pendentes" : "Ver histórico"}
+        </button>
+      </div>
+      <div className="fleetGrid">
+        {rows.map((c) => (
+          <article key={c.id} className="panel formPanel">
+            <div className="panelHead">
+              <a href={"#/pneus/" + c.tire}>{c.fire_number}</a>
+              <strong>{brl(c.cost_cents)}</strong>
+            </div>
+            <b>
+              {eventName(c.type)} · Vida {c.life} ·{" "}
+              {c.state === "sem_evidencia" ? "Sem comprovação" : c.state}
+            </b>
+            <small>
+              {c.author} · {dateTime(c.at, me.timezone)}
+            </small>
+            {c.decided_at && (
+              <p>
+                {c.note} · {c.reviewer} · {dateTime(c.decided_at, me.timezone)}
+              </p>
+            )}
+            {online &&
+              can(me.role, "fleet_decide") &&
+              c.state === "pendente" && (
+                <Action
+                  label="Confirmar decisão"
+                  build={(d) => ({
+                    path: "frota/costs/" + c.id + "/decision",
+                    body: {
+                      decision: value(d, "decision"),
+                      note: value(d, "note"),
+                    },
+                  })}
+                >
+                  <label>
+                    Decisão
+                    <select required name="decision">
+                      <option value="">Selecione</option>
+                      <option value="aprovado">Aprovar</option>
+                      <option value="rejeitado">Rejeitar</option>
+                    </select>
+                  </label>
+                  <label>
+                    Justificativa
+                    <input name="note" required maxLength={500} />
+                  </label>
+                </Action>
+              )}
+          </article>
+        ))}
+      </div>
+      {!rows.length && <Empty>Nenhum custo nesta seleção.</Empty>}
+    </>
+  );
+}
+
+type Conflict = {
+  id: string;
+  issue: string;
+  author: string;
+  label: string;
+  current_km: number | null;
+  version: number;
+  position: string;
+  life: number;
+  reading: {
+    kind: string;
+    observedAt: string;
+    km?: number;
+    odometerKm?: number;
+    baseVersion?: number;
+    pressurePsi: number;
+    grooveExt: number;
+    grooveCenter: number;
+    grooveInt: number;
+  };
+  resolution?: { action: string; note: string; km?: number };
+  reviewer?: string;
+  resolved_at?: string;
+};
+export function Readings() {
+  const { me, online, queue, sync, notice } = useWork();
+  const { data, error } = useRead<Rows<Conflict>>("frota/conflicts");
+  const [busy, set] = useState(false);
+  return (
+    <>
+      <div className="pageHead">
+        <div>
+          <h1>Sincronização</h1>
+          <p>
+            {online ? "Conectado" : "Sem conexão"} · {queue.length} na fila
+            local
+          </p>
+        </div>
+        <button
+          disabled={!online || busy}
+          onClick={async () => {
+            set(true);
+            try {
+              await sync();
+            } catch (e) {
+              notice(message(e));
+            } finally {
+              set(false);
+            }
+          }}
+        >
+          Sincronizar agora
+        </button>
+      </div>
+      {queue.map((q) => (
+        <article className="panel formPanel" key={q.id}>
+          <a
+            href={
+              q.body.kind === "km"
+                ? "#/painel/" + q.entity
+                : "#/pneus/" + q.entity
+            }
+          >
+            {q.body.kind === "km"
+              ? distance(q.body.km)
+              : "Aferição · " + q.body.pressurePsi + " psi"}
+          </a>
+          <p>
+            {q.state} · {dateTime(new Date(q.at).toISOString(), me.timezone)}{" "}
+            {q.error}
+          </p>
+        </article>
+      ))}
+      <h2>Conflitos na filial</h2>
+      {!online ? (
+        <p>Reconecte para consultar as decisões do gestor.</p>
+      ) : error ? (
+        <Empty>{error}</Empty>
+      ) : !data ? (
+        <Busy />
+      ) : !data.rows.length ? (
+        <Empty>Nenhum conflito recebido.</Empty>
+      ) : (
+        data.rows.map((c) => <ConflictItem key={c.id} c={c} />)
+      )}
+    </>
+  );
+}
+function ConflictItem({ c }: { c: Conflict }) {
+  const { me } = useWork();
+  const [action, set] = useState("");
+  const v = c.reading;
+  const mismatch = v.kind === "afericao" && v.baseVersion !== c.version;
+  const km = v.km ?? v.odometerKm;
+  return (
+    <article className="panel formPanel">
+      <h3>
+        {c.label} · {v.kind === "km" ? "Hodômetro" : "Aferição"} ·{" "}
+        {c.resolution ? "Resolvido" : "Pendente"}
+      </h3>
+      <p>
+        {c.issue}{" "}
+        {mismatch && "Descarte e faça uma nova aferição no mapa atual."}
+      </p>
+      <small>
+        {c.author} · {dateTime(v.observedAt, me.timezone)}
+      </small>
+      {v.kind === "afericao" && (
+        <p>
+          {[v.grooveExt, v.grooveCenter, v.grooveInt]
+            .map((n) => n / 10)
+            .join(" / ")}{" "}
+          mm · {v.pressurePsi} psi · Versão coletada {v.baseVersion}, atual{" "}
+          {c.version} · Vida {c.life} · {c.position ?? "Fora do veículo"}
+        </p>
+      )}
+      {km !== undefined && (
+        <p>
+          Informado {distance(km)} · Atual {distance(c.current_km)}
+        </p>
+      )}
+      {c.resolution ? (
+        <p>
+          {c.resolution.action === "corrigir"
+            ? "Corrigido para " + distance(c.resolution.km!)
+            : "Descartado"}{" "}
+          · {c.resolution.note} · {c.reviewer} ·{" "}
+          {dateTime(c.resolved_at!, me.timezone)}
+        </p>
+      ) : me.role === "gestor_frota" ? (
+        <Action
+          label="Resolver conflito"
+          build={(d) => ({
+            path: "frota/conflicts/" + c.id + "/resolve",
+            body: {
+              action,
+              note: value(d, "note"),
+              ...(action === "corrigir" ? { km: Number(d.get("km")) } : {}),
+            },
+          })}
+        >
+          <label>
+            Resolução
+            <select
+              value={action}
+              onChange={(e) => set(e.target.value)}
+              required
+            >
+              <option value="">Selecione</option>
+              {!mismatch && km !== undefined && (
+                <option value="corrigir">Corrigir KM</option>
+              )}
+              <option value="descartar">Descartar leitura</option>
+            </select>
+          </label>
+          {action === "corrigir" && <Km label="KM conferido" />}
+          <label>
+            Justificativa
+            <input name="note" required maxLength={500} />
+          </label>
+        </Action>
+      ) : (
+        <p>Aguardando revisão do gestor de frota.</p>
+      )}
+    </article>
+  );
+}

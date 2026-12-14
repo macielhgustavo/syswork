@@ -29,7 +29,7 @@ export default function Login({
           <p>
             {invite
               ? "Crie sua senha ou confirme a senha da conta existente."
-              : "Acesse o espaço de trabalho da sua oficina."}
+              : "Acesse sua oficina ou transportadora."}
           </p>
           <form
             onSubmit={async (e) => {
@@ -116,7 +116,7 @@ export default function Login({
       </section>
       <section className="loginArt">
         <div className="artTop">
-          <Wrench size={17} /> OPERAÇÃO DE OFICINA
+          <Wrench size={17} /> GESTÃO OPERACIONAL
         </div>
         <div>
           <span className="rule" />
@@ -125,7 +125,7 @@ export default function Login({
             <br />
             operações<span>.</span>
           </h2>
-          <p>Ordens de serviço, execução e recebimentos.</p>
+          <p>Frota, pneus e ordens de serviço.</p>
         </div>
       </section>
     </main>

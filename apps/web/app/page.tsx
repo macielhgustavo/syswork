@@ -27,6 +27,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import Fleet, { fleetGroups } from "./fleet";
 import { Brand, Busy, Empty } from "../../../packages/ui";
 import { can } from "../../../packages/domain";
 import {
@@ -221,7 +222,11 @@ export default function Page() {
     if (navigator.onLine) {
       const r = await api<Resources>("resources", "GET", undefined, me.member);
       setResources(r);
-      await remember(me, r);
+      if (me.segment === "transportadora" && me.role === "admin") {
+        const fresh = await api<Me>("me", "GET", undefined, me.member);
+        setMe(fresh);
+        await remember(fresh, r);
+      } else await remember(me, r);
     }
     setQueue(await pending(me.member));
     bump((x) => x + 1);
@@ -261,16 +266,27 @@ export default function Page() {
       />
     );
   const [section, id] = route.split("/");
+  const fleet = me.segment === "transportadora";
+  const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
-    (s !== "reports" || can(me.role, "export")) &&
-    (s !== "settings" || can(me.role, "team")) &&
-    !(["integrations", "audit"].includes(s) && !can(me.role, "manage")) &&
-    !(
-      me.role === "tecnico" && ["customers", "vehicles", "members"].includes(s)
-    );
+    fleet
+      ? s === "members"
+        ? can(me.role, "team")
+        : s === "custos"
+          ? can(me.role, "fleet_cost_view")
+          : s === "sync"
+            ? can(me.role, "inspect")
+            : ["painel", "pneus"].includes(s) && can(me.role, "fleet_view")
+      : (s !== "reports" || can(me.role, "export")) &&
+        (s !== "settings" || can(me.role, "team")) &&
+        !(["integrations", "audit"].includes(s) && !can(me.role, "manage")) &&
+        !(
+          me.role === "tecnico" &&
+          ["customers", "vehicles", "members"].includes(s)
+        );
   const title =
-    groups.flatMap((g) => [...g.items]).find((i) => i[0] === section)?.[1] ||
-    (section === "avisos" ? "Avisos" : "Ordens de serviço");
+    menu.map((g) => g.items.find((i) => i[0] === section)?.[1]).find(Boolean) ||
+    (fleet ? "Frota" : section === "avisos" ? "Avisos" : "Ordens de serviço");
   const toggleTheme = () => {
     setDark(!dark);
     document.documentElement.dataset.theme = !dark ? "dark" : "light";
@@ -279,6 +295,7 @@ export default function Page() {
   let content;
   if (!allowed(section))
     content = <Empty>Seu perfil não permite esta consulta.</Empty>;
+  else if (fleet) content = <Fleet section={section} id={id} />;
   else if (section === "nova" && can(me.role, "draft")) content = <Editor />;
   else if (section === "local") {
     const q = queue.find((x) => x.id === id);
@@ -375,7 +392,7 @@ export default function Page() {
             </div>
           </div>
           <nav aria-label="Navegação principal">
-            {groups.map((g) => (
+            {menu.map((g) => (
               <div className="navGroup" key={g.label}>
                 <small>{g.label}</small>
                 {g.items
@@ -455,13 +472,15 @@ export default function Page() {
               <b>{title}</b>
             </div>
             <div className="actions">
-              <a
-                className="icon"
-                aria-label="Avisos da operação"
-                href="#/avisos"
-              >
-                <Bell size={17} />
-              </a>
+              {!fleet && (
+                <a
+                  className="icon"
+                  aria-label="Avisos da operação"
+                  href="#/avisos"
+                >
+                  <Bell size={17} />
+                </a>
+              )}
               <button
                 className="icon theme"
                 onClick={toggleTheme}
@@ -469,7 +488,7 @@ export default function Page() {
               >
                 {dark ? <Sun size={17} /> : <Moon size={17} />}
               </button>
-              {can(me.role, "draft") && (
+              {!fleet && can(me.role, "draft") && (
                 <a href="#/nova" className="primary button">
                   <Plus size={17} /> Nova OS
                 </a>
@@ -545,8 +564,10 @@ export default function Page() {
             )}
             {!online && (
               <p className="alert">
-                <CloudOff size={16} /> Sem conexão. Rascunhos são salvos neste
-                dispositivo.
+                <CloudOff size={16} />{" "}
+                {fleet
+                  ? "Sem conexão. Apenas aferições e KM podem entrar na fila."
+                  : "Sem conexão. Rascunhos são salvos neste dispositivo."}
               </p>
             )}
             {toast && (

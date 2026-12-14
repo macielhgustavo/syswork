@@ -1,0 +1,460 @@
+"use client";
+import { useState } from "react";
+import { brl, can } from "../../../packages/domain";
+import {
+  formatCpk,
+  movementTypes,
+  nextStatus,
+  tireStatuses,
+  type MovementType,
+} from "../../../packages/domain/frota";
+import { Busy, Empty } from "../../../packages/ui";
+import { useRead, useWork } from "../lib/context";
+import {
+  Action,
+  Amount,
+  cents,
+  Cpk,
+  dateTime,
+  distance,
+  eventName,
+  Km,
+  value,
+  type Catalog,
+  type Tire,
+  type Vehicle,
+  type Rows,
+  type VehicleMap,
+} from "./fleet-shared";
+
+type Detail = {
+  tire: Tire;
+  lives: {
+    life: number;
+    km: number;
+    costCents?: number;
+    cpk?: number | null;
+    legacy?: number;
+    unverified?: boolean;
+  }[];
+  movements: {
+    id: string;
+    at: string;
+    life: number;
+    type: MovementType | "cadastro";
+    from_position: string | null;
+    to_position: string | null;
+    plate: string | null;
+    odometer_km: number | null;
+    km_run: number | null;
+    actor: string;
+    reason: string;
+    cost_cents?: number;
+    cost_state?: string;
+  }[];
+  inspections: {
+    id: string;
+    life: number;
+    at: string;
+    observed_at: string | null;
+    position: string | null;
+    groove_ext: number;
+    groove_center: number;
+    groove_int: number;
+    pressure_psi: number;
+    actor: string;
+    odometer_km: number | null;
+  }[];
+};
+export default function TireDetail({ id }: { id: string }) {
+  const { data, error } = useRead<Detail>("frota/tires/" + id);
+  if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
+  return <TireProfile key={data.tire.version} data={data} />;
+}
+
+function TireProfile({ data }: { data: Detail }) {
+  const { me, online, reload } = useWork();
+  const [operation, choose] = useState<MovementType | "afericao" | "">("");
+  const { tire: t, lives, movements, inspections } = data;
+  const financial = can(me.role, "fleet_cost_view") && t.cost !== undefined;
+  const types = (Object.keys(movementTypes) as MovementType[]).filter(
+    (type) => {
+      try {
+        nextStatus(t.status, type);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  );
+  return (
+    <>
+      <a className="back" href="#/pneus">
+        ← Pneus
+      </a>
+      <div className="pageHead">
+        <div>
+          <div className="eyebrow">
+            <i />
+            {tireStatuses[t.status]} · Vida {t.life}
+          </div>
+          <h1>{t.fire_number}</h1>
+          <p>
+            {t.brand} {t.model} · {t.size}{" "}
+            {t.vehicle && (
+              <a href={"#/painel/" + t.vehicle}>
+                {t.plate} · {t.position}
+              </a>
+            )}
+          </p>
+        </div>
+        <button
+          disabled={!online}
+          onClick={() => {
+            choose("");
+            void reload().catch(() => location.reload());
+          }}
+        >
+          Atualizar mapa
+        </button>
+      </div>
+      <div className="fleetSplit">
+        <section className="panel formPanel">
+          <h2>Carcaça</h2>
+          <strong className="fleetNumber">
+            {t.km_incomplete ? "KM incompleto" : distance(t.km)}
+          </strong>
+          <p>
+            {t.min_groove === null
+              ? "Sem aferição nesta vida"
+              : "Menor sulco " +
+                t.min_groove / 10 +
+                " mm · " +
+                t.pressure_psi +
+                " psi"}
+          </p>
+          {financial && (
+            <>
+              <b>
+                Aprovado · {brl(t.cost!)} · <Cpk tire={t} />
+              </b>
+              <a href="#/custos">Consultar decisões</a>
+            </>
+          )}
+          {lives.map((l) => (
+            <div className="fleetLine" key={l.life}>
+              <b>
+                Vida {l.life} · {distance(l.km)}
+              </b>
+              {financial && (
+                <p>
+                  {brl(l.costCents!)} ·{" "}
+                  {l.unverified
+                    ? "Histórico sem comprovação · " + brl(l.legacy ?? 0)
+                    : formatCpk(l.cpk ?? null)}
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
+        {can(me.role, "tire_move") && t.status !== "descartado" && (
+          <section className="panel formPanel">
+            <h2>Operação</h2>
+            <div className="actions">
+              {types.map((type) => (
+                <button
+                  key={type}
+                  disabled={!online}
+                  aria-pressed={operation === type}
+                  onClick={() => choose(type)}
+                >
+                  {movementTypes[type]}
+                </button>
+              ))}
+              <button
+                aria-pressed={operation === "afericao"}
+                onClick={() => choose("afericao")}
+              >
+                Aferir
+              </button>
+            </div>
+            {operation === "afericao" ? (
+              <Inspection tire={t} />
+            ) : operation && types.includes(operation) && online ? (
+              <Movement key={operation + t.version} tire={t} type={operation} />
+            ) : (
+              <p>
+                {online
+                  ? "Selecione a operação para preencher os dados."
+                  : "Movimentações exigem conexão."}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+      <div className="fleetSplit">
+        <section className="panel formPanel">
+          <h2>Histórico de movimentações</h2>
+          {movements.map((m) => (
+            <article key={m.id} className="fleetLine">
+              <b>
+                {m.type === "cadastro" ? "Cadastro" : eventName(m.type)} · Vida{" "}
+                {m.life}
+              </b>
+              {m.plate && (
+                <p>
+                  {m.plate} · {m.from_position ?? "Estoque"} →{" "}
+                  {m.to_position ?? "Estoque"}
+                </p>
+              )}
+              <p>
+                {m.odometer_km !== null && distance(m.odometer_km)}{" "}
+                {m.km_run !== null && " · Percurso " + distance(m.km_run)}
+              </p>
+              {financial && m.cost_state && (
+                <p>
+                  {brl(m.cost_cents!)} ·{" "}
+                  {m.cost_state === "sem_evidencia"
+                    ? "Sem comprovação"
+                    : m.cost_state}
+                </p>
+              )}
+              {m.reason && <p>{m.reason}</p>}
+              <small>
+                {dateTime(m.at, me.timezone)} · {m.actor}
+              </small>
+            </article>
+          ))}
+        </section>
+        <section className="panel formPanel">
+          <h2>Aferições</h2>
+          {!inspections.length && <p>Nenhuma aferição registrada.</p>}
+          {inspections.map((i) => (
+            <article className="fleetLine" key={i.id}>
+              <b>
+                Vida {i.life} · {i.position ?? "Fora do veículo"} ·{" "}
+                {i.pressure_psi} psi
+              </b>
+              <p>
+                {[i.groove_ext, i.groove_center, i.groove_int]
+                  .map((g) => g / 10)
+                  .join(" / ")}{" "}
+                mm {i.odometer_km !== null && " · " + distance(i.odometer_km)}
+              </p>
+              <small>
+                {dateTime(i.observed_at ?? i.at, me.timezone)} · {i.actor}
+              </small>
+            </article>
+          ))}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Inspection({ tire: t }: { tire: Tire }) {
+  return (
+    <Action
+      reading
+      label="Salvar aferição"
+      build={(d) => ({
+        path: "frota/readings",
+        body: {
+          target: t.id,
+          kind: "afericao",
+          baseVersion: t.version,
+          grooveExt: Math.round(Number(d.get("ext")) * 10),
+          grooveCenter: Math.round(Number(d.get("center")) * 10),
+          grooveInt: Math.round(Number(d.get("int")) * 10),
+          pressurePsi: Number(d.get("psi")),
+          ...(value(d, "km") ? { odometerKm: Number(d.get("km")) } : {}),
+        },
+      })}
+    >
+      <div className="fields">
+        {Object.entries({
+          ext: "Externo",
+          center: "Central",
+          int: "Interno",
+        }).map(([k, name]) => (
+          <label key={k}>
+            {name} (mm)
+            <input
+              name={k}
+              type="number"
+              required
+              step="0.1"
+              min={0}
+              max={30}
+            />
+          </label>
+        ))}
+        <label>
+          Pressão (psi)
+          <input name="psi" required type="number" min={0} max={200} />
+        </label>
+        {t.vehicle && <Km optional label="Hodômetro opcional (km)" />}
+      </div>
+    </Action>
+  );
+}
+
+function Movement({ tire: t, type }: { tire: Tire; type: MovementType }) {
+  if (type === "montagem") return <Mount tire={t} />;
+  if (type === "rodizio" || type === "retirada")
+    return <PositionForm tire={t} type={type} vehicle={t.vehicle!} />;
+  return <Service type={type} tire={t} />;
+}
+
+function Service({ tire: t, type }: { tire: Tire; type: MovementType }) {
+  const charge = type === "conserto" || type === "retorno_recapagem";
+  const { data } = useRead<Catalog>("frota/catalog");
+  return (
+    <Action
+      label="Confirmar operação"
+      success={
+        charge
+          ? "Operação registrada. Valor enviado para aprovação."
+          : "Operação registrada."
+      }
+      build={(d) => ({
+        path: "frota/tires/" + t.id + "/movements",
+        body: {
+          baseVersion: t.version,
+          type,
+          reason: value(d, "note"),
+          ...(charge ? { costCents: cents(d) } : {}),
+          ...(value(d, "retreader")
+            ? { retreader: value(d, "retreader") }
+            : {}),
+        },
+      })}
+    >
+      {charge && (
+        <>
+          <Amount />
+          <p>O gestor ou financeiro vai conferir este valor.</p>
+        </>
+      )}
+      {type.includes("recapagem") && (
+        <label>
+          Recapadora
+          <select name="retreader">
+            <option value="">Não informada</option>
+            {data?.retreaders.map((r) => (
+              <option value={r.id} key={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Motivo
+        <input name="note" required={type === "descarte"} maxLength={500} />
+      </label>
+    </Action>
+  );
+}
+
+function Mount({ tire }: { tire: Tire }) {
+  const { data, error } = useRead<Rows<Vehicle>>("frota/vehicles");
+  const [vehicle, select] = useState("");
+  if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
+  return (
+    <>
+      <label>
+        Veículo
+        <select value={vehicle} onChange={(e) => select(e.target.value)}>
+          <option value="">Selecione a placa</option>
+          {data.rows
+            .filter((v) => v.active)
+            .map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.plate}
+              </option>
+            ))}
+        </select>
+      </label>
+      {vehicle && (
+        <PositionForm
+          key={vehicle}
+          tire={tire}
+          vehicle={vehicle}
+          type="montagem"
+        />
+      )}
+    </>
+  );
+}
+
+function PositionForm({
+  tire: t,
+  vehicle,
+  type,
+}: {
+  tire: Tire;
+  vehicle: string;
+  type: "montagem" | "retirada" | "rodizio";
+}) {
+  const { data, error } = useRead<VehicleMap>("frota/vehicles/" + vehicle);
+  const [position, choose] = useState("");
+  if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
+  const options = data.positions.filter(
+    (p) => p.tire?.id !== t.id && (type === "rodizio" || !p.tire),
+  );
+  const other = options.find((p) => p.code === position)?.tire;
+  const occupant = (item: Tire) => ({
+    id: item.id,
+    baseVersion: item.version,
+    position: item.position,
+  });
+  return (
+    <Action
+      label={other ? "Confirmar troca" : "Confirmar operação"}
+      build={(d) => {
+        const odometerKm = Number(d.get("km"));
+        if (other)
+          return {
+            path: "frota/vehicles/" + vehicle + "/tire-swaps",
+            body: { first: occupant(t), second: occupant(other), odometerKm },
+          };
+        return {
+          path: "frota/tires/" + t.id + "/movements",
+          body: {
+            type,
+            baseVersion: t.version,
+            vehicle,
+            odometerKm,
+            position: type === "retirada" ? t.position : position,
+          },
+        };
+      }}
+    >
+      {type !== "retirada" && (
+        <label>
+          Posição de destino
+          <select
+            required
+            value={position}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">Selecione a posição</option>
+            {options.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.code} · {p.tire?.fire_number ?? "Livre"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {other && (
+        <p>
+          Troca simultânea de {t.fire_number} em {t.position} com{" "}
+          {other.fire_number} em {position}.
+        </p>
+      )}
+      <Km initial={data.vehicle.odometer_km} />
+    </Action>
+  );
+}

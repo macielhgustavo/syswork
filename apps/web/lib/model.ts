@@ -1,6 +1,7 @@
 import type { Draft } from "../../../packages/contracts";
 import type { State } from "../../../packages/domain";
 export type Me = {
+  segment: "oficina" | "transportadora";
   actor: string;
   member: string;
   tenant: string;

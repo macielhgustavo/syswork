@@ -72,6 +72,11 @@ export async function enqueue(
   body: any,
   replaceId?: string,
 ) {
+  if (
+    me.segment === "transportadora" &&
+    (path !== "frota/readings" || method !== "POST")
+  )
+    throw Error("Apenas aferições e hodômetro podem entrar na fila.");
   const v = await cached();
   if (v?.me.member !== me.member)
     throw Error("Entre novamente antes de salvar neste dispositivo.");
@@ -146,6 +151,7 @@ export async function flush(me: Me) {
 }
 
 const cacheable = (path: string) =>
+  /^frota\/(tires|vehicles)(?:\/[a-f0-9-]{36}|\?[^/]*)?$/.test(path) ||
   /^orders(?:\?|\/[a-f0-9-]{36}$|$)/.test(path);
 export async function rememberView(
   member: string,
@@ -155,7 +161,19 @@ export async function rememberView(
   if (!cacheable(path) || (await cached())?.me.member !== member) return;
   const d = await db(),
     tx = d.transaction("views", "readwrite");
-  await tx.store.put({ key: member + "/" + path, at: Date.now(), data });
+  // A consulta offline conserva o mapa e a versão, sem valores financeiros.
+  const snapshot = path.startsWith("frota/")
+    ? JSON.parse(
+        JSON.stringify(data, (key, value) =>
+          /^(cost|cpk|legacy|unverified)/.test(key) ? undefined : value,
+        ),
+      )
+    : data;
+  await tx.store.put({
+    key: member + "/" + path,
+    at: Date.now(),
+    data: snapshot,
+  });
   const rows = (await tx.store.getAll()).sort((a, b) => b.at - a.at);
   for (const row of rows.slice(20)) await tx.store.delete(row.key);
   await tx.done;

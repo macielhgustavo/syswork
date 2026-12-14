@@ -2,8 +2,8 @@ import "@fontsource-variable/geist";
 import "./style.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  title: "Syswork · Gestão da oficina",
-  description: "Ordens de serviço e gestão operacional da oficina.",
+  title: "Syswork · Gestão operacional",
+  description: "Oficinas, veículos e pneus da frota.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon-192.png" },
 };
