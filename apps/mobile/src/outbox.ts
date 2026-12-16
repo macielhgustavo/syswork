@@ -1,7 +1,14 @@
+import { check, type Check } from "../../../packages/contracts/operations";
 import { reading } from "../../../packages/contracts/frota";
 export type QueueItem = {
   mutationId: string;
-  kind: "km" | "afericao";
+  kind: "km" | "afericao" | "check";
+  shift?: string;
+  template?: string;
+  answers?: Check["answers"];
+  issue?: string;
+  severity?: Check["severity"];
+  photo?: string;
   target: string; // vehicleId (km) ou tireId (afericao)
   label: string;
   observedAt: string;
@@ -35,7 +42,7 @@ function payload(item: QueueItem) {
     (lastError !== undefined && typeof lastError !== "string")
   )
     throw Error("Fila inválida.");
-  return reading.parse(body);
+  return body.kind === "check" ? check.parse(body) : reading.parse(body);
 }
 
 function decode(raw: string, member: string): QueueItem[] {
@@ -87,7 +94,7 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
     if (pointer !== "0" && pointer !== "1")
       return { slot: null, items: decode(pointer, member) };
     const slot = pointer;
-    const raw = await store.getItem(k + "." + slot);
+    const raw = await store.getItem(k + "." + slot).catch(() => null);
     if (raw !== null) {
       try {
         return { slot, items: decode(raw, member) };
@@ -131,7 +138,8 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         if (
           !receipt?.id ||
           !(
-            receipt.state === "conflito" ||
+            (item.kind === "check" && receipt.state === "registrada") ||
+            (item.kind !== "check" && receipt.state === "conflito") ||
             (receipt.state === "registrada" && receipt.id === item.target)
           )
         )
@@ -172,7 +180,16 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         attempts: 0,
       };
       payload(entry);
-      return change(m, (items) => [...items, entry]);
+      return change(m, (items) => {
+        if (
+          entry.kind === "check" &&
+          items.some(
+            (i) => i.shift === entry.shift && i.template === entry.template,
+          )
+        )
+          throw Error("Inspeção já está na fila.");
+        return [...items, entry];
+      });
     },
     async removeFromQueue(m: string, id: string) {
       if (flights.has(m)) throw Error("Aguarde a sincronização.");

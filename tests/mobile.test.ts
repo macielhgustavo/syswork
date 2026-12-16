@@ -167,7 +167,7 @@ test("offline: restringe origem, vínculo, perfil, expiração, relógio e janel
   assert.ok(!validGrant(g, "b", origin, checked));
   assert.ok(!validGrant(g, "a", "other", checked));
   for (const change of [
-    { role: "motorista" },
+    { role: "tecnico" },
     { segment: "oficina" },
     { expires_at: "?" },
     { expires_at: new Date(checked).toISOString() },
@@ -257,4 +257,20 @@ test("API nativa: boot sem rede, consulta local, troca de vínculo, revogação 
   offline = true;
   await app.api.logout();
   await assert.rejects(boot().restoreSession());
+});
+
+test("checklist offline mantém evidência, respostas e versão em reinício e reenvio",async()=>{
+ const {make}=fixture();
+ const item={kind:"check" as const,target,shift:randomUUID(),template:randomUUID(),label:"Pré-viagem",answers:[false,"revisar",5],issue:"ruído",severity:"critica" as const,photo:"a".repeat(12000)};
+ const [saved]=await make().enqueue("a",item);
+ await assert.rejects(make().enqueue("a",item),/na fila/);
+ const offline=make(async()=>{throw Error("Rede indisponível")});
+ assert.equal((await offline.flushQueue("a")).remaining.length,1);
+ const q=make(async(member,body)=>{
+  assert.equal(member,"a");assert.equal(body.mutationId,saved.mutationId);
+  assert.equal(body.template,item.template);assert.equal(body.photo,item.photo);
+  assert.deepEqual(body.answers,item.answers);
+  return {id:randomUUID(),state:"registrada"};
+ });
+ assert.deepEqual(await q.flushQueue("a"),{sent:1,conflicts:0,remaining:[]});
 });

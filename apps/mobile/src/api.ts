@@ -1,3 +1,4 @@
+import type { Operations } from "../../../packages/contracts/operations";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { z } from "zod";
 import type { summary } from "../../../packages/contracts/frota";
@@ -32,8 +33,12 @@ export function onInvalidSession(fn: () => void) {
 export function authorized(member: string) {
   return member === memberId && validGrant(grant, member, API_URL);
 }
-export const canCollect = (member: string) =>
-  authorized(member) && !!grant && can(grant.me.role, "inspect");
+export const canCollect = (member: string, kind: unknown = "km") =>
+  authorized(member) &&
+  !!grant &&
+  (kind === "check"
+    ? ["motorista", "admin", "gestor_frota"].includes(grant.me.role)
+    : can(grant.me.role, "inspect"));
 export async function forget() {
   grant = null;
   sessionCookie = null;
@@ -180,7 +185,28 @@ async function cached<T>(path: string): Promise<T> {
   try {
     const value = await request<T>(path);
     if (current === grant) {
-      const view = JSON.stringify(value, (field, v) =>
+      const snapshot =
+        path === "/frota/operations"
+          ? {
+              ...(value as Operations),
+              offline: true,
+              people: [],
+              drivers: [],
+              history: [],
+              services: [],
+              plans: [],
+              orders: [],
+              checks: (value as Operations).checks.map(
+                ({ id, series, shift, template }) => ({
+                  id,
+                  series,
+                  shift,
+                  template,
+                }),
+              ),
+            }
+          : value;
+      const view = JSON.stringify(snapshot, (field, v) =>
         /^(cost|cpk|approved|legacy|unverified|actor|author|reviewer|reason|note)/i.test(
           field,
         )
@@ -204,6 +230,7 @@ async function cached<T>(path: string): Promise<T> {
   }
 }
 export const api = {
+  operations: () => cached<Operations>("/frota/operations"),
   summary: () => request<z.infer<typeof summary>>("/frota/summary"),
   async login(email: string, password: string): Promise<Me> {
     await forget();
@@ -254,10 +281,10 @@ export const api = {
   // Sincronização idempotente de leitura offline (KM ou aferição), com o
   // mutationId e o horário original da coleta. Retorna registrada|conflito.
   reading: async (member: string, body: Record<string, unknown>) => {
-    if (!canCollect(member))
+    if (!canCollect(member, body.kind))
       throw new ApiError(403, "Vínculo sem autorização.");
     return request<{ id: string; state: "registrada" | "conflito" }>(
-      "/frota/readings",
+      body.kind === "check" ? "/frota/operations" : "/frota/readings",
       {
         method: "POST",
         body: JSON.stringify(body),

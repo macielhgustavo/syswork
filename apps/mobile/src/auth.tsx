@@ -67,7 +67,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const refreshQueue = useCallback(async () => {
     const current = meRef.current;
-    if (!current || !can(current.role, "inspect")) return;
+    if (
+      !current ||
+      (!can(current.role, "inspect") && current.role !== "motorista")
+    )
+      return;
     try {
       const rows = await loadQueue(current.member);
       if (current === meRef.current) {
@@ -91,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const current = meRef.current;
     if (
       !current ||
-      !can(current.role, "inspect") ||
+      (!can(current.role, "inspect") && current.role !== "motorista") ||
       !authorized(current.member)
     )
       return;

@@ -168,7 +168,7 @@ export type WorkOrder = {
   cost?: number;
   lines?: { type: string; name: string; qty: number; cents: number }[];
 };
-export type Operations = {
+export type Operations = { offline?:boolean;
   today: string;
   drivers: {
     id: string;
