@@ -123,6 +123,7 @@ try {
       "tests/domain.test.ts",
       "tests/connection.test.ts",
       "tests/frota-domain.test.ts",
+      "tests/truck-geometry.test.ts",
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);

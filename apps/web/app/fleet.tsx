@@ -29,6 +29,7 @@ import {
   type Tire,
 } from "./fleet-shared";
 import TireDetail from "./fleet-tire";
+import { SlotDetail, TruckMap } from "./fleet-truck";
 import { Costs, Readings } from "./fleet-review";
 import Registry from "./registry";
 
@@ -224,10 +225,10 @@ function Vehicles() {
 
 function MapView({ id }: { id: string }) {
   const { me } = useWork();
+  const [picked, setPicked] = useState<string | null>(null);
   const { data, error } = useRead<VehicleMap>("frota/vehicles/" + id);
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
   const { vehicle: v, positions } = data;
-  const axles = [...new Set(positions.map((p) => p.axle))];
   return (
     <>
       <a className="back" href="#/painel">
@@ -250,51 +251,54 @@ function MapView({ id }: { id: string }) {
         <section className="panel formPanel">
           <h2>Mapa de eixos</h2>
           <p>
-            Selecione um pneu montado para consultar o histórico ou fazer o
-            rodízio.
+            Veículo visto de cima, com a frente no alto. Selecione uma posição
+            para ver o pneu.
           </p>
-          {axles.map((axle) => (
-            <div className="axle" key={axle}>
-              <small>{axle ? "Eixo " + axle : "Reserva"}</small>
-              <div>
-                {positions
-                  .filter((p) => p.axle === axle)
-                  .map((p) =>
-                    p.tire ? (
-                      <a
-                        key={p.code}
-                        className={"slot " + (p.tire.level ?? "")}
-                        href={"#/pneus/" + p.tire.id}
-                      >
-                        <b>{p.code}</b>
-                        {p.tire.fire_number}
-                      </a>
-                    ) : (
-                      <span key={p.code} className="slot vacant">
-                        <b>{p.code}</b>Livre
-                      </span>
-                    ),
-                  )}
-              </div>
-            </div>
-          ))}
+          <TruckMap
+            layout={v.axle_layout}
+            positions={positions}
+            selected={picked}
+            onSelect={(code) => {
+              setPicked(code);
+              // Em telas estreitas o detalhe fica abaixo do mapa.
+              if (matchMedia("(max-width: 980px)").matches)
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("slotDetail")
+                    ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+                );
+            }}
+          />
         </section>
-        <section className="panel formPanel">
-          <h2>Hodômetro</h2>
-          <strong className="fleetNumber">{distance(v.odometer_km)}</strong>
-          {can(me.role, "tire_move") && (
-            <Action
-              reading
-              label="Registrar KM"
-              build={(d) => ({
-                path: "frota/readings",
-                body: { target: id, kind: "km", km: Number(d.get("km")) },
-              })}
-            >
-              <Km label="Nova leitura (km)" />
-            </Action>
-          )}
-        </section>
+        <div className="fleetSide">
+          <section
+            id="slotDetail"
+            className="panel formPanel"
+            aria-live="polite"
+          >
+            <h2>Pneu selecionado</h2>
+            <SlotDetail
+              slot={positions.find((p) => p.code === picked)}
+              canMove={can(me.role, "tire_move")}
+            />
+          </section>
+          <section className="panel formPanel">
+            <h2>Hodômetro</h2>
+            <strong className="fleetNumber">{distance(v.odometer_km)}</strong>
+            {can(me.role, "tire_move") && (
+              <Action
+                reading
+                label="Registrar KM"
+                build={(d) => ({
+                  path: "frota/readings",
+                  body: { target: id, kind: "km", km: Number(d.get("km")) },
+                })}
+              >
+                <Km label="Nova leitura (km)" />
+              </Action>
+            )}
+          </section>
+        </div>
       </div>
     </>
   );

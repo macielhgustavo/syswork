@@ -1326,3 +1326,168 @@ details label {
     font-size: 20px;
   }
 }
+
+/* Mapa de eixos visto de cima e detalhe do pneu */
+:root {
+  --chassis: #9dbbd6;
+  --tire: #0a1e33;
+}
+:root[data-theme="dark"] {
+  --chassis: #4a7ba3;
+  --tire: #050e18;
+}
+.fleetSide {
+  display: grid;
+  gap: 18px;
+}
+.truckMap {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+  margin: 6px auto 0;
+}
+.truckMap .chassis * {
+  fill: none;
+  stroke: var(--chassis);
+}
+.truckMap .axleName {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.truckMap .slot {
+  cursor: pointer;
+  outline: none;
+}
+.truckMap .tireBody {
+  fill: var(--tire);
+  stroke: #14946a;
+  stroke-width: 2;
+}
+.truckMap .slot.atencao .tireBody {
+  stroke: #c98a0b;
+}
+.truckMap .slot.critico .tireBody {
+  stroke: #d23b3b;
+}
+.truckMap .slot.vacant .tireBody {
+  fill: none;
+  stroke: var(--chassis);
+  stroke-dasharray: 4 3;
+}
+.truckMap .slot:hover .tireBody {
+  stroke-width: 3.5;
+}
+.truckMap .slot:focus-visible .tireBody {
+  stroke: #1590e8;
+  stroke-width: 4;
+}
+.truckMap .ring {
+  fill: none;
+  stroke: #1590e8;
+  stroke-width: 2;
+}
+.truckMap .code {
+  font: 600 10px ui-monospace, "Geist Mono", monospace;
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.truckMap .slot.selected .code {
+  fill: var(--primary);
+}
+.truckMap .fire {
+  font: 700 11px ui-monospace, "Geist Mono", monospace;
+  fill: #fff;
+}
+.truckMap .slot.vacant .fire {
+  font-weight: 500;
+  font-size: 10px;
+  fill: var(--muted);
+}
+.tireArt {
+  width: 112px;
+  height: 112px;
+  justify-self: center;
+  --ring: #1590e8;
+}
+.tireArt.ok {
+  --ring: #14946a;
+}
+.tireArt.atencao {
+  --ring: #c98a0b;
+}
+.tireArt.critico {
+  --ring: #d23b3b;
+}
+.fleet .tireArt,
+.fleet .tireArt.ok,
+.fleet .tireArt.atencao,
+.fleet .tireArt.critico {
+  background: none;
+}
+.tireArt .rubber {
+  fill: var(--tire);
+}
+.tireArt .treadBlocks {
+  fill: none;
+  stroke: #2d4a63;
+  stroke-width: 9;
+  stroke-dasharray: 7 5;
+}
+.tireArt .sidewall {
+  fill: #15314a;
+  stroke: var(--ring);
+  stroke-width: 3;
+}
+.tireArt .rim {
+  fill: #c4d6e6;
+}
+.tireArt .lug,
+.tireArt .hub {
+  fill: #6f8aa3;
+}
+.selectedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.selectedHead small {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.selectedHead .tireLevel {
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-weight: 600;
+}
+.fireNumber {
+  font: 700 24px ui-monospace, "Geist Mono", monospace;
+  letter-spacing: -0.02em;
+}
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}

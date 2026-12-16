@@ -109,6 +109,17 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await expect(op.locator(".slot").filter({ hasText: "PIL-B" })).toContainText(
     "1E",
   );
+  // Mapa visto de cima: o clique e o teclado selecionam o pneu e mostram o detalhe, sem valores.
+  const detail = op.locator("section").filter({
+    has: op.getByRole("heading", { name: "Pneu selecionado" }),
+  });
+  await op.locator(".slot").filter({ hasText: "PIL-B" }).click();
+  await expect(detail).toContainText("Posição 1E");
+  await expect(detail).toContainText("PIL-B");
+  await op.locator(".slot").filter({ hasText: "PIL-A" }).focus();
+  await op.keyboard.press("Enter");
+  await expect(detail).toContainText("PIL-A");
+  await expect(detail).not.toContainText(/CPK|R\$/);
   await op.getByLabel("Nova leitura (km)").fill("20000");
   await click(op, "Registrar KM");
   await heading(op, "Sincronização");
@@ -222,7 +233,9 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   await click(manager, "Retorno da recapagem");
   await manager.getByLabel("Valor informado (R$)").fill("450");
   await click(manager, "Confirmar operação");
-  await expect(manager.getByText(/Retorno da recapagem · Vida 1/)).toBeVisible();
+  await expect(
+    manager.getByText(/Retorno da recapagem · Vida 1/),
+  ).toBeVisible();
   await op.context().setOffline(false);
   await expect(op.getByText(/Descarte e faça uma nova aferição/)).toBeVisible();
   await nav(manager, "Sincronização");
