@@ -75,10 +75,10 @@ export function Overview() {
     >("dashboard?days=" + days),
     recent = useRead<{ rows: Row[] }>("orders");
   const palette: Record<State, string> = {
-    rascunho: "#a6a9b7",
+    rascunho: "#9fb0c0",
     aberta: "#6598da",
-    atribuida: "#9e8bdb",
-    execucao: "#6355ce",
+    atribuida: "#4fb3c9",
+    execucao: "#1590e8",
     revisao: "#e4aa50",
     concluida: "#43a88e",
     cancelada: "#dc8790",
@@ -122,7 +122,7 @@ export function Overview() {
                 label: "OS abertas",
                 n: d.metrics.opened,
                 icon: ClipboardList,
-                style: "purple",
+                style: "crystal",
                 caption: "Aberturas no período",
               },
               {
@@ -170,11 +170,11 @@ export function Overview() {
               </div>
               <div className="legend">
                 <span>
-                  <i style={{ background: "#6559d6" }} />
+                  <i style={{ background: "#1590e8" }} />
                   Abertas
                 </span>
                 <span>
-                  <i style={{ background: "#bfbaf0" }} />
+                  <i style={{ background: "#b9dcf8" }} />
                   Concluídas
                 </span>
               </div>

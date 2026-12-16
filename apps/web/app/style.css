@@ -1,24 +1,24 @@
 :root {
-  --bg: #f6f7fa;
+  --bg: #f2f8fd;
   --panel: #fff;
-  --text: #202133;
-  --muted: #63677a;
-  --line: #e1e3eb;
-  --primary: #5649bf;
-  --soft: #efedfb;
-  --side: #191a2b;
-  --shadow: 0 2px 5px #17182505;
+  --text: #0a1e33;
+  --muted: #5a6b7c;
+  --line: #d6eaf8;
+  --primary: #0b6cb8;
+  --soft: #e3f1fc;
+  --side: #0a1e33;
+  --shadow: 0 2px 5px #0a1e3308;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #151622;
-  --panel: #202132;
-  --text: #f4f4fa;
-  --muted: #b6b7c8;
-  --line: #37384b;
-  --primary: #aca2ff;
-  --soft: #35314f;
-  --side: #141421;
+  --bg: #0a1a2b;
+  --panel: #10263b;
+  --text: #eaf4fd;
+  --muted: #a9bdd0;
+  --line: #234360;
+  --primary: #6db8f5;
+  --soft: #173a57;
+  --side: #071524;
   color-scheme: dark;
 }
 * {
@@ -70,19 +70,19 @@ a {
   color: var(--primary);
 }
 :focus-visible {
-  outline: 3px solid #9891ef;
+  outline: 3px solid #1590e8;
   outline-offset: 3px;
 }
 button.primary,
 a.primary {
-  background: #584ac7;
-  border-color: #584ac7;
+  background: #0b6cb8;
+  border-color: #0b6cb8;
   color: #fff;
-  box-shadow: 0 2px 3px #31286319;
+  box-shadow: 0 2px 3px #0a1e3319;
 }
 button.primary:hover,
 a.primary:hover {
-  background: #493db3;
+  background: #095a9c;
 }
 .link,
 button.icon,
@@ -223,27 +223,27 @@ h3 {
 .brandmark {
   width: 34px;
   height: 34px;
-  background: #6d60dc;
+  background: #1590e8;
   border-radius: 10px;
   color: white;
 }
 .sideIcon {
   padding: 5px;
-  color: #acaec4;
+  color: #a9c4dc;
 }
 .org {
   display: flex;
   align-items: center;
   gap: 11px;
-  border: 1px solid #3c3c50;
-  background: #242436;
+  border: 1px solid #1d3a55;
+  background: #12304a;
   border-radius: 9px;
   padding: 12px;
   margin-bottom: 24px;
 }
 .orgIcon {
-  color: #d5cdfd;
-  background: #38354e;
+  color: #cfe6fa;
+  background: #1b4568;
   width: 34px;
   height: 34px;
   border-radius: 7px;
@@ -255,7 +255,7 @@ h3 {
 }
 .org small,
 .person small {
-  color: #c2bfd0;
+  color: #b7cfe4;
   display: block;
   font-size: 11px;
   margin-top: 3px;
@@ -268,7 +268,7 @@ h3 {
 }
 .navGroup > small {
   display: block;
-  color: #a4a4ba;
+  color: #9db9d2;
   letter-spacing: 0.13em;
   font-weight: 630;
   font-size: 10px;
@@ -281,21 +281,21 @@ h3 {
   padding: 10px 12px;
   margin-bottom: 2px;
   border-radius: 7px;
-  color: #c8c8db;
+  color: #c4dbee;
   text-decoration: none;
   font-size: 13px;
   font-weight: 480;
 }
 .navGroup a:hover {
-  background: #29293d;
+  background: #12304a;
 }
 .navGroup a.active {
-  background: #353149;
-  color: #e7e2ff;
-  box-shadow: inset 3px 0 #aa96ff;
+  background: #134063;
+  color: #e8f4fe;
+  box-shadow: inset 3px 0 #1590e8;
 }
 .navGroup a.active svg {
-  color: #c3b2ff;
+  color: #7cc2f6;
 }
 .navGroup a b {
   margin-left: auto;
@@ -307,15 +307,15 @@ h3 {
 .demo {
   font-size: 10px;
   gap: 7px;
-  color: #d5d0e8;
+  color: #cfe3f4;
   margin: 8px 10px 16px;
 }
 .demo i {
-  color: #a897f1;
+  color: #6db8f5;
 }
 .person {
   border: 0;
-  border-top: 1px solid #39394b;
+  border-top: 1px solid #1d3a55;
   border-radius: 0;
   width: 100%;
   background: none;
@@ -332,8 +332,8 @@ h3 {
   width: 33px;
   height: 33px;
   border-radius: 50%;
-  background: #48405e;
-  color: #f2deff;
+  background: #1b4568;
+  color: #e3f1fc;
   font-size: 11px;
   letter-spacing: 0.02em;
 }
@@ -463,9 +463,9 @@ td small {
   height: 31px;
   border-radius: 8px;
 }
-.purple {
-  background: #eeeafb;
-  color: #6b55b9;
+.crystal {
+  background: #e3f1fc;
+  color: #0b6cb8;
 }
 .amber {
   background: #fff2dc;
@@ -543,10 +543,10 @@ td small {
   width: 21%;
   max-width: 20px;
   border-radius: 3px 3px 0 0;
-  background: #6559d6;
+  background: #1590e8;
 }
 .bars i + i {
-  background: #bfbaf0;
+  background: #b9dcf8;
 }
 .bars small {
   font-size: 10px;
@@ -659,20 +659,20 @@ td button {
   height: 5px;
 }
 .rascunho {
-  background: #ededf2;
-  color: #535667;
+  background: #eaf0f5;
+  color: #4a5b6c;
 }
 .aberta {
   background: #e8f0fd;
   color: #365c8a;
 }
 .atribuida {
-  background: #f2eafa;
-  color: #724d91;
+  background: #e0f4f8;
+  color: #0e6379;
 }
 .execucao {
-  background: #eeeafa;
-  color: #63449c;
+  background: #e3f1fc;
+  color: #0b6cb8;
 }
 .revisao {
   background: #fff1d9;
@@ -927,7 +927,7 @@ details label {
 .loginArt {
   min-height: 550px;
   background:
-    linear-gradient(180deg, #13152b50 15%, #17172d60 48%, #111125f2 99%),
+    linear-gradient(180deg, #0a1e3350 15%, #0a1e3360 48%, #061524f2 99%),
     url("/oficina.jpg") center/cover;
   display: flex;
   flex-direction: column;
@@ -943,7 +943,7 @@ details label {
   font-weight: 650;
   letter-spacing: 0.12em;
   align-self: start;
-  background: #171728aa;
+  background: #0a1e33aa;
   padding: 9px 13px;
   border: 1px solid #ffffff45;
   border-radius: 30px;
@@ -952,7 +952,7 @@ details label {
   display: block;
   width: 40px;
   height: 4px;
-  background: #b7a7ff;
+  background: #7cc2f6;
   margin-bottom: 20px;
 }
 .loginArt h2 {
@@ -962,10 +962,10 @@ details label {
   line-height: 0.98;
 }
 .loginArt h2 span {
-  color: #b7a7ff;
+  color: #7cc2f6;
 }
 .loginArt p {
-  color: #e1dee8;
+  color: #e1eef9;
   margin-top: 19px;
 }
 @media (max-width: 1100px) {
@@ -1006,7 +1006,7 @@ details label {
     display: block;
     position: fixed;
     inset: 0;
-    background: #12122066;
+    background: #0a1e3366;
     border: 0;
     z-index: 3;
     border-radius: 0;
