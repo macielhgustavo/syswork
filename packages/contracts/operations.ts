@@ -168,7 +168,8 @@ export type WorkOrder = {
   cost?: number;
   lines?: { type: string; name: string; qty: number; cents: number }[];
 };
-export type Operations = { offline?:boolean;
+export type Operations = {
+  offline?: boolean;
   today: string;
   drivers: {
     id: string;
@@ -207,23 +208,29 @@ export type Operations = { offline?:boolean;
     name: string;
   }[];
 };
-export const latest = (templates: Template[]) =>
-  templates.filter(
-    (t) =>
-      !templates.some((u) => u.series === t.series && u.version > t.version),
-  );
-export const missing = (data: Operations) =>
-  data.shifts.flatMap((s) =>
-    latest(data.templates)
-      .filter(
-        (t) =>
-          (t.phase === "pre"
-            ? !s.ended
-            : !!s.ended && Date.parse(t.at) <= Date.parse(s.ended)) &&
-          !data.checks.some((c) => c.shift === s.id && c.series === t.series),
-      )
-      .map((t) => ({ s, t })),
-  );
+export function latest(templates: Template[]) {
+  const versions = new Map<string, Template>();
+  for (const t of templates) {
+    if ((versions.get(t.series)?.version ?? 0) < t.version)
+      versions.set(t.series, t);
+  }
+  return [...versions.values()];
+}
+export function missing(data: Operations) {
+  const completed = new Set(data.checks.map((c) => c.shift + "/" + c.series));
+  const pre = latest(data.templates.filter((t) => t.phase === "pre"));
+  const post = data.templates.filter((t) => t.phase === "pos");
+  return data.shifts.flatMap((s) => {
+    // Uma publicação após o retorno não altera a obrigação da viagem encerrada.
+    const ended = s.ended && Date.parse(s.ended);
+    const required = ended
+      ? latest(post.filter((t) => Date.parse(t.at) <= ended))
+      : pre;
+    return required
+      .filter((t) => !completed.has(s.id + "/" + t.series))
+      .map((t) => ({ s, t }));
+  });
+}
 export const blocked = (o: WorkOrder) =>
   o.status !== "concluida" &&
   (o.status !== "aberta" || o.severity === "critica");

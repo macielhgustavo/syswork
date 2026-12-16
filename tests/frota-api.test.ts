@@ -957,6 +957,18 @@ test("Operações: escala concorrente, versão histórica, replay, evidência pr
  const payload={kind:"check",mutationId:id(),target:vehicle,shift,template,observedAt,answers:[false,1,"teste"],issue:"",severity:"baixa",photo};
  await deny(driver,{...payload,photo:"not-an-image-123456"},422);
  assert.equal((await board()).checks.length,0);
+ assert.match((await admin.query("select current_database() db")).rows[0].db,/^sw_test_[a-f0-9]{32}$/);
+ await admin.query(`create function reject_check_receipt() returns trigger language plpgsql as $$
+ begin
+ if exists(select 1 from maintenance_orders where inspection=(new.result->>'id')::uuid) then raise exception 'rollback pós-ordem';end if;
+ return new;end $$;
+ create trigger reject_check after insert on receipts for each row when(new.id='${payload.mutationId}') execute function reject_check_receipt();`);
+ try{
+   await deny(driver,payload,500);
+   const snapshot=await board();
+   assert.equal(snapshot.orders.length,0);
+   assert.equal(snapshot.checks.length,0);
+ }finally{await admin.query("drop trigger reject_check on receipts; drop function reject_check_receipt()")}
  const [first,replay]=await Promise.all([act(driver,payload),act(driver,payload)]);
  assert.deepEqual(first,replay);
  await deny(driver,{...payload,mutationId:id()},409);
@@ -994,7 +1006,16 @@ test("Operações: escala concorrente, versão histórica, replay, evidência pr
  await deny(manager,step(7,"entrada"),409);
  assert.equal((await board(finance)).orders[0].cost,3150);
  assert.ok(!("cost" in (await board(driver)).orders[0]));
+ const post=(await act(manager,{...model,phase:"pos",name:"Retorno"})).id;
+ await deny(driver,{...payload,mutationId:id(),template:post},422);
  await act(manager,{kind:"release",id:shift});
+ const previous=(await board()).templates.find((t:{id:string})=>t.id===post);
+ await act(manager,{...model,phase:"pos",name:"Retorno II",series:previous.series,version:1});
+ const {missing}=await import("../packages/contracts/operations");
+ assert.deepEqual(missing(await board(driver)).map(({t})=>t.id),[post]);
+ await act(driver,{...payload,mutationId:id(),template:post,observedAt:new Date().toISOString(),answers:[true,5,"ok"]});
+ assert.equal((await board()).orders.length,1);
+ assert.deepEqual(missing(await board(driver)),[]);
  await act(manager,{...profile,id:person,version:1,availability:"inativo"});
  await deny(manager,assign,409);
 });

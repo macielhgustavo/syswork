@@ -231,7 +231,12 @@ export function FieldScreen() {
         ({ s, t }) =>
           !queue.some(
             (q) =>
-              q.kind === "check" && q.shift === s.id && q.template === t.id,
+              q.kind === "check" &&
+              q.shift === s.id &&
+              data.templates.some(
+                (version) =>
+                  version.series === t.series && version.id === q.template,
+              ),
           ),
       )
     : [];
@@ -258,7 +263,7 @@ export function FieldScreen() {
                 <Muted>{s.driver_name} · Em viagem</Muted>
               </Card>
             ))}
-          {!data.shifts.length && (
+          {!data.shifts.some((s) => !s.ended) && (
             <Muted>
               Nenhuma escala. Solicite o vínculo ao gestor da filial.
             </Muted>
