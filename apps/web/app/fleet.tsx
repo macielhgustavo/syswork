@@ -1,4 +1,6 @@
 "use client";
+import Command from "./fleet-command";
+import { LayoutDashboard } from "lucide-react";
 import { useState } from "react";
 import {
   Truck,
@@ -37,7 +39,8 @@ export const fleetGroups = [
   {
     label: "TRANSPORTADORA",
     items: [
-      ["painel", "Veículos", Truck],
+      ["painel", "Central", LayoutDashboard],
+      ["veiculos", "Veículos", Truck],
       ["pneus", "Pneus", CircleDot],
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
@@ -55,7 +58,7 @@ export default function Fleet({
 }) {
   return (
     <div className="fleet">
-      {section === "members" ? (
+      {section === "painel" && !id ? <Command /> : section === "members" ? (
         <>
           <Registry kind="members" />
           <section className="panel formPanel">
@@ -231,7 +234,7 @@ function MapView({ id }: { id: string }) {
   const { vehicle: v, positions } = data;
   return (
     <>
-      <a className="back" href="#/painel">
+      <a className="back" href="#/veiculos">
         ← Veículos
       </a>
       <div className="pageHead">

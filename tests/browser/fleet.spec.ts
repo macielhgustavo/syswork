@@ -12,7 +12,7 @@ async function signIn(browser: Browser, role: string) {
     await expect(
       page.getByText("Seu perfil não permite esta consulta."),
     ).toBeVisible();
-  else await heading(page, "Veículos");
+  else await heading(page, "Central de operações");
   return page;
 }
 const click = (p: Page, name: string) =>
@@ -71,6 +71,7 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
 }) => {
   test.setTimeout(150000);
   const admin = await signIn(browser, "admin");
+  await nav(admin, "Veículos");
   await click(admin, "Novo veículo");
   await admin.getByLabel("Placa", { exact: true }).fill("PIL1A23");
   await admin.getByLabel("Hodômetro (km)").fill("10000");
@@ -206,6 +207,8 @@ test("F1.2 · motorista sem permissão e troca de filial pelo administrador", as
   await unit.selectOption({
     label: "Transportes Rota Azul · Demo · Filial vazia",
   });
+  await heading(p, "Central de operações");
+  await nav(p, "Veículos");
   await expect(p.getByText("Não há veículos nesta filial.")).toBeVisible();
   await nav(p, "Pneus");
   await expect(
@@ -263,4 +266,22 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   await heading(manager, "TX-0202");
   await expect(manager.locator("main")).not.toContainText(/CPK|R\$|rejeitado/);
   await Promise.all([op.close(), manager.close()]);
+});
+
+test("Central · indicadores por perfil, atalhos e tema em tela estreita", async ({browser})=>{
+  const manager=await signIn(browser,"gestor");
+  await expect(manager.getByText("CPK dos pneus")).toBeVisible();
+  if(process.env.SYSWORK_CAPTURE) await manager.screenshot({path:"/tmp/central.png",animations:"disabled",fullPage:true});
+  await manager.locator("button.theme").click();
+  await expect(manager.locator("html")).toHaveAttribute("data-theme","dark");
+  await manager.setViewportSize({width:360,height:800});
+  expect(await manager.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  if(process.env.SYSWORK_CAPTURE) await manager.screenshot({path:"/tmp/central-dark.png",animations:"disabled",fullPage:true});
+  await manager.getByRole("link",{name:"Abrir frota"}).click();
+  await heading(manager,"Veículos");
+  await manager.close();
+  const operator=await signIn(browser,"borracheiro");
+  await expect(operator.getByText("Inventário de pneus")).toBeVisible();
+  await expect(operator.locator("main")).not.toContainText(/CPK|R\$/);
+  await operator.close();
 });

@@ -1491,3 +1491,34 @@ details label {
   font-weight: 500;
   text-align: right;
 }
+.command {font-variant-numeric:tabular-nums}
+.command .panel {padding:clamp(16px,2vw,28px)}
+.command .strip {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:24px}
+.command .strip div {display:grid;gap:6px}
+.command .strip strong,.command .spend strong {font-size:clamp(22px,2vw,32px);letter-spacing:-.04em}
+.command small,.command p,.command .strip span {color:var(--muted);font-size:13px;letter-spacing:normal;font-weight:450}
+.command h2 {margin:0;font-size:18px;letter-spacing:-.025em}
+.command p {margin:6px 0 20px}
+.commandGrid,.command .spend {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+.commandGrid a {display:flex;align-items:center;gap:8px;min-height:48px;border-top:1px solid var(--line);color:var(--text);text-decoration:none;transition:background .16s,padding .16s}
+.commandGrid a:is(:hover,:focus-visible) {background:var(--soft);padding-inline:8px}
+.commandGrid strong {margin-left:auto}
+.command .urgent {color:#b42318}
+[data-theme=dark] .command .urgent {color:#ffa79f}
+.distribution>div {display:grid;grid-template-columns:105px 1fr auto;align-items:center;gap:12px;min-height:38px;font-size:13px}
+.distribution span:nth-child(2),.command .spend>div+div>div:after {background:var(--soft);border-radius:6px}
+.distribution i,.command .spend i {display:block;height:9px;background:var(--primary);border-radius:6px}
+.command .spend>div+div>div {position:relative;isolation:isolate;margin-block:10px 18px}
+.command .spend>div+div>div:after {content:"";position:absolute;bottom:0;inset-inline:0;height:9px;z-index:-1}
+.command .spend b {float:right}
+.command .spend i {margin-top:8px;clear:both}
+.command .spend>div+div>div+div i {background:var(--muted)}
+.commandWait {background:var(--panel);padding:24px;border-radius:12px;min-height:138px;box-shadow:0 164px var(--panel)}
+@media(max-width:850px){.commandGrid,.command .spend {grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){
+ .fleet {animation:enterFleet .2s ease-out}
+ .commandWait {animation:waitFleet 1s infinite alternate}
+ @keyframes enterFleet {from{opacity:0;transform:translateY(4px)}}
+ @keyframes waitFleet {to{opacity:.52}}
+}
+@media(prefers-reduced-motion:reduce){.commandGrid a{transition:none}}

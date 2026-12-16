@@ -276,7 +276,7 @@ export default function Page() {
           ? can(me.role, "fleet_cost_view")
           : s === "sync"
             ? can(me.role, "inspect")
-            : ["painel", "pneus"].includes(s) && can(me.role, "fleet_view")
+            : ["painel", "veiculos", "pneus"].includes(s) && can(me.role, "fleet_view")
       : (s !== "reports" || can(me.role, "export")) &&
         (s !== "settings" || can(me.role, "team")) &&
         !(["integrations", "audit"].includes(s) && !can(me.role, "manage")) &&
