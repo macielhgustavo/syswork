@@ -8,10 +8,7 @@ async function signIn(browser: Browser, role: string) {
     .getByLabel("Senha", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await click(page, "Entrar");
-  if (role === "motorista")
-    await expect(
-      page.getByText("Seu perfil não permite esta consulta."),
-    ).toBeVisible();
+  if (role === "motorista")await heading(page,"Inspeções");
   else await heading(page, "Central de operações");
   return page;
 }

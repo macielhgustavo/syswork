@@ -1,3 +1,4 @@
+import {OperationsPulse} from "./operations";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { z } from "zod";
 import type { summary } from "../../../packages/contracts/frota";
@@ -87,6 +88,7 @@ export default function Command() {
               <small>Montados abaixo de 1,6 mm</small>
             </div>
           </section>
+          {["admin","gestor_frota","financeiro"].includes(me.role)&&<OperationsPulse/>}
           {!d.vehicles && !d.tires && (
             <p>
               Filial sem cadastros. Acesse Veículos ou Pneus para começar com um

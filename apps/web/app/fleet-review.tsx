@@ -157,7 +157,7 @@ export function Readings() {
           Sincronizar agora
         </button>
       </div>
-      {queue.map((q) => (
+      {queue.filter(q=>q.body.kind!=="check").map((q) => (
         <article className="panel formPanel" key={q.id}>
           <a
             href={
@@ -176,6 +176,7 @@ export function Readings() {
           </p>
         </article>
       ))}
+      {queue.some(q=>q.body.kind==="check")&&<a href="#/inspecoes">Revisar inspeções na fila</a>}
       <h2>Conflitos na filial</h2>
       {!online ? (
         <p>Reconecte para consultar as decisões do gestor.</p>

@@ -1,6 +1,7 @@
 "use client";
 import Command from "./fleet-command";
-import { LayoutDashboard } from "lucide-react";
+import OperationsPage from "./operations";
+import { LayoutDashboard, Wrench, ContactRound, ClipboardCheck } from "lucide-react";
 import { useState } from "react";
 import {
   Truck,
@@ -41,6 +42,9 @@ export const fleetGroups = [
     items: [
       ["painel", "Central", LayoutDashboard],
       ["veiculos", "Veículos", Truck],
+      ["motoristas","Motoristas",ContactRound],
+      ["inspecoes","Inspeções",ClipboardCheck],
+      ["manutencao","Manutenção",Wrench],
       ["pneus", "Pneus", CircleDot],
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
@@ -58,7 +62,7 @@ export default function Fleet({
 }) {
   return (
     <div className="fleet">
-      {section === "painel" && !id ? <Command /> : section === "members" ? (
+      {["inspecoes","motoristas","manutencao"].includes(section)?<OperationsPage section={section} id={id}/>:section === "painel" && !id ? <Command /> : section === "members" ? (
         <>
           <Registry kind="members" />
           <section className="panel formPanel">
