@@ -720,6 +720,8 @@ test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revoga�
   assert.equal(change.status, 201);
   const second = change.headers.get("set-cookie")!.split(";")[0];
   const target = await ok(second, "me");
+  const empty=await ok(second,"frota/summary");
+  assert.deepEqual([empty.vehicles,empty.tires,empty.finance.cpk,empty.finance.approved,empty.conflicts],[0,0,null,0,0]);
   assert.equal(first.tenant, target.tenant);
   assert.notEqual(first.branch, target.branch);
   await fail(creator, "me", 401);
@@ -900,4 +902,25 @@ test("Central respeita perfil, empresa e agregação sem paginação", async () 
       assert.equal(summary.finance.approved, rows.reduce((v:number, r:any) => v + (r.state === "aprovado" ? r.cost_cents : 0), 0));
     }
   }
+});
+
+test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()=>{
+  const before=await ok(manager,"frota/summary");
+  const {tenant,branch}=await ok(manager,"me");
+  const rows=(await ok(manager,"frota/tires")).rows;
+  assert.equal(rows.length,before.tires);
+  const eligible=rows.filter((r:any)=>r.km>0&&!r.unverified&&!r.km_incomplete);
+  const distance=eligible.reduce((acc:number,r:any)=>acc+r.km,0);
+  const cost=eligible.reduce((acc:number,r:any)=>acc+r.cost,0);
+  assert.equal(before.finance.cpk,distance?Math.round(cost*1000/distance):null);
+  assert.equal(before.finance.eligible,eligible.length);
+  await admin.query(`with added as (
+    insert into tires (tenant,branch,fire_number,model,size)
+    select $1,$2,'VOLUME-'||n,$3,$4 from generate_series(1,201) n returning tenant,id)
+    insert into tire_lives(tenant,tire,life) select tenant,id,0 from added`,[tenant,branch,model,size]);
+  assert.equal((await ok(manager,"frota/tires")).rows.length,200);
+  const after=await ok(manager,"frota/summary");
+  assert.equal(after.tires,before.tires+201);
+  assert.equal(after.storage,before.storage+201);
+  assert.equal(after.finance.cpk,before.finance.cpk);
 });

@@ -176,3 +176,85 @@ test("offline: restringe origem, vínculo, perfil, expiração, relógio e janel
       !validGrant({ ...g, me: { ...me, ...change } }, "a", origin, checked),
     );
 });
+
+test("API nativa: boot sem rede, consulta local, troca de vínculo, revogação e saída", async (t) => {
+  const secure = new Map<string, string>(),
+    local = new Map<string, string>();
+  const adapters: Record<string, unknown> = {
+    "expo-secure-store": {
+      getItemAsync: async (k: string) => secure.get(k) ?? null,
+      setItemAsync: async (k: string, v: string) => secure.set(k, v),
+      deleteItemAsync: async (k: string) => secure.delete(k),
+    },
+    "@react-native-async-storage/async-storage": {
+      getItem: async (k: string) => local.get(k) ?? null,
+      setItem: async (k: string, v: string) => local.set(k, v),
+    },
+  };
+  for (const [name, exports] of Object.entries(adapters)) {
+    const path = require.resolve(name);
+    require.cache[path] = { exports, loaded: true } as NodeJS.Module;
+    t.after(() => {
+      delete require.cache[path];
+    });
+  }
+  function boot(): typeof import("../apps/mobile/src/api") {
+    const path = require.resolve("../apps/mobile/src/api");
+    delete require.cache[path];
+    return require(path);
+  }
+  let offline = false,
+    revoked = false,
+    member = "a";
+  const user = {
+    actor: "alex",
+    tenant: "x",
+    role: "gestor_frota",
+    segment: "transportadora",
+    expires_at: new Date(Date.now() + 3600000).toISOString(),
+    memberships: [{ id: "a" }, { id: "b" }],
+  };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (offline) throw new TypeError("offline");
+    if (revoked) return Response.json({}, { status: 401 });
+    const headers = new Headers(init.headers);
+    if (url.endsWith("/switch")) {
+      assert.equal(headers.get("X-Syswork-Member"), "a");
+      member = "b";
+    }
+    if (url.endsWith("/login") || url.endsWith("/switch"))
+      return Response.json(
+        { ok: true },
+        { headers: { "set-cookie": "sw_session=" + member + "; HttpOnly" } },
+      );
+    if (url.endsWith("/me"))
+      return Response.json({ ...user, member, branch: member });
+    assert.equal(headers.get("X-Syswork-Member"), member);
+    assert.equal(headers.get("Cookie"), "sw_session=" + member);
+    return Response.json({ rows: [{ id: target, cpk: 15, actor: "private" }] });
+  });
+  let app = boot();
+  await assert.rejects(app.restoreSession());
+  await app.api.login("user@example.test", "test");
+  await app.api.tires();
+  offline = true;
+  app = boot();
+  await app.restoreSession();
+  assert.equal((await app.verify(true)).member, "a");
+  assert.deepEqual(await app.api.tires(), [{ id: target }]);
+  offline = false;
+  await app.api.switchMember("b");
+  await assert.rejects(app.api.reading("a", {}), { status: 403 });
+  offline = true;
+  await assert.rejects(app.api.tires(), { status: 0 });
+  offline = false;
+  revoked = true;
+  await assert.rejects(app.verify(true), { status: 401 });
+  assert.ok(!app.authorized("b"));
+  await assert.rejects(boot().restoreSession());
+  revoked = false;
+  await app.api.login("user@example.test", "test");
+  offline = true;
+  await app.api.logout();
+  await assert.rejects(boot().restoreSession());
+});
