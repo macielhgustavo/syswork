@@ -129,7 +129,6 @@ function Root() {
         )}
         {me.role !== "motorista" && (
           <>
-            {" "}
             <Tab.Screen
               name="Inicio"
               component={HomeScreen}

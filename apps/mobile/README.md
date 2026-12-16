@@ -1,5 +1,10 @@
 # Syswork Mobile (nativo)
 
+> **Bloco 02 · homologação por USB.** Siga o [roteiro de homologação](../../docs/runbooks/homologacao-bloco-02.md) para esta branch. O APK usa o pacote `br.com.syswork.homolog` e a API local em `http://127.0.0.1:3000/api/v1`. Configure o redirecionamento USB antes do login. Não use a URL do piloto anterior.
+>
+> Motoristas acessam Inspeções, Sincronização e Ajustes. A escala é criada na web. Abra a aba de inspeções online antes da viagem. A fila grava respostas e foto com AES-GCM e chave no SecureStore. Consulte a [ADR 005](../../docs/adr/005-operacoes.md) para limites de armazenamento e recuperação. As instruções anteriores sobre perfis, criptografia e distribuição abaixo são históricas.
+
+
 App nativo Android/iOS do Syswork para a operação de frotas e pneus no pátio,
 feito com React Native + Expo + TypeScript. É o mobile operacional simplificado
 do dossiê V1: coleta rápida, offline de verdade, sem fingir módulos futuros.

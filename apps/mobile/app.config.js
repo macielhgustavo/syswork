@@ -33,7 +33,7 @@ module.exports = ({ config }) => {
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(
         path.join(dir, "syswork_local.xml"),
-        '<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config></network-security-config>',
+        '<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config></network-security-config>',
       );
       return c;
     },

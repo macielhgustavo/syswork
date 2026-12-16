@@ -51,7 +51,7 @@ export function SyncScreen() {
   async function discard(mutationId: string, label: string) {
     if (!me) return;
     Alert.alert(
-      "Descartar leitura?",
+      "Descartar registro?",
       `${label} será removida da fila sem sincronizar.`,
       [
         { text: "Cancelar", style: "cancel" },
@@ -99,7 +99,7 @@ export function SyncScreen() {
               value={online === null ? "—" : online ? "Online" : "Offline"}
             />
             <RowLine
-              label="Leituras na fila"
+              label="Registros na fila"
               value={queueError ? "Indisponível" : String(queue.length)}
             />
             {lastSyncNote ? <Muted>{lastSyncNote}</Muted> : null}
@@ -119,7 +119,7 @@ export function SyncScreen() {
       }
       ListEmptyComponent={
         queueError ? undefined : (
-          <Empty title="Fila vazia" hint="Nenhuma leitura local pendente." />
+          <Empty title="Fila vazia" hint="Nenhum registro local pendente." />
         )
       }
       ListFooterComponent={

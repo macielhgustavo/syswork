@@ -274,3 +274,40 @@ test("checklist offline mantém evidência, respostas e versão em reinício e r
  });
  assert.deepEqual(await q.flushQueue("a"),{sent:1,conflicts:0,remaining:[]});
 });
+
+test("Navegação nativa: telas permitidas, aba inicial válida e ausência de texto entre rotas", (t)=>{
+ const React=require("react");
+ let role="motorista";
+ const tabs={Navigator:"navigator",Screen:"screen"};
+ const stub=(name:string,exports:object)=>{
+   const path=require.resolve(name);
+   const old=require.cache[path];
+   require.cache[path]={exports,loaded:true} as NodeJS.Module;
+   t.after(()=>{if(old)require.cache[path]=old;else delete require.cache[path]});
+ };
+ stub("@react-navigation/bottom-tabs",{createBottomTabNavigator:()=>tabs});
+ stub("@react-navigation/native-stack",{createNativeStackNavigator:()=>tabs});
+ stub("@expo-google-fonts/geist",{useFonts:()=>[true]});
+ stub("../apps/mobile/src/auth",{useAuth:()=>({me:{member:"a",role},queue:[]}),AuthProvider:"auth"});
+ stub("../apps/mobile/src/theme",{colors:{},font:{}});
+ for(const name of ["@react-navigation/native","expo-status-bar","react-native","react-native-safe-area-context","../apps/mobile/src/components",...["Field","Home","Login","Settings","Sync","Tires","Vehicles"].map(x=>"../apps/mobile/src/screens/"+x)])stub(name,{});
+ const app=require("../apps/mobile/App").default;
+ const root=app().props.children[1].props.children.type;
+ const names=(elements:unknown):string[]=>React.Children.toArray(elements).flatMap((child:any)=>{
+   assert.ok(React.isValidElement(child));
+   if(child.type===React.Fragment)return names(child.props.children);
+   assert.equal(child.type,tabs.Screen);
+   return [child.props.name];
+ });
+ for(const [profile,expected] of Object.entries({
+   motorista:["Campo","Sincronizar","Ajustes"],
+   gestor_frota:["Campo","Inicio","Veiculos","Pneus","Sincronizar","Ajustes"],
+   borracheiro:["Inicio","Veiculos","Pneus","Sincronizar","Ajustes"],
+   financeiro:["Inicio","Veiculos","Pneus","Ajustes"]
+ })){
+   role=profile;
+   const props=root().props.children.props;
+   assert.deepEqual(names(props.children),expected);
+   assert.equal(props.initialRouteName,profile==="motorista"?"Campo":"Inicio");
+ }
+});
