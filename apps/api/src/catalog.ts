@@ -9,7 +9,7 @@ const kinds = ["customers", "vehicles", "services"] as const;
 export class Catalog {
   @Get("resources") async resources(@Req() req: Request) {
     return scoped(req, async (db, a) => {
-      const tech = a.role === "tecnico";
+      const tech = ["tecnico","tecnico_frota","motorista"].includes(a.role);
       return {
         fleets: tech
           ? []

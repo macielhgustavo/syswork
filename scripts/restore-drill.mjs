@@ -66,6 +66,8 @@ async function fingerprint(db) {
     "tire_movements",
     "tire_cost_decisions",
     "fleet_conflicts",
+    "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
+    "maintenance_services","maintenance_plans","maintenance_orders",
     "tire_inspections",
     "odometer_readings",
     "benchmark_consents",
