@@ -63,7 +63,7 @@ export default function Command() {
                 <span>CPK dos pneus</span>
                 <strong>{formatCpk(f.cpk)}</strong>
                 <small>
-                  {f.eligible} de {d.tires} com km e custo verificáveis
+                  {f.eligible} de {d.tires} com km válidos · só custos aprovados
                 </small>
               </div>
             )}

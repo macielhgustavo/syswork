@@ -233,6 +233,7 @@ export function InspectionScreen({
   const [int, setInt] = useState("");
   const [pressure, setPressure] = useState("");
   const [odometer, setOdometer] = useState("");
+  const submitting=React.useRef(false);
   const [busy, setBusy] = useState(false);
 
   async function submit() {
@@ -254,6 +255,8 @@ export function InspectionScreen({
       return;
     }
     if (!me) return;
+    if(submitting.current)return;
+    submitting.current=true;
     setBusy(true);
     try {
       await enqueue(me.member, {
@@ -276,6 +279,7 @@ export function InspectionScreen({
       );
     } catch { Alert.alert("Leitura não confirmada","Confira a fila e o espaço disponível antes de tentar novamente.");
     } finally {
+      submitting.current=false;
       setBusy(false);
     }
   }

@@ -7,7 +7,7 @@ do dossiê V1: coleta rápida, offline de verdade, sem fingir módulos futuros.
 ## Telas
 
 - **Login** — e-mail/senha contra a API real; sessão e membership no SecureStore.
-- **Visão geral** — usuário, empresa/unidade, contadores de veículos, pneus,
+- **Central de operações** — filial, veículos ativos, pneus, sulcos, CPK quando autorizado,
   fila offline e conflitos aguardando conferência.
 - **Veículos** — lista, detalhe com mapa de eixos e registro de hodômetro.
 - **Pneus** — lista com busca por número de fogo e filtro por situação;
@@ -95,3 +95,13 @@ ambiente: `EXPO_PUBLIC_API_URL=https://.../api/v1 npm start`.
 - API ao vivo: `GET /health` 200 e `GET /me` sem sessão 401, como esperado.
 - **Não** foi testado em aparelho/emulador nem com login real nesta entrega;
   isso é o próximo passo com o APK de preview.
+
+## Integração do bloco 1
+
+A central requer a API desta branch com GET /frota/summary. Configure EXPO_PUBLIC_API_URL para a homologação antes de compilar. O APK padrão aponta para a URL pública anterior. Não use dados de clientes nos testes.
+
+Entre online e abra as listas e fichas que serão usadas em campo. Apenas consultas visitadas ficam disponíveis quando a rede falha. O perfil validado fica no SecureStore por até quatro horas desde a verificação e nunca além da sessão. A troca de unidade exige rede. Em caso de resposta ambígua, entre novamente. O login inicial após a atualização exige rede.
+
+Os dados operacionais no AsyncStorage não têm criptografia adicional. O cache omite valores financeiros e autoria. A fila usa dois slots com réplica, valida o contrato e mantém o identificador da coleta. Um erro de leitura não libera a sobrescrita. Não reinstale nem apague o armazenamento com pendências. Sincronize e confira todas as filiais antes de retornar a uma versão anterior, que não entende o ponteiro novo. A exclusão manual exige conferência no servidor quando a resposta de uma tentativa se perdeu.
+
+A paleta segue o tema do dispositivo na inicialização. Validar mudança de aparência, token, expiração, interrupção durante a escrita, pouca memória e retomada em Android e iOS reais antes da distribuição.

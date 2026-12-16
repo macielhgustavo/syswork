@@ -25,6 +25,7 @@ type AuthState = {
   me: Me | null;
   booting: boolean;
   queue: QueueItem[];
+  queueError: boolean;
   syncing: boolean;
   lastSyncNote: string | null;
   signIn: (email: string, password: string) => Promise<void>;
@@ -45,6 +46,7 @@ export function useAuth(): AuthState {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [booting, setBooting] = useState(true);
+  const [queueError, setQueueError] = useState(false);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncNote, setLastSyncNote] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     meRef.current = null;
     setMe(null);
     setQueue([]);
+    setQueueError(false);
     setSyncing(false);
     setLastSyncNote(null);
   }, []);
@@ -67,12 +70,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!current || !can(current.role, "inspect")) return;
     try {
       const rows = await loadQueue(current.member);
-      if (current === meRef.current) setQueue(rows);
+      if (current === meRef.current) {
+        setQueueError(false);
+        setQueue(rows);
+      }
     } catch {
-      if (current === meRef.current)
-        setLastSyncNote(
-          "Fila indisponível. Não apague os dados do aplicativo.",
-        );
+      if (current === meRef.current) setQueueError(true);
     }
   }, []);
   const activate = useCallback(
@@ -200,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         me,
         booting,
         queue,
+        queueError,
         syncing,
         lastSyncNote,
         signIn,

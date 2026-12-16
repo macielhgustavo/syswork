@@ -75,6 +75,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
   const { me, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
   const [kmInput, setKmInput] = useState("");
+  const submitting=React.useRef(false);
   const [busy, setBusy] = useState(false);
 
   async function submitKm() {
@@ -91,6 +92,8 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
       );
       return;
     }
+    if(submitting.current)return;
+    submitting.current=true;
     setBusy(true);
     try {
       await enqueue(me.member, {
@@ -106,6 +109,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
       Alert.alert("Leitura registrada", "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.");
     } catch { Alert.alert("Leitura não confirmada","Confira a fila e o espaço disponível antes de tentar novamente.");
     } finally {
+      submitting.current=false;
       setBusy(false);
     }
   }

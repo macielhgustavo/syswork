@@ -53,8 +53,10 @@ export async function verify(offline = false) {
       origin: API_URL,
       checked: Date.now(),
     };
-    if (!validGrant(next, me.member, API_URL))
+    if (!validGrant(next, me.member, API_URL)) {
+      await forget();
       throw new ApiError(403, "Perfil sem acesso à frota.");
+    }
     await SecureStore.setItemAsync(MEMBER_KEY, me.member);
     await SecureStore.setItemAsync(GRANT, JSON.stringify(next));
     memberId = me.member;
@@ -144,8 +146,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       context === memberId &&
       context &&
       (res.status === 401 || (res.status === 403 && path === "/me"))
-    )
-      invalidate();
+    ) {
+      grant = null;
+      await SecureStore.deleteItemAsync(GRANT).finally(invalidate);
+    }
     const msg =
       data && typeof data === "object" && "message" in data
         ? String((data as { message: unknown }).message)
@@ -217,7 +221,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ member }),
     });
-    grant = null;
     memberId = member;
     await SecureStore.setItemAsync(MEMBER_KEY, member);
     return verify();

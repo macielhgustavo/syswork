@@ -1,34 +1,70 @@
 import NetInfo from "@react-native-community/netinfo";
 import React, { useEffect, useState } from "react";
-import { Alert, FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { Button, Card, Empty, ErrorBox, Muted, RowLine, Title } from "../components";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorBox,
+  Muted,
+  RowLine,
+  Title,
+} from "../components";
 import { useLoad } from "../hooks";
 import { removeFromQueue } from "../queue";
 import { colors, font } from "../theme";
 import { fmtDate, text } from "../types";
 
 export function SyncScreen() {
-  const { me, queue, syncing, syncNow, refreshQueue, lastSyncNote } = useAuth();
+  const {
+    me,
+    queue,
+    queueError,
+    syncing,
+    syncNow,
+    refreshQueue,
+    lastSyncNote,
+  } = useAuth();
   const [online, setOnline] = useState<boolean | null>(null);
-  const conflicts = useLoad(() => api.conflicts().then(rows=>rows.filter(r=>!r.resolved_at)));
+  const conflicts = useLoad(() =>
+    api.conflicts().then((rows) => rows.filter((r) => !r.resolved_at)),
+  );
 
   useEffect(() => {
-    const unsub = NetInfo.addEventListener((s) => setOnline(Boolean(s.isConnected)));
+    const unsub = NetInfo.addEventListener((s) =>
+      setOnline(Boolean(s.isConnected)),
+    );
     return unsub;
   }, []);
 
   async function discard(mutationId: string, label: string) {
     if (!me) return;
-    Alert.alert("Descartar leitura?", `${label} será removida da fila sem sincronizar.`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Descartar",
-        style: "destructive",
-        onPress: () => void removeFromQueue(me.member, mutationId).then(refreshQueue).catch(()=>Alert.alert("Descarte não confirmado","Confira a fila.")),
-      },
-    ]);
+    Alert.alert(
+      "Descartar leitura?",
+      `${label} será removida da fila sem sincronizar.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Descartar",
+          style: "destructive",
+          onPress: () =>
+            void removeFromQueue(me.member, mutationId)
+              .then(refreshQueue)
+              .catch(() =>
+                Alert.alert("Descarte não confirmado", "Confira a fila."),
+              ),
+        },
+      ],
+    );
   }
 
   return (
@@ -49,9 +85,21 @@ export function SyncScreen() {
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           <Title>Sincronização</Title>
+          {queueError && (
+            <ErrorBox
+              message="Falha ao ler a fila. Preserve os dados do aplicativo."
+              onRetry={() => void refreshQueue()}
+            />
+          )}
           <Card>
-            <RowLine label="Conexão" value={online === null ? "—" : online ? "Online" : "Offline"} />
-            <RowLine label="Leituras na fila" value={String(queue.length)} />
+            <RowLine
+              label="Conexão"
+              value={online === null ? "—" : online ? "Online" : "Offline"}
+            />
+            <RowLine
+              label="Leituras na fila"
+              value={queueError ? "Indisponível" : String(queue.length)}
+            />
             {lastSyncNote ? <Muted>{lastSyncNote}</Muted> : null}
             <Button
               label={syncing ? "Sincronizando…" : "Sincronizar agora"}
@@ -59,30 +107,47 @@ export function SyncScreen() {
               disabled={syncing || queue.length === 0}
             />
             <Muted>
-              A fila é isolada por unidade, guarda o horário original da coleta e usa um
-              identificador único por leitura — reenviar não duplica no servidor.
+              A fila é isolada por unidade, guarda o horário original da coleta
+              e usa um identificador único por leitura — reenviar não duplica no
+              servidor.
             </Muted>
           </Card>
           <Text style={styles.section}>Fila offline</Text>
         </View>
       }
       ListEmptyComponent={
-        <Empty title="Fila vazia" hint="Todas as leituras já foram sincronizadas." />
+        queueError ? undefined : (
+          <Empty title="Fila vazia" hint="Nenhuma leitura local pendente." />
+        )
       }
       ListFooterComponent={
         <View style={{ gap: 12, marginTop: 12 }}>
           <Text style={styles.section}>Conflitos para conferência</Text>
           {conflicts.error ? (
-            <ErrorBox message={conflicts.error} onRetry={() => void conflicts.reload()} />
+            <ErrorBox
+              message={conflicts.error}
+              onRetry={() => void conflicts.reload()}
+            />
           ) : (conflicts.data ?? []).length === 0 ? (
             <Muted>Nenhum conflito aguardando decisão do gestor.</Muted>
           ) : (
             conflicts.data!.map((c) => (
               <Card key={c.id}>
-                <RowLine label="Tipo" value={text(c.reading as Record<string,unknown>, ["kind"])} />
-                <RowLine label="Coletado em" value={fmtDate((c.reading as Record<string,unknown>)?.observedAt)} />
+                <RowLine
+                  label="Tipo"
+                  value={text(c.reading as Record<string, unknown>, ["kind"])}
+                />
+                <RowLine
+                  label="Coletado em"
+                  value={fmtDate(
+                    (c.reading as Record<string, unknown>)?.observedAt,
+                  )}
+                />
                 <RowLine label="Motivo" value={text(c, ["issue"])} />
-                <Muted>A resolução (corrigir ou descartar) é feita pelo gestor no Syswork web.</Muted>
+                <Muted>
+                  A resolução (corrigir ou descartar) é feita pelo gestor no
+                  Syswork web.
+                </Muted>
               </Card>
             ))
           )}
@@ -94,7 +159,9 @@ export function SyncScreen() {
           <RowLine label="Coletado em" value={fmtDate(item.observedAt)} />
           <RowLine label="Tentativas" value={String(item.attempts)} />
           {item.lastError ? (
-            <Text style={{ color: colors.warning, fontFamily: font.regular }}>{item.lastError}</Text>
+            <Text style={{ color: colors.warning, fontFamily: font.regular }}>
+              {item.lastError}
+            </Text>
           ) : null}
           <Button
             label="Descartar leitura"
