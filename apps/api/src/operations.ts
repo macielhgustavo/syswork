@@ -102,6 +102,12 @@ const nextStage: Record<string, string> = {
   revisao: "concluida",
 };
 async function execute(db: Db, a: Actor, c: Command) {
+  // Condutor e técnico não podem bloquear diretamente a linha de vehicles sob RLS.
+  // Serializar a abertura de bloqueios e a checagem de disponibilidade da escala.
+  const lockDispatch = (vehicle: string) =>
+    db.query("select pg_advisory_xact_lock(hashtextextended($1,1))", [
+      [a.tenant, a.branch, vehicle].join("/"),
+    ]);
   const admin = manager(a);
   requireThat(
     admin ||
@@ -186,6 +192,7 @@ async function execute(db: Db, a: Actor, c: Command) {
       "Motorista indisponível ou CNH vencida.",
     );
     const v = await ownedVehicle(db, c.vehicle);
+    await lockDispatch(v.id);
     requireThat(
       !(
         await db.query(
@@ -260,10 +267,17 @@ async function execute(db: Db, a: Actor, c: Command) {
       time >= t.at.getTime() &&
         (t.phase === "pre"
           ? !s.ended || time <= s.ended.getTime()
-          : s.ended && time >= s.ended.getTime()),
+          : s.ended && t.at <= s.ended && time >= s.ended.getTime()),
       422,
       "Horário incompatível com a fase da viagem.",
     );
+    if (t.phase === "pos") {
+      const later = await db.query(
+        "select 1 from check_templates where series=$1 and version>$2 and at <= (select ended from fleet_shifts where id=$3)",
+        [t.series, t.version, s.id],
+      );
+      requireThat(!later.rowCount, 409, "Use a versão vigente no retorno.");
+    }
     const levels = ["ok", "baixa", "media", "critica"];
     let level = c.issue ? levels.indexOf(c.severity) : 0;
     const failures: string[] = [];
@@ -310,6 +324,7 @@ async function execute(db: Db, a: Actor, c: Command) {
       ],
     );
     if (level) {
+      if (levels[level] === "critica") await lockDispatch(s.vehicle);
       const order = await one(
         db,
         `insert into maintenance_orders(vehicle,plate,title,severity,inspection,operator,scheduled)
@@ -402,6 +417,7 @@ async function execute(db: Db, a: Actor, c: Command) {
     409,
     "Atribua um responsável e respeite a sequência da ordem.",
   );
+  if (c.next === "entrada") await lockDispatch(o.vehicle);
   if (c.next === "revisao")
     requireThat(c.report, 422, "Descreva o serviço executado.");
   if (c.next === "concluida" && o.plan) {

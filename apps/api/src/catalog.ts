@@ -19,7 +19,7 @@ export class Catalog {
               )
             ).rows,
         policy: await getPolicy(db, a.timezone),
-        services: (
+        services: tech && a.segment==="transportadora" ? [] : (
           await db.query(
             "select id,name,price,active from services order by name",
           )
