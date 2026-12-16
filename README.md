@@ -1,5 +1,7 @@
 # Syswork
 
+[Integração de frotas e próximos módulos](docs/EVOLUCAO-FROTAS.md) · [Estado e evidências](docs/IMPLEMENTATION_STATUS.md) · [Aplicativo nativo](apps/mobile/README.md)
+
 Plataforma de gestão operacional B2B em português. A primeira entrega atende oficinas de alinhamento e balanceamento. A fonte de verdade é PostgreSQL. O piloto técnico inclui duas oficinas sintéticas, abertura e execução de ordens, fechamento por política da unidade, recebimentos, documentos e fila offline. O aceite comercial e em aparelho físico está pendente.
 
 ## Piloto publicado

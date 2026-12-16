@@ -92,3 +92,14 @@ O piloto permite onboarding administrativo após login e convite de funcionário
 A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implementação desta entrega usa fila SQL e fotos privadas no banco, documentadas no ADR 001. Meta de disponibilidade, p95 em volume real, retenção LGPD, RPO/RTO, custo e ROI exigem medições e aceite específicos.
 
 **Próximo épico de liberação:** E6, homologação controlada do fluxo na oficina. Registrar modelo de aparelho, versão do navegador, tipo de Excel, matriz de permissões, numeração e políticas. O roteiro detalha conciliação diária, contingência e aceite antes de encerrar o processo anterior.
+
+## Bloco 1 · integração de frotas em 16/12/2026
+
+| Épico e critério | Estado e evidência | Limite e próximo passo |
+|---|---|---|
+| RF-001/009 · central sob RLS, sem teto de 200 e com CPK ponderado | VERIFIED no PostgreSQL 17 local. npm test, tests/frota-api.test.ts, filial vazia, duas empresas e mais de 200 pneus | Comparativos financeiros por data de aprovação. Medir tempo em volume de cliente |
+| RF-008 · coleta idempotente, reinício, concorrência, falha de escrita e revogação | VERIFIED em testes de lógica com adaptadores simulados e integração HTTP separada. npm run test:unit e npm test | IN_PROGRESS em dispositivo. Ensaiar cookies, quota, desligamento e recuperação real |
+| RF-009 · abertura, atalhos, custos restritos e tema | VERIFIED em Chromium. npm run test:e2e, tests/browser/fleet.spec.ts. [Desktop](images/central.png) e [web estreita](images/central-dark.png) com dados sintéticos | Validar leitores de tela e uso no pátio. A captura estreita é da web |
+| Cliente nativo | IN_PROGRESS. Typecheck do workspace e export Android Hermes. Workflow Android APK de teste na integração | Aceite em Android e iOS e API de homologação compatível pendentes |
+| Aceite de release | BLOCKED para produção. Exigir CI, restauração e aceite da transportadora | Conferir Actions do SHA da PR. Sem deploy ou merge neste bloco |
+| Módulos futuros | TODO. [Contratos e critérios](EVOLUCAO-FROTAS.md) e [ADR 004](adr/004-central-e-coleta.md) | Aguardar autorização de escopo |
