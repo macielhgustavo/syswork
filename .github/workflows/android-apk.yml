@@ -48,7 +48,13 @@ jobs:
                   print("Patched", p)
           PY
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
+      - name: Build release APK
+        run: |
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          sed -i '/^networkTimeout=/d' "$wrapper"
+          printf '\nnetworkTimeout=120000\n' >> "$wrapper"
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
         working-directory: apps/mobile/android
       - name: Prepare APK
         run: |
