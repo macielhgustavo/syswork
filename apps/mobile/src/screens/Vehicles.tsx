@@ -1,0 +1,176 @@
+import React, { useState } from "react";
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { api } from "../api";
+import { useAuth } from "../auth";
+import { Button, Card, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
+import { useLoad } from "../hooks";
+import { enqueue } from "../queue";
+import { colors, font } from "../theme";
+import { fmtKm, num, text, type Row } from "../types";
+
+type Nav = { navigate: (screen: string, params?: object) => void };
+
+const kindLabel: Record<string, string> = {
+  cavalo: "Cavalo mecânico",
+  carreta: "Carreta",
+  truck: "Caminhão rígido",
+};
+
+export function vehicleTitle(v: Row): string {
+  return text(v, ["plate", "placa"], "Veículo");
+}
+export function vehicleSubtitle(v: Row): string {
+  const kind = kindLabel[text(v, ["kind", "type"], "")] ?? text(v, ["kind", "type"], "");
+  const model = [text(v, ["brand"], ""), text(v, ["model"], "")].filter((s) => s && s !== "—").join(" ");
+  return [kind, model].filter(Boolean).join(" · ") || "—";
+}
+export function vehicleKm(v: Row): number | null {
+  return num(v, ["odometer_km", "odometerKm", "last_km", "current_km", "km"]);
+}
+
+export function VehiclesScreen({ navigation }: { navigation: Nav }) {
+  const { data, error, loading, reload } = useLoad(() => api.vehicles());
+  if (loading && !data) return <Loading label="Carregando veículos…" />;
+  return (
+    <FlatList
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      data={data ?? []}
+      keyExtractor={(v) => v.id}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      ListHeaderComponent={
+        <View style={{ gap: 12, marginBottom: 4 }}>
+          <Title>Veículos</Title>
+          {error ? <ErrorBox message={error} onRetry={() => void reload()} /> : null}
+        </View>
+      }
+      ListEmptyComponent={
+        error ? undefined : (
+          <Empty
+            title="Nenhum veículo nesta unidade"
+            hint="Cadastre a frota no Syswork web; ela aparece aqui automaticamente."
+          />
+        )
+      }
+      renderItem={({ item }) => (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate("VehicleDetail", { id: item.id, plate: vehicleTitle(item) })}
+        >
+          <Card>
+            <View style={styles.cardHead}>
+              <Text style={styles.plate}>{vehicleTitle(item)}</Text>
+              <Text style={styles.km}>{fmtKm(vehicleKm(item))}</Text>
+            </View>
+            <Muted>{vehicleSubtitle(item)}</Muted>
+          </Card>
+        </Pressable>
+      )}
+    />
+  );
+}
+
+export function VehicleDetailScreen({ route }: { route: { params: { id: string; plate: string } } }) {
+  const { id } = route.params;
+  const { me, refreshQueue, syncNow } = useAuth();
+  const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
+  const [kmInput, setKmInput] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submitKm() {
+    const km = Number(kmInput.replace(/\D/g, ""));
+    if (!me || !kmInput.trim() || !Number.isInteger(km) || km < 0 || km > 10_000_000) {
+      Alert.alert("Hodômetro inválido", "Informe o KM atual do veículo (número inteiro).");
+      return;
+    }
+    const current = data ? vehicleKm(data.vehicle) : null;
+    if (current !== null && km < current) {
+      Alert.alert(
+        "KM menor que a última leitura",
+        `A última leitura é ${fmtKm(current)}. Confira o hodômetro antes de registrar.`,
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await enqueue(me.member, {
+        kind: "km",
+        target: id,
+        label: `Hodômetro ${route.params.plate}: ${fmtKm(km)}`,
+        km,
+      });
+      await refreshQueue();
+      setKmInput("");
+      await syncNow();
+      await reload();
+      Alert.alert("Leitura registrada", "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading && !data) return <Loading label="Carregando veículo…" />;
+  const vehicle = data?.vehicle;
+  return (
+    <FlatList
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      data={data?.positions ?? []}
+      keyExtractor={(p) => p.code}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      ListHeaderComponent={
+        <View style={{ gap: 12, marginBottom: 4 }}>
+          <Title>{route.params.plate}</Title>
+          {error ? <ErrorBox message={error} onRetry={() => void reload()} /> : null}
+          {vehicle ? (
+            <Card>
+              <RowLine label="Tipo" value={vehicleSubtitle(vehicle)} />
+              <RowLine label="Configuração" value={text(vehicle, ["axle_layout", "axleLayout"])} />
+              <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
+            </Card>
+          ) : null}
+          <Card>
+            <Text style={styles.cardTitle}>Registrar hodômetro</Text>
+            <Field
+              label="KM atual"
+              value={kmInput}
+              onChangeText={setKmInput}
+              keyboardType="number-pad"
+              placeholder="Ex.: 452310"
+            />
+            <Button label={busy ? "Registrando…" : "Registrar KM"} onPress={() => void submitKm()} disabled={busy} />
+            <Muted>Funciona offline: a leitura guarda o horário da coleta e sincroniza depois.</Muted>
+          </Card>
+          <Text style={styles.cardTitle}>Mapa de eixos</Text>
+        </View>
+      }
+      ListEmptyComponent={<Empty title="Sem posições" hint="Este veículo ainda não tem mapa de eixos." />}
+      renderItem={({ item }) => {
+        const fire = text(item, ["fire_number", "fireNumber", "tire_fire_number"], "");
+        const tireId = text(item, ["tire_id", "tireId", "tire"], "");
+        return (
+          <Card>
+            <View style={styles.cardHead}>
+              <Text style={styles.plate}>{item.code}</Text>
+              <Text style={fire ? styles.km : styles.free}>{fire || "Livre"}</Text>
+            </View>
+            <Muted>
+              {text(item, ["kind_label", "kind"], "")}
+              {tireId && tireId !== "—" ? ` · pneu ${fire || tireId.slice(0, 8)}` : ""}
+            </Muted>
+          </Card>
+        );
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 20, gap: 12 },
+  cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  plate: { fontFamily: font.bold, fontSize: 18, color: colors.text },
+  km: { fontFamily: font.medium, fontSize: 15, color: colors.emeraldDark },
+  free: { fontFamily: font.medium, fontSize: 15, color: colors.muted },
+  cardTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
+});
