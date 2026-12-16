@@ -1,6 +1,23 @@
 import NetInfo from "@react-native-community/netinfo";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { api, restoreSession } from "./api";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { AppState } from "react-native";
+import { can } from "../../../packages/domain";
+import {
+  api,
+  ApiError,
+  authorized,
+  forget,
+  onInvalidSession,
+  verify,
+  restoreSession,
+} from "./api";
 import { flushQueue, loadQueue, type QueueItem } from "./queue";
 import type { Me } from "./types";
 
@@ -32,76 +49,165 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   const [lastSyncNote, setLastSyncNote] = useState<string | null>(null);
   const meRef = useRef<Me | null>(null);
-  meRef.current = me;
-
-  const refreshQueue = useCallback(async () => {
-    const member = meRef.current?.member;
-    setQueue(member ? await loadQueue(member) : []);
+  const transitions = useRef(Promise.resolve());
+  const transition = useCallback((task: () => Promise<void>) => {
+    const result = transitions.current.then(task, task);
+    transitions.current = result.catch(() => {});
+    return result;
   }, []);
-
+  const reset = useCallback(() => {
+    meRef.current = null;
+    setMe(null);
+    setQueue([]);
+    setSyncing(false);
+    setLastSyncNote(null);
+  }, []);
+  const refreshQueue = useCallback(async () => {
+    const current = meRef.current;
+    if (!current || !can(current.role, "inspect")) return;
+    try {
+      const rows = await loadQueue(current.member);
+      if (current === meRef.current) setQueue(rows);
+    } catch {
+      if (current === meRef.current)
+        setLastSyncNote(
+          "Fila indisponível. Não apague os dados do aplicativo.",
+        );
+    }
+  }, []);
+  const activate = useCallback(
+    async (current: Me) => {
+      reset();
+      meRef.current = current;
+      setMe(current);
+      await refreshQueue();
+    },
+    [refreshQueue, reset],
+  );
   const syncNow = useCallback(async () => {
-    const member = meRef.current?.member;
-    if (!member || syncing) return;
+    const current = meRef.current;
+    if (
+      !current ||
+      !can(current.role, "inspect") ||
+      !authorized(current.member)
+    )
+      return;
     setSyncing(true);
     try {
-      const res = await flushQueue(member);
-      setQueue(res.remaining);
-      if (res.sent || res.conflicts) {
+      const res = await flushQueue(current.member);
+      if (current !== meRef.current) return;
+      if (res.sent || res.conflicts)
         setLastSyncNote(
-          `${res.sent} leitura(s) sincronizada(s)` +
-            (res.conflicts ? ` · ${res.conflicts} em conflito para conferência` : ""),
+          res.sent + " sincronizada(s) · " + res.conflicts + " em conflito",
         );
-      }
+    } catch {
+      if (current === meRef.current)
+        setLastSyncNote("Não foi possível confirmar a fila. Tente novamente.");
     } finally {
-      setSyncing(false);
+      if (current === meRef.current) {
+        await refreshQueue();
+        if (current === meRef.current) setSyncing(false);
+      }
     }
-  }, [syncing]);
+  }, [refreshQueue]);
 
   useEffect(() => {
-    (async () => {
+    const expire = () => {
+      const current = meRef.current;
+      reset();
+      void transition(async () => {
+        if (current && !meRef.current) await forget();
+      }).catch(() => {});
+    };
+    onInvalidSession(expire);
+    void transition(async () => {
       try {
         await restoreSession();
-        const current = await api.me();
-        setMe(current);
-        setQueue(await loadQueue(current.member));
+        await activate(await verify(true));
+        void syncNow();
       } catch {
-        setMe(null);
+        reset();
       } finally {
         setBooting(false);
       }
-    })();
-  }, []);
-
-  // Ao reconectar, tenta esvaziar a fila automaticamente.
-  useEffect(() => {
-    const unsub = NetInfo.addEventListener((state) => {
-      if (state.isConnected && meRef.current) void syncNow();
     });
-    return unsub;
-  }, [syncNow]);
+    const check = () => {
+      const current = meRef.current;
+      if (current && !authorized(current.member)) expire();
+    };
+    const timer = setInterval(check, 15000);
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    const unsub = NetInfo.addEventListener((state) => {
+      const previous = meRef.current;
+      if (!state.isConnected || !previous) return;
+      void transition(async () => {
+        if (previous !== meRef.current) return;
+        try {
+          const fresh = await verify();
+          if (previous !== meRef.current) return;
+          if (fresh.role !== previous.role || !previous.memberships.length)
+            await activate(fresh);
+          void syncNow();
+        } catch (e) {
+          if (e instanceof ApiError && [401, 403].includes(e.status)) expire();
+        }
+      });
+    });
+    return () => {
+      unsub();
+      app.remove();
+      clearInterval(timer);
+      onInvalidSession(() => {});
+    };
+  }, [activate, reset, syncNow, transition]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const current = await api.login(email, password);
-    setMe(current);
-    setQueue(await loadQueue(current.member));
-  }, []);
-
-  const signOut = useCallback(async () => {
-    await api.logout();
-    setMe(null);
-    setQueue([]);
-    setLastSyncNote(null);
-  }, []);
-
-  const switchUnit = useCallback(async (member: string) => {
-    const current = await api.switchMember(member);
-    setMe(current);
-    setQueue(await loadQueue(current.member));
-  }, []);
-
+  const signIn = (email: string, password: string) =>
+    transition(async () => {
+      await activate(await api.login(email, password));
+      void syncNow();
+    });
+  const signOut = () =>
+    transition(async () => {
+      reset();
+      setBooting(true);
+      try {
+        await api.logout();
+      } finally {
+        setBooting(false);
+      }
+    });
+  const switchUnit = (member: string) =>
+    transition(async () => {
+      if (!meRef.current?.memberships.some((m) => m.id === member))
+        throw new ApiError(403, "Filial indisponível.");
+      setBooting(true);
+      reset();
+      try {
+        await activate(await api.switchMember(member));
+        void syncNow();
+      } catch (e) {
+        await forget();
+        throw e;
+      } finally {
+        setBooting(false);
+      }
+    });
   return (
     <Ctx.Provider
-      value={{ me, booting, queue, syncing, lastSyncNote, signIn, signOut, switchUnit, refreshQueue, syncNow }}
+      value={{
+        me,
+        booting,
+        queue,
+        syncing,
+        lastSyncNote,
+        signIn,
+        signOut,
+        switchUnit,
+        refreshQueue,
+        syncNow,
+      }}
     >
       {children}
     </Ctx.Provider>

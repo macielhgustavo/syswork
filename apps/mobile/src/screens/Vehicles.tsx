@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { api } from "../api";
+import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
 import { Button, Card, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
 import { useLoad } from "../hooks";
@@ -78,8 +78,8 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
   const [busy, setBusy] = useState(false);
 
   async function submitKm() {
-    const km = Number(kmInput.replace(/\D/g, ""));
-    if (!me || !kmInput.trim() || !Number.isInteger(km) || km < 0 || km > 10_000_000) {
+    const km = Number(kmInput);
+    if (!me || !/^\d+$/.test(kmInput.trim()) || !Number.isInteger(km) || km < 0 || km > 10_000_000) {
       Alert.alert("Hodômetro inválido", "Informe o KM atual do veículo (número inteiro).");
       return;
     }
@@ -104,6 +104,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
       await syncNow();
       await reload();
       Alert.alert("Leitura registrada", "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.");
+    } catch { Alert.alert("Leitura não confirmada","Confira a fila e o espaço disponível antes de tentar novamente.");
     } finally {
       setBusy(false);
     }
@@ -129,7 +130,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
               <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
             </Card>
           ) : null}
-          <Card>
+          {me && canCollect(me.member) && <Card>
             <Text style={styles.cardTitle}>Registrar hodômetro</Text>
             <Field
               label="KM atual"
@@ -140,7 +141,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
             />
             <Button label={busy ? "Registrando…" : "Registrar KM"} onPress={() => void submitKm()} disabled={busy} />
             <Muted>Funciona offline: a leitura guarda o horário da coleta e sincroniza depois.</Muted>
-          </Card>
+          </Card>}
           <Text style={styles.cardTitle}>Mapa de eixos</Text>
         </View>
       }

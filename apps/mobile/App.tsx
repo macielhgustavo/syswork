@@ -1,6 +1,7 @@
+import { can } from "../../packages/domain";
 import { Geist_400Regular, Geist_500Medium, Geist_700Bold, useFonts } from "@expo-google-fonts/geist";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, DarkTheme, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
@@ -14,7 +15,7 @@ import { SettingsScreen } from "./src/screens/Settings";
 import { SyncScreen } from "./src/screens/Sync";
 import { InspectionScreen, TireDetailScreen, TiresScreen } from "./src/screens/Tires";
 import { VehicleDetailScreen, VehiclesScreen } from "./src/screens/Vehicles";
-import { colors, font } from "./src/theme";
+import { colors, font, dark } from "./src/theme";
 
 const Tab = createBottomTabNavigator();
 type VehicleParams = { Vehicles: undefined; VehicleDetail: { id: string; plate: string } };
@@ -73,7 +74,7 @@ function Root() {
   if (booting) return <Loading label="Abrindo o Syswork…" />;
   if (!me) return <LoginScreen />;
   return (
-    <NavigationContainer>
+    <NavigationContainer theme={dark?DarkTheme:DefaultTheme} key={me.member+me.role}>
       <Tab.Navigator
         screenOptions={{
           headerStyle: { backgroundColor: colors.petrol },
@@ -99,7 +100,7 @@ function Root() {
           component={TiresTab}
           options={{ headerShown: false, tabBarLabel: "Pneus", tabBarIcon: tabIcon("◎") }}
         />
-        <Tab.Screen
+        {can(me.role,"inspect") && <Tab.Screen
           name="Sincronizar"
           component={SyncScreen}
           options={{
@@ -108,7 +109,7 @@ function Root() {
             tabBarIcon: tabIcon("⇄"),
             tabBarBadge: queue.length > 0 ? queue.length : undefined,
           }}
-        />
+        />}
         <Tab.Screen
           name="Ajustes"
           component={SettingsScreen}

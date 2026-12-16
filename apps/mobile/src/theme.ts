@@ -1,14 +1,15 @@
-// Identidade Syswork (dossiê V1): azul petróleo + verde esmeralda, tema claro.
-export const colors = {
-  petrol: "#073B3A",
-  petrolLight: "#0B4F4A",
-  emerald: "#0E9F6E",
-  emeraldDark: "#067A54",
-  bg: "#F4F7F6",
+import {Appearance} from "react-native";
+export const dark=Appearance.getColorScheme()==="dark";
+const light = {
+  petrol: "#0A1E33",
+  petrolLight: "#173A57",
+  emerald: "#0B6CB8",
+  emeraldDark: "#095F9F",
+  bg: "#F2F8FD",
   card: "#FFFFFF",
-  text: "#10201E",
-  muted: "#5B6B68",
-  border: "#DCE6E3",
+  text: "#0A1E33",
+  muted: "#54687B",
+  border: "#D6EAF8",
   danger: "#B42318",
   warning: "#B54708",
   warningBg: "#FFFAEB",
@@ -20,3 +21,7 @@ export const font = {
   medium: "Geist_500Medium",
   bold: "Geist_700Bold",
 };
+export const colors=dark?{
+ ...light,bg:"#0A1A2B",card:"#10263B",text:"#EAF4FD",muted:"#A9BDD0",border:"#365472",
+ emeraldDark:"#83C8FF",warning:"#FFD48C",warningBg:"#392B16",successBg:"#173A57",danger:"#FFA79F"
+}:light;

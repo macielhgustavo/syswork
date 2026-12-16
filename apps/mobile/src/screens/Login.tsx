@@ -74,7 +74,7 @@ export function LoginScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: "center", gap: 28 },
   hero: { gap: 8 },
-  logo: { fontFamily: font.bold, fontSize: 44, color: colors.petrol },
+  logo: { fontFamily: font.bold, fontSize: 44, color: colors.text },
   tagline: { fontFamily: font.regular, fontSize: 16, color: colors.emeraldDark },
   form: { gap: 16 },
 });

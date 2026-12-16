@@ -12,7 +12,7 @@ import { fmtDate, text } from "../types";
 export function SyncScreen() {
   const { me, queue, syncing, syncNow, refreshQueue, lastSyncNote } = useAuth();
   const [online, setOnline] = useState<boolean | null>(null);
-  const conflicts = useLoad(() => api.conflicts().catch(() => []));
+  const conflicts = useLoad(() => api.conflicts().then(rows=>rows.filter(r=>!r.resolved_at)));
 
   useEffect(() => {
     const unsub = NetInfo.addEventListener((s) => setOnline(Boolean(s.isConnected)));
@@ -26,7 +26,7 @@ export function SyncScreen() {
       {
         text: "Descartar",
         style: "destructive",
-        onPress: () => void removeFromQueue(me.member, mutationId).then(refreshQueue),
+        onPress: () => void removeFromQueue(me.member, mutationId).then(refreshQueue).catch(()=>Alert.alert("Descarte não confirmado","Confira a fila.")),
       },
     ]);
   }
@@ -79,9 +79,9 @@ export function SyncScreen() {
           ) : (
             conflicts.data!.map((c) => (
               <Card key={c.id}>
-                <RowLine label="Tipo" value={text(c, ["kind", "type"])} />
-                <RowLine label="Coletado em" value={fmtDate(c.observed_at ?? c.observedAt ?? c.created_at)} />
-                <RowLine label="Motivo" value={text(c, ["reason", "note", "detail"])} />
+                <RowLine label="Tipo" value={text(c.reading as Record<string,unknown>, ["kind"])} />
+                <RowLine label="Coletado em" value={fmtDate((c.reading as Record<string,unknown>)?.observedAt)} />
+                <RowLine label="Motivo" value={text(c, ["issue"])} />
                 <Muted>A resolução (corrigir ou descartar) é feita pelo gestor no Syswork web.</Muted>
               </Card>
             ))
@@ -98,6 +98,7 @@ export function SyncScreen() {
           ) : null}
           <Button
             label="Descartar leitura"
+            disabled={syncing}
             variant="ghost"
             onPress={() => void discard(item.mutationId, item.label)}
           />

@@ -45,7 +45,7 @@ export function Button({
         (pressed || disabled) && { opacity: 0.6 },
       ]}
     >
-      <Text style={[styles.buttonText, variant === "ghost" && { color: colors.petrol }]}>
+      <Text style={[styles.buttonText, variant === "ghost" && { color: colors.text }]}>
         {label}
       </Text>
     </Pressable>
@@ -143,16 +143,16 @@ const styles = StyleSheet.create({
     fontFamily: font.regular,
     fontSize: 16,
     color: colors.text,
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
   },
   button: {
-    backgroundColor: colors.emeraldDark,
+    backgroundColor: "#095F9F",
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
   },
   buttonGhost: { backgroundColor: "transparent", borderColor: colors.border, borderWidth: 1 },
-  buttonDanger: { backgroundColor: colors.danger },
+  buttonDanger: { backgroundColor: "#B42318" },
   buttonText: { fontFamily: font.bold, fontSize: 16, color: "#fff" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
   emptyTitle: { fontFamily: font.bold, fontSize: 17, color: colors.text, textAlign: "center" },
@@ -162,9 +162,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: "#fff",
+    backgroundColor: colors.card,
   },
-  chipActive: { backgroundColor: colors.petrol, borderColor: colors.petrol },
+  chipActive: { backgroundColor: "#095F9F", borderColor: colors.emeraldDark },
   chipText: { fontFamily: font.medium, fontSize: 14, color: colors.text },
   rowLine: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
   rowValue: { fontFamily: font.medium, fontSize: 14, color: colors.text, flexShrink: 1, textAlign: "right" },

@@ -16,11 +16,11 @@ try {
 
 const svg = (size, pad) => Buffer.from(`
 <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#073B3A"/>
+  <rect width="1024" height="1024" fill="#0A1E33"/>
   <g transform="translate(512 512) scale(${1 - pad}) translate(-512 -512)">
-    <circle cx="512" cy="512" r="300" fill="none" stroke="#0E9F6E" stroke-width="92"/>
+    <circle cx="512" cy="512" r="300" fill="none" stroke="#0B6CB8" stroke-width="92"/>
     <circle cx="512" cy="512" r="118" fill="#FFFFFF"/>
-    <circle cx="512" cy="512" r="46" fill="#073B3A"/>
+    <circle cx="512" cy="512" r="46" fill="#0A1E33"/>
   </g>
 </svg>`);
 

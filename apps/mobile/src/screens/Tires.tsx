@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api } from "../api";
+import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
 import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
 import { useLoad } from "../hooks";
@@ -101,7 +101,7 @@ export function TiresScreen({ navigation }: { navigation: Nav }) {
               </Text>
             </View>
             <Muted>{tireSubtitle(item)}</Muted>
-            <RowLine label="CPK" value={fmtCpk(tireCpk(item))} />
+            {item.cpk !== undefined && <RowLine label="CPK" value={fmtCpk(tireCpk(item))} />}
             <RowLine
               label="Posição"
               value={
@@ -124,6 +124,7 @@ export function TireDetailScreen({
   navigation: Nav;
   route: { params: { id: string; fireNumber: string } };
 }) {
+  const {me}=useAuth();
   const { id } = route.params;
   const { data, error, loading, reload } = useLoad(() => api.tire(id), [id]);
   if (loading && !data) return <Loading label="Carregando pneu…" />;
@@ -144,11 +145,11 @@ export function TireDetailScreen({
           <RowLine label="Modelo" value={tireSubtitle(tire)} />
           <RowLine label="DOT" value={text(tire, ["dot"])} />
           <RowLine label="Vida atual" value={text(tire, ["life", "current_life"])} />
-          <RowLine label="CPK" value={fmtCpk(tireCpk(tire))} />
+          {tire.cpk !== undefined && <RowLine label="CPK" value={fmtCpk(tireCpk(tire))} />}
           <RowLine label="KM acumulado" value={fmtKm(num(tire, ["total_km", "km", "km_total"]))} />
         </Card>
       ) : null}
-      <Button
+      {me && canCollect(me.member) && version!==null && <Button
         label="Nova aferição"
         onPress={() =>
           navigation.navigate("Inspection", {
@@ -157,7 +158,7 @@ export function TireDetailScreen({
             baseVersion: version ?? undefined,
           })
         }
-      />
+      />}
       <Text style={styles.section}>Vidas</Text>
       {(data?.lives ?? []).length === 0 ? (
         <Muted>Nenhuma vida registrada.</Muted>
@@ -166,7 +167,7 @@ export function TireDetailScreen({
           <Card key={i}>
             <RowLine label="Vida" value={text(life, ["life"], String(i))} />
             <RowLine label="KM" value={fmtKm(num(life, ["km", "total_km"]))} />
-            <RowLine label="CPK da vida" value={fmtCpk(num(life, ["cpk_milli", "cpkMilli", "cpk"]))} />
+            {life.cpk !== undefined && <RowLine label="CPK da vida" value={fmtCpk(num(life, ["cpk_milli", "cpkMilli", "cpk"]))} />}
           </Card>
         ))
       )}
@@ -213,6 +214,7 @@ export function TireDetailScreen({
 // Sulco é coletado em mm com uma casa e enviado em décimos de mm (inteiro),
 // conforme packages/domain/frota.ts. Pressão em psi inteiro.
 function parseGroove(value: string): number | null {
+  if(!/^\d+([.,]\d)?$/.test(value.trim()))return null;
   const n = Number(value.replace(",", "."));
   if (!Number.isFinite(n) || n < 0 || n > 30) return null;
   return Math.round(n * 10);
@@ -237,17 +239,17 @@ export function InspectionScreen({
     const grooveExt = parseGroove(ext);
     const grooveCenter = parseGroove(center);
     const grooveInt = parseGroove(int);
-    const pressurePsi = Number(pressure.replace(/\D/g, ""));
+    const pressurePsi = Number(pressure);
     if (grooveExt === null || grooveCenter === null || grooveInt === null) {
       Alert.alert("Sulco inválido", "Informe os três pontos em mm, entre 0 e 30 (ex.: 12,5).");
       return;
     }
-    if (!pressure.trim() || !Number.isInteger(pressurePsi) || pressurePsi < 0 || pressurePsi > 200) {
+    if (!/^\d+$/.test(pressure.trim()) || !Number.isInteger(pressurePsi) || pressurePsi < 0 || pressurePsi > 200) {
       Alert.alert("Pressão inválida", "Informe a pressão em psi, entre 0 e 200.");
       return;
     }
-    const odometerKm = odometer.trim() ? Number(odometer.replace(/\D/g, "")) : undefined;
-    if (odometerKm !== undefined && (!Number.isInteger(odometerKm) || odometerKm > 10_000_000)) {
+    const odometerKm = odometer.trim() ? Number(odometer) : undefined;
+    if (odometerKm !== undefined && (!/^\d+$/.test(odometer.trim()) || !Number.isInteger(odometerKm) || odometerKm > 10_000_000)) {
       Alert.alert("Hodômetro inválido", "Confira o KM informado ou deixe o campo vazio.");
       return;
     }
@@ -272,6 +274,7 @@ export function InspectionScreen({
         "Se estiver sem internet, ela fica na fila com o horário da coleta e sincroniza ao reconectar.",
         [{ text: "OK", onPress: () => navigation.goBack() }],
       );
+    } catch { Alert.alert("Leitura não confirmada","Confira a fila e o espaço disponível antes de tentar novamente.");
     } finally {
       setBusy(false);
     }

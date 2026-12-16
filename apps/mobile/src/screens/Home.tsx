@@ -1,3 +1,5 @@
+import {can} from "../../../../packages/domain";
+import {fmtCpk} from "../types";
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api";
@@ -8,14 +10,7 @@ import { colors, font } from "../theme";
 
 export function HomeScreen() {
   const { me, queue, lastSyncNote } = useAuth();
-  const { data, error, loading, reload } = useLoad(async () => {
-    const [vehicles, tires, conflicts] = await Promise.all([
-      api.vehicles(),
-      api.tires(),
-      api.conflicts().catch(() => []),
-    ]);
-    return { vehicles: vehicles.length, tires: tires.length, conflicts: conflicts.length };
-  });
+  const { data, error, loading, reload } = useLoad(api.summary);
 
   if (loading && !data) return <Loading label="Carregando a visão geral…" />;
 
@@ -26,7 +21,7 @@ export function HomeScreen() {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
     >
       <View style={{ gap: 4 }}>
-        <Title>Olá, {me?.name?.split(" ")[0] ?? ""}</Title>
+        <Title>Central de operações</Title>
         <Muted>
           {me?.org} · {me?.unit}
         </Muted>
@@ -34,35 +29,37 @@ export function HomeScreen() {
       {error ? <ErrorBox message={error} onRetry={() => void reload()} /> : null}
       <View style={styles.grid}>
         <View style={styles.metric}>
-          <Text style={styles.metricValue}>{data?.vehicles ?? "—"}</Text>
-          <Muted>Veículos</Muted>
+          <Text style={styles.metricValue}>{data?.active ?? "—"}</Text>
+          <Muted>Veículos ativos</Muted>
         </View>
         <View style={styles.metric}>
           <Text style={styles.metricValue}>{data?.tires ?? "—"}</Text>
           <Muted>Pneus</Muted>
         </View>
         <View style={styles.metric}>
-          <Text style={styles.metricValue}>{queue.length}</Text>
-          <Muted>Na fila offline</Muted>
+          <Text style={styles.metricValue}>{data?.critical ?? "—"}</Text>
+          <Muted>Sulco crítico · montados</Muted>
         </View>
         <View style={styles.metric}>
-          <Text style={[styles.metricValue, (data?.conflicts ?? 0) > 0 && { color: colors.warning }]}>
-            {data?.conflicts ?? "—"}
+          <Text style={[styles.metricValue, (data?.attention ?? 0) > 0 && { color: colors.warning }]}>
+            {data?.attention ?? "—"}
           </Text>
-          <Muted>Conflitos p/ conferir</Muted>
+          <Muted>Montados em atenção</Muted>
         </View>
       </View>
+      {data?.finance && <Card><RowLine label="CPK dos pneus" value={fmtCpk(data.finance.cpk)}/><Muted>{data.finance.eligible} de {data.tires} com km e custo verificáveis</Muted><RowLine label="Custos pendentes" value={String(data.finance.pending)}/></Card>}
+      {me && can(me.role,"inspect") && <Card><RowLine label="Na fila offline" value={String(queue.length)}/><RowLine label="Conflitos em aberto" value={String(data?.conflicts??"—")}/></Card>}
       {lastSyncNote ? (
         <Card>
           <Text style={{ fontFamily: font.medium, color: colors.emeraldDark }}>{lastSyncNote}</Text>
         </Card>
       ) : null}
-      <Card>
+      {me && can(me.role,"inspect") && <Card>
         <Text style={styles.cardTitle}>Operação no pátio</Text>
         <RowLine label="Aferir pneu" value="Aba Pneus → pneu → Nova aferição" />
         <RowLine label="Registrar KM" value="Aba Veículos → veículo → Hodômetro" />
-        <RowLine label="Sem internet" value="Coleta normalmente; sincroniza depois" />
-      </Card>
+        <RowLine label="Sem internet" value="Abra as fichas online antes da coleta offline" />
+      </Card>}
     </ScrollView>
   );
 }
@@ -81,6 +78,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  metricValue: { fontFamily: font.bold, fontSize: 30, color: colors.petrol },
+  metricValue: { fontFamily: font.bold, fontSize: 30, color: colors.text },
   cardTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
 });
