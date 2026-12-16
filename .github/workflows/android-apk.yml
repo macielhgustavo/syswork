@@ -1,7 +1,7 @@
 name: Android APK de teste
 on:
   push:
-    branches: ["feat/mobile-nativo"]
+    branches: ["feat/mobile-nativo", "integration/bloco-01"]
     paths: ["apps/mobile/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 permissions:
