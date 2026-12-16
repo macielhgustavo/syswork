@@ -886,3 +886,18 @@ test("F1.2: relógio adiantado segue para revisão sem bloquear a próxima leitu
   assert.equal(next.state, "registrada");
   assert.equal((await ok(manager, vehiclePath(vehicle.id))).vehicle.odometer_km, 100100);
 });
+
+test("Central respeita perfil, empresa e agregação sem paginação", async () => {
+  await fail(driver, "frota/summary", 403);
+  for (const cookie of [manager, other, tireman, finance]) {
+    const summary = await ok(cookie, "frota/summary");
+    assert.equal(summary.vehicles, (await ok(cookie, "frota/vehicles")).rows.length);
+    assert.equal(summary.tires, summary.mounted + summary.storage + summary.retreading + summary.discarded);
+    assert.equal("finance" in summary, cookie !== tireman);
+    assert.equal("conflicts" in summary, cookie !== finance);
+    if (summary.finance) {
+      const { rows } = await ok(cookie, "frota/costs");
+      assert.equal(summary.finance.approved, rows.reduce((v:number, r:any) => v + (r.state === "aprovado" ? r.cost_cents : 0), 0));
+    }
+  }
+});

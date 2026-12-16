@@ -526,6 +526,55 @@ async function applyReading(db: Db, a: Actor, v: Input<typeof f.reading>) {
 
 @Controller("frota")
 export class Frota {
+  @Get("summary") async summary(@Req() req: Request) {
+    return fleet(req, "fleet_view", async (db, a) => {
+      const warn = await warningGroove(db);
+      // Um único snapshot para inventário, decisões e intervenções. Sem paginação.
+      const { rows: [row] } = await db.query(`
+        with inventory as materialized (${tireSelect}),
+        totals as (
+          select count(*)::int tires,
+            count(*) filter(where status='montado')::int mounted,
+            count(*) filter(where status='estoque')::int storage,
+            count(*) filter(where status='recapagem')::int retreading,
+            count(*) filter(where status='descartado')::int discarded,
+            count(*) filter(where status='montado' and min_groove<$1)::int critical,
+            count(*) filter(where status='montado' and min_groove>=$1 and min_groove<$2)::int attention,
+            count(*) filter(where status='montado' and min_groove is null)::int unchecked
+          from inventory
+        )
+        select totals.*,
+          (select count(*)::int from vehicles where ownership='propria') vehicles,
+          (select count(*)::int from vehicles where ownership='propria' and active) active,
+          (select count(*)::int from vehicles where ownership='propria' and active and odometer_km is null) "missingKm",
+          coalesce((select json_agg(p order by groove,fire) from (
+            select id,fire_number fire,plate,min_groove groove from inventory
+            where status='montado' and min_groove<$1 order by min_groove,fire_number limit 5
+          ) p),'[]') priorities,
+          case when $3 then (select count(*)::int from fleet_conflicts
+            where resolved_at is null and (actor=$4 or $5)) end conflicts,
+          case when $6 then (select json_build_object(
+            'approved',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado'),0),
+            'pending',count(*) filter(where m.submitted_at is not null and d.id is null),
+            'current',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
+            'previous',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
+          ) from tire_movements m left join tire_cost_decisions d on d.movement=m.id where m.cost_cents>0)
+          end finance,
+          case when $6 then (select json_build_object('eligible',count(*),
+            'cpk',round(sum(cost)::numeric*1000/nullif(sum(km),0)))
+            from inventory where not km_incomplete and not unverified and km>0)
+          end efficiency
+        from totals`, [LEGAL_MIN_GROOVE, warn, can(a.role,"inspect"), a.actor,
+          ["admin","gestor_frota"].includes(a.role), can(a.role,"fleet_cost_view")]);
+      const { efficiency, finance, conflicts, ...inventory } = row;
+      return f.summary.parse({
+        ...inventory,
+        ...(conflicts !== null ? { conflicts } : {}),
+        ...(finance ? { finance: { ...finance, ...efficiency } } : {}),
+      });
+    });
+  }
+
   @Post("readings") async record(@Req() req: Request, @Body() raw: unknown) {
     const v = f.reading.parse(raw);
     return fleet(req, "inspect", (db, a) =>

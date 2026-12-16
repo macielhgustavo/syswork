@@ -176,3 +176,15 @@ export const resolution = z.discriminatedUnion("action", [
   z.strictObject({mutationId: uuid, action: z.literal("descartar"), note: name(500)}),
   z.strictObject({mutationId: uuid, action: z.literal("corrigir"), note: name(500), km}),
 ]);
+
+export const summary = z.strictObject({
+  vehicles: z.int(), active: z.int(), missingKm: z.int(),
+  tires: z.int(), mounted: z.int(), storage: z.int(), retreading: z.int(), discarded: z.int(),
+  critical: z.int(), attention: z.int(), unchecked: z.int(),
+  priorities: z.array(z.object({ id: uuid, fire: z.string(), plate: z.string().nullable(), groove: z.int() })),
+  conflicts: z.int().optional(),
+  finance: z.object({
+    approved: z.int(), pending: z.int(), current: z.int(), previous: z.int(),
+    cpk: z.int().nullable(), eligible: z.int(),
+  }).optional(),
+});

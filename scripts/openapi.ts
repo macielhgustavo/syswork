@@ -359,6 +359,7 @@ endpoint("post", "/frota/catalog/{kind}", "Acrescentar item ao catálogo comum (
   params: fleetKinds,
   response: recordId,
 });
+endpoint("get", "/frota/summary", "Indicadores da filial conforme permissões do vínculo", { response: fr.summary });
 endpoint("get", "/frota/vehicles", "Listar veículos da frota própria", { response: fleetRows });
 endpoint("post", "/frota/vehicles", "Cadastrar veículo da frota própria", {
   request: fr.fleetVehicle,
