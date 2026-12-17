@@ -1,9 +1,13 @@
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
-import { ApiError } from "../api";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { API_URL, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { Button, ErrorBox, Field, Muted } from "../components";
+import { PatioIcon } from "../PatioIcon";
 import { colors, font } from "../theme";
+
+const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
 
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -13,6 +17,7 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
 
   async function submit() {
+    if (busy) return;
     if (!email.trim() || !password) {
       setError("Informe e-mail e senha.");
       return;
@@ -25,8 +30,11 @@ export function LoginScreen() {
       setError(
         e instanceof ApiError && e.status === 401
           ? "E-mail ou senha incorretos."
-          : e instanceof ApiError
-            ? e.message
+          : e instanceof ApiError && e.status === 0
+            ? localPreview
+              ? "Este APK precisa da API de homologação local. Conecte o aparelho ao ambiente de testes e tente novamente."
+              : "O app não conseguiu acessar o servidor. Tente de novo em instantes."
+            : e instanceof ApiError ? e.message
             : "Não foi possível entrar. Tente de novo.",
       );
     } finally {
@@ -35,15 +43,20 @@ export function LoginScreen() {
   }
 
   return (
+    <SafeAreaView style={styles.root}>
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.root}
     >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <View style={styles.hero}>
+        <View style={styles.heroIcon}><PatioIcon name="vehicle" color="#A6D7FF" size={25} /></View>
         <Text style={styles.logo}>syswork.</Text>
-        <Text style={styles.tagline}>Cada pneu conta. Cada quilômetro importa.</Text>
+        <Text style={styles.tagline}>Operação de pátio e gestão de pneus</Text>
+        {localPreview && <Text style={styles.preview}>HOMOLOGAÇÃO LOCAL</Text>}
       </View>
       <View style={styles.form}>
+        <Text accessibilityRole="header" style={styles.formTitle}>Entrar no Syswork</Text>
         <Field
           label="E-mail"
           value={email}
@@ -65,16 +78,22 @@ export function LoginScreen() {
         />
         {error ? <ErrorBox message={error} /> : null}
         <Button label={busy ? "Entrando…" : "Entrar"} onPress={() => void submit()} disabled={busy} />
-        <Muted>A sessão dura 8 horas. Aferições e KM coletados sem internet ficam na fila do aparelho e sincronizam ao reconectar.</Muted>
+        <Muted>O primeiro acesso exige conexão. Depois, abra as fichas online antes da coleta offline.</Muted>
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: "center", gap: 28 },
-  hero: { gap: 8 },
-  logo: { fontFamily: font.bold, fontSize: 44, color: colors.text },
-  tagline: { fontFamily: font.regular, fontSize: 16, color: colors.emeraldDark },
-  form: { gap: 16 },
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { flexGrow: 1, padding: 16, justifyContent: "center", gap: 16 },
+  hero: { gap: 8, padding: 22, borderRadius: 22, backgroundColor: colors.petrol, borderWidth: 1, borderColor: "#284D71" },
+  heroIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: "#173A57", alignItems: "center", justifyContent: "center" },
+  logo: { fontFamily: font.bold, fontSize: 42, color: "#FFFFFF" },
+  tagline: { fontFamily: font.regular, fontSize: 16, color: "#C1D7E9" },
+  preview: { fontFamily: font.bold, color: "#A6D7FF", fontSize: 11, letterSpacing: 1.2, marginTop: 6 },
+  form: { gap: 16, padding: 16, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  formTitle: { fontFamily: font.bold, color: colors.text, fontSize: 19 },
 });

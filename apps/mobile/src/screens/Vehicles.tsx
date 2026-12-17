@@ -135,7 +135,7 @@ export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route
               <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
             </Card>
           ) : null}
-          {data&&<VehicleMap data={data} open={(id,fireNumber)=>navigation.navigate("Pneus",{screen:"TireDetail",params:{id,fireNumber}})}/>}
+          {data&&<VehicleMap key={data.vehicle.id} data={data} open={(id,fireNumber)=>navigation.navigate("Pneus",{screen:"TireDetail",params:{id,fireNumber}})}/>}
           {me && canCollect(me.member) && <Card>
             <Text style={styles.cardTitle}>Registrar hodômetro</Text>
             <Field
