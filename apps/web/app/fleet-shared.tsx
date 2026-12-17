@@ -38,6 +38,7 @@ export type Tire = {
   cost?: number;
   cpk?: number | null;
   unverified?: boolean;
+  movement_count?:number;
   min_groove: number | null;
   pressure_psi: number | null;
   level: string | null;

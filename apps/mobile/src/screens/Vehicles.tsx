@@ -1,3 +1,4 @@
+import {VehicleMap} from "../VehicleMap";
 import React, { useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { api, canCollect } from "../api";
@@ -70,7 +71,7 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
   );
 }
 
-export function VehicleDetailScreen({ route }: { route: { params: { id: string; plate: string } } }) {
+export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route: { params: { id: string; plate: string } } }) {
   const { id } = route.params;
   const { me, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
@@ -134,6 +135,7 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
               <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
             </Card>
           ) : null}
+          {data&&<VehicleMap data={data} open={(id,fireNumber)=>navigation.navigate("Pneus",{screen:"TireDetail",params:{id,fireNumber}})}/>}
           {me && canCollect(me.member) && <Card>
             <Text style={styles.cardTitle}>Registrar hodômetro</Text>
             <Field
@@ -146,13 +148,14 @@ export function VehicleDetailScreen({ route }: { route: { params: { id: string; 
             <Button label={busy ? "Registrando…" : "Registrar KM"} onPress={() => void submitKm()} disabled={busy} />
             <Muted>Funciona offline: a leitura guarda o horário da coleta e sincroniza depois.</Muted>
           </Card>}
-          <Text style={styles.cardTitle}>Mapa de eixos</Text>
+          <Text style={styles.cardTitle}>Posições</Text>
         </View>
       }
       ListEmptyComponent={<Empty title="Sem posições" hint="Este veículo ainda não tem mapa de eixos." />}
       renderItem={({ item }) => {
-        const fire = text(item, ["fire_number", "fireNumber", "tire_fire_number"], "");
-        const tireId = text(item, ["tire_id", "tireId", "tire"], "");
+        const actual=item.tire as Row|undefined;
+        const fire = text(actual, ["fire_number", "fireNumber", "tire_fire_number"], "");
+        const tireId = text(actual, ["id"], "");
         return (
           <Card>
             <View style={styles.cardHead}>

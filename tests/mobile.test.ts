@@ -311,3 +311,13 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
    assert.equal(props.initialRouteName,profile==="motorista"?"Campo":"Inicio");
  }
 });
+
+test("abastecimento parcial mantém comprovante e chave após queda de rede",async()=>{
+ const {make}=fixture()
+ const item={kind:"fuel" as const,shift:randomUUID(),target,label:"Abastecer",km:5000,ml:10123,cents:5070,receipt:"N23",supplier:"Posto",photo:"a".repeat(500),full:false}
+ const [saved]=await make().enqueue("a",item)
+ await assert.rejects(make().enqueue("a",item),/na fila/)
+ assert.equal((await make(async()=>{throw Error("offline")}).flushQueue("a")).remaining.length,1)
+ const q=make(async(_,body)=>{assert.equal(body.mutationId,saved.mutationId);assert.equal(body.ml,item.ml);assert.equal(body.photo,item.photo);assert.equal(body.full,false);return {id:randomUUID(),state:"registrada"}})
+ assert.equal((await q.flushQueue("a")).sent,1)
+})

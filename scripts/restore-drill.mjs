@@ -68,6 +68,7 @@ async function fingerprint(db) {
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
+    "fuel_logs","materials","depots","vendors","purchases","stock_entries",
     "tire_inspections",
     "odometer_readings",
     "benchmark_consents",
@@ -212,6 +213,25 @@ try {
     )
     insert into maintenance_orders(tenant,branch,vehicle,plate,title,severity,inspection,scheduled,lines,cost)
     select $1,$2,$3,'TST0A00','Ensaio','critica',id,current_date,'[{"name":"Teste","qty":2,"cents":50,"type":"peca"}]',100 from inspection`,
+    [tenant,branch,vehicle,actor,bytes]);
+    await source.query(`with material as (
+      insert into materials(tenant,branch,author,name,category,minimum)
+      values ($1,$2,$4,'Ensaio de saldo','peca',2) returning id
+    ), depot as (
+      insert into depots(tenant,branch,author,name) values($1,$2,$4,'Ensaio') returning id
+    ), vendor as (
+      insert into vendors(tenant,branch,author,name) values($1,$2,$4,'Ensaio') returning id
+    ), purchase as (
+      insert into purchases(tenant,branch,author,item,depot,vendor,qty,cents,approved,received)
+      select $1,$2,$4,m.id,d.id,v.id,4,600,true,2 from material m cross join depot d cross join vendor v
+      returning id,item,depot,received,cents
+    ), refill as (
+      insert into fuel_logs(tenant,branch,author,shift,vehicle,plate,observed,km,ml,cents,supplier,receipt,full_tank,photo)
+      select $1,$2,$4,id,$3,plate,at,100,40000,25000,'Ensaio','A',true,$5 from fleet_shifts
+      where vehicle=$3 and tenant=$1 and branch=$2 order by at desc limit 1
+    )
+    insert into stock_entries(tenant,branch,author,item,depot,purchase,kind,qty,held,cents)
+    select $1,$2,$4,item,depot,id,'receive',received,0,cents from purchase`,
     [tenant,branch,vehicle,actor,bytes]);
     original = await fingerprint(source);
   } finally {

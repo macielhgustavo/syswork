@@ -30,6 +30,31 @@ import {
 } from "../components";
 import { colors, font } from "../theme";
 
+async function takePhoto(setPhoto: (value: string) => void) {
+  try {
+    if (!(await Picker.requestCameraPermissionsAsync()).granted)
+      return Alert.alert("Permita o uso da câmera para anexar a evidência.");
+    const result = await Picker.launchCameraAsync({
+      base64: true,
+      quality: 0.35,
+      mediaTypes: ["images"],
+    });
+    if (result.canceled) return;
+    const asset = result.assets[0];
+    if (
+      !asset.base64 ||
+      asset.base64.length > 1400000 ||
+      asset.height * asset.width > 16000000
+    )
+      return Alert.alert(
+        "Foto muito grande",
+        "Reduza a resolução da câmera e tente novamente.",
+      );
+    setPhoto(asset.base64);
+  } catch {
+    Alert.alert("Câmera indisponível. Tente novamente.");
+  }
+}
 function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
   const { me, refreshQueue, syncNow } = useAuth();
   const [answers, setAnswers] = useState<Record<number, string | boolean>>({});
@@ -40,31 +65,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
   const lock = useRef(false);
   const update = (i: number, v: string | boolean) =>
     setAnswers((old) => ({ ...old, [i]: v }));
-  async function capture() {
-    try {
-      if (!(await Picker.requestCameraPermissionsAsync()).granted)
-        return Alert.alert("Permita o uso da câmera para anexar a evidência.");
-      const result = await Picker.launchCameraAsync({
-        base64: true,
-        quality: 0.35,
-        mediaTypes: ["images"],
-      });
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      if (
-        !asset.base64 ||
-        asset.base64.length > 1400000 ||
-        asset.height * asset.width > 16000000
-      )
-        return Alert.alert(
-          "Foto muito grande",
-          "Reduza a resolução da câmera e tente novamente.",
-        );
-      setPhoto(asset.base64);
-    } catch {
-      Alert.alert("Câmera indisponível. Tente novamente.");
-    }
-  }
+  const capture = () => takePhoto(setPhoto);
   async function submit() {
     if (!me || lock.current) return;
     const values = t.questions.map((q, i) => {
@@ -209,12 +210,129 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
   );
 }
 
+function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
+  const { me, refreshQueue, syncNow } = useAuth();
+  const [photo, setPhoto] = useState<string>(),
+    [busy, setBusy] = useState(false),
+    [full, setFull] = useState(false);
+  const [v, set] = useState<Record<string, string>>({});
+  const lock = useRef(false);
+  const ml = Math.round(Number(v.l?.replace(",", ".")) * 1000),
+    cents = Math.round(Number(v.total?.replace(",", ".")) * 100);
+  async function save() {
+    if (lock.current || !me) return;
+    if (
+      !/^\d{1,7}$/.test(v.km) ||
+      !/^\d+([,.]\d{1,3})?$/.test(v.l) ||
+      !/^\d+([,.]\d{1,2})?$/.test(v.total) ||
+      !v.supplier?.trim() ||
+      !v.receipt?.trim() ||
+      ml <= 0 ||
+      ml > 5000000 ||
+      cents <= 0 ||
+      cents > 100000000
+    )
+      return Alert.alert(
+        "Confira os campos e use até três casas para litros e duas para reais.",
+      );
+    lock.current = true;
+    setBusy(true);
+    try {
+      await enqueue(me.member, {
+        kind: "fuel",
+        target: s.vehicle,
+        shift: s.id,
+        label: s.plate + " · Abastecimento",
+        ml,
+        cents,
+        km: Number(v.km),
+        supplier: v.supplier,
+        receipt: v.receipt,
+        full,
+        photo,
+      });
+    } catch {
+      lock.current = false;
+      setBusy(false);
+      return Alert.alert(
+        "Gravação não confirmada. Confira a fila e o comprovante.",
+      );
+    }
+    void refreshQueue()
+      .then(() => syncNow())
+      .catch(() => Alert.alert("Registro salvo. Sincronize quando possível."));
+    Alert.alert("Abastecimento na fila", "Confira a aba Sincronizar.");
+    done();
+  }
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{
+        padding: 18,
+        gap: 15,
+        backgroundColor: colors.bg,
+      }}
+    >
+      <Title>{s.plate} · Abastecer</Title>
+      <Muted>{s.driver_name}</Muted>
+      {Object.entries({
+        km: "Hodômetro (km)",
+        l: "Litros",
+        total: "Total (R$)",
+        supplier: "Fornecedor",
+        receipt: "Número do comprovante",
+      }).map(([k, label], i) => (
+        <Field
+          key={k}
+          label={label}
+          value={v[k] ?? ""}
+          maxLength={120}
+          onChangeText={(x) => set({ ...v, [k]: x })}
+          keyboardType={i < 3 ? "decimal-pad" : "default"}
+        />
+      ))}
+      {ml > 0 && cents > 0 && (
+        <Muted>R$ {((10 * cents) / ml).toFixed(3)} / L</Muted>
+      )}
+      <Button
+        variant="ghost"
+        label={
+          full
+            ? "Tanque cheio · mudar para parcial"
+            : "Parcial · marcar tanque cheio"
+        }
+        onPress={() => setFull(!full)}
+      />
+      {photo && (
+        <Image
+          source={{ uri: "data:image/jpeg;base64," + photo }}
+          style={{ height: 160 }}
+          accessibilityLabel="Comprovante"
+        />
+      )}
+      <Button
+        variant="ghost"
+        label={photo ? "Remover foto" : "Fotografar comprovante"}
+        onPress={() => (photo ? setPhoto(undefined) : void takePhoto(setPhoto))}
+      />
+      <Button
+        disabled={busy}
+        onPress={() => void save()}
+        label="Registrar abastecimento"
+      />
+      <Button disabled={busy} variant="ghost" label="Cancelar" onPress={done} />
+    </ScrollView>
+  );
+}
 export function FieldScreen() {
+  const [trip, setTrip] = useState<Shift>();
+
   const { me, queue } = useAuth();
   const [selected, select] = useState<{ s: Shift; t: Template }>();
   const { data, error, loading, reload } = useLoad(api.operations, [
     queue.length,
   ]);
+  if (trip) return <FuelCapture s={trip} done={() => setTrip(undefined)} />;
   if (selected)
     return (
       <Capture
@@ -261,6 +379,7 @@ export function FieldScreen() {
               <Card key={s.id}>
                 <Title>{s.plate}</Title>
                 <Muted>{s.driver_name} · Em viagem</Muted>
+                <Button label="Abastecer" onPress={() => setTrip(s)} />
               </Card>
             ))}
           {!data.shifts.some((s) => !s.ended) && (

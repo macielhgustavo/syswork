@@ -1,5 +1,11 @@
 # Evolução de frotas
 
+## Bloco 03 · integração parcial
+
+A branch integration/bloco-03 deriva de 306b1c1 na integração do Bloco 02. O mapa foi substituído por uma representação ortográfica paramétrica compartilhada com o app. A central recebeu saldos, compras e consumo de intervalos conciliados. Os fluxos de abastecimento, reservas e recebimento usam a migração 013. A homologação externa não foi provisionada. O aceite Android dos dois blocos continua pendente. Os percentuais identificam etapas do roteiro.
+
+Consulte a [ADR 006](adr/006-mapas-suprimentos.md), as [capturas e validações](images/bloco-03/README.md), a [matriz](IMPLEMENTATION_STATUS.md) e a [homologação local](runbooks/homologacao-bloco-03.md). Os endpoints efetivos estão no OpenAPI. As rotas dos blocos de planejamento abaixo são propostas históricas.
+
 ## Bloco 02 · integração em homologação
 
 A [PR 5](https://github.com/macielhgustavo/syswork/pull/5) parte de 2119950 da PR 4 em rascunho. A main foi preservada em c7ae579. A revisão do primeiro bloco confirmou a base, a central de pneus e a fila de coleta. A segunda integração conecta escala, inspeção, ocorrência, execução e custo de manutenção. Consulte a [ADR 005](adr/005-operacoes.md), a [matriz](IMPLEMENTATION_STATUS.md) e o [roteiro local](runbooks/homologacao-bloco-02.md).

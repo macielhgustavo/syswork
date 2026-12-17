@@ -27,7 +27,7 @@ import {
   type VehicleMap,
 } from "./fleet-shared";
 
-type Detail = {
+export type Detail = {
   tire: Tire;
   lives: {
     life: number;

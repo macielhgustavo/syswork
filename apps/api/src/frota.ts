@@ -762,7 +762,7 @@ export class Frota {
       requireThat(vehicle, 404, "Veículo não encontrado.");
       const warn = await warningGroove(db);
       const tires = (
-        await db.query(tireSelect + " where t.vehicle=$1 and t.status='montado'", [id])
+        await db.query("select q.*, (select count(*)::int from tire_movements h where h.tire=q.id) as movement_count from (" + tireSelect + " where t.vehicle=$1 and t.status='montado') q", [id])
       ).rows.map((r) => fleetTire(r, warn, showCosts));
       return {
         vehicle,

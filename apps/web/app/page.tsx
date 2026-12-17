@@ -1,4 +1,5 @@
 "use client";
+import CommandMenu from "./command-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
@@ -266,22 +267,33 @@ export default function Page() {
       />
     );
   const [requested, id] = route.split("/");
-  const section = requested==="painel"&&!id&&me.segment==="transportadora"?
-    me.role==="motorista"?"inspecoes":me.role==="tecnico_frota"?"manutencao":requested:requested;
+  const section =
+    requested === "painel" && !id && me.segment === "transportadora"
+      ? me.role === "motorista"
+        ? "inspecoes"
+        : me.role === "tecnico_frota"
+          ? "manutencao"
+          : requested
+      : requested;
   const fleet = me.segment === "transportadora";
   const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
     fleet
-      ? s==="motoristas"?can(me.role,"fleet_admin")
-        : s==="inspecoes"?can(me.role,"fleet_admin")||me.role==="motorista"
-        : s==="manutencao"?can(me.role,"fleet_admin")||["tecnico_frota","financeiro"].includes(me.role)
-        : s === "members"
-        ? can(me.role, "team")
-        : s === "custos"
-          ? can(me.role, "fleet_cost_view")
-          : s === "sync"
-            ? can(me.role, "inspect")
-            : ["painel", "veiculos", "pneus"].includes(s) && can(me.role, "fleet_view")
+      ? s === "motoristas"
+        ? can(me.role, "fleet_admin")
+        : s === "inspecoes"
+          ? can(me.role, "fleet_admin") || me.role === "motorista"
+          : s === "manutencao"
+            ? can(me.role, "fleet_admin") ||
+              ["tecnico_frota", "financeiro"].includes(me.role)
+            : s === "members"
+              ? can(me.role, "team")
+              : ["custos", "abastecimentos", "estoque", "compras"].includes(s)
+                ? can(me.role, "fleet_cost_view")
+                : s === "sync"
+                  ? can(me.role, "inspect")
+                  : ["painel", "veiculos", "pneus"].includes(s) &&
+                    can(me.role, "fleet_view")
       : (s !== "reports" || can(me.role, "export")) &&
         (s !== "settings" || can(me.role, "team")) &&
         !(["integrations", "audit"].includes(s) && !can(me.role, "manage")) &&
@@ -290,9 +302,22 @@ export default function Page() {
           ["customers", "vehicles", "members"].includes(s)
         );
   const title =
-    menu.map((g) => g.items.find((i) => i[0] === section)?.[1]).find(Boolean) ||
-    (fleet ? "Frota" : section === "avisos" ? "Avisos" : "Ordens de serviço");
+    fleet && section === "painel" && id
+      ? "Mapa de eixos"
+      : menu
+          .map((g) => g.items.find((i) => i[0] === section)?.[1])
+          .find(Boolean) ||
+        (fleet
+          ? "Frota"
+          : section === "avisos"
+            ? "Avisos"
+            : "Ordens de serviço");
   const toggleTheme = () => {
+    const root = document.documentElement;
+    root.classList.add("themeSwitch");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("themeSwitch")),
+    );
     setDark(!dark);
     document.documentElement.dataset.theme = !dark ? "dark" : "light";
     localStorage.setItem("syswork-theme", !dark ? "dark" : "light");
@@ -374,7 +399,10 @@ export default function Page() {
             <Brand />
             <button
               className="sideIcon"
-              aria-label="Recolher navegação"
+              aria-label={
+                collapsed ? "Expandir navegação" : "Recolher navegação"
+              }
+              aria-expanded={!collapsed}
               onClick={() => {
                 setCollapsed(!collapsed);
                 setMobile(false);
@@ -397,40 +425,47 @@ export default function Page() {
             </div>
           </div>
           <nav aria-label="Navegação principal">
-            {menu.map((g) => (
-              <div className="navGroup" key={g.label}>
-                <small>{g.label}</small>
-                {g.items
-                  .filter(([key]) => allowed(key))
-                  .map(([key, name, Icon]) => (
-                    <a
-                      title={name}
-                      aria-current={
-                        section === key ||
-                        (key === "ordens" &&
-                          ["os", "nova", "editar"].includes(section))
-                          ? "page"
-                          : undefined
-                      }
-                      className={
-                        section === key ||
-                        (key === "ordens" &&
-                          ["os", "nova", "editar"].includes(section))
-                          ? "active"
-                          : ""
-                      }
-                      key={key}
-                      href={"#/" + key}
-                    >
-                      <Icon size={18} />
-                      <span>{name}</span>
-                      {key === "sync" && queue.length > 0 && (
-                        <b>{queue.length}</b>
-                      )}
-                    </a>
-                  ))}
-              </div>
-            ))}
+            {menu
+              .filter((g) => g.items.some(([key]) => allowed(key)))
+              .map((g) => (
+                <div className="navGroup" key={g.label}>
+                  <small>{g.label}</small>
+                  {g.items
+                    .filter(([key]) => allowed(key))
+                    .map(([key, name, Icon]) => (
+                      <a
+                        title={name}
+                        aria-label={name}
+                        aria-current={
+                          (fleet && section === "painel" && id
+                            ? key === "veiculos"
+                            : section === key) ||
+                          (key === "ordens" &&
+                            ["os", "nova", "editar"].includes(section))
+                            ? "page"
+                            : undefined
+                        }
+                        className={
+                          (fleet && section === "painel" && id
+                            ? key === "veiculos"
+                            : section === key) ||
+                          (key === "ordens" &&
+                            ["os", "nova", "editar"].includes(section))
+                            ? "active"
+                            : ""
+                        }
+                        key={key}
+                        href={"#/" + key}
+                      >
+                        <Icon size={18} />
+                        <span>{name}</span>
+                        {key === "sync" && queue.length > 0 && (
+                          <b>{queue.length}</b>
+                        )}
+                      </a>
+                    ))}
+                </div>
+              ))}
           </nav>
           <div className="sideBottom">
             {me.demo && (
@@ -472,11 +507,18 @@ export default function Page() {
                 <Menu size={20} />
               </button>
               <Building2 size={16} />
-              <span>Workspace</span>
+              <span>{me.unit}</span>
               <ChevronRight size={14} />
               <b>{title}</b>
             </div>
             <div className="actions">
+              <CommandMenu
+                links={menu.flatMap((group) =>
+                  group.items
+                    .filter(([k]) => allowed(k))
+                    .map(([key, name]) => ({ key, name })),
+                )}
+              />
               {!fleet && (
                 <a
                   className="icon"
@@ -592,7 +634,9 @@ export default function Page() {
                 </button>
               </div>
             )}
-            <div key={me.member + route}>{content}</div>
+            <div className="surfacePage" key={me.member + route}>
+              {content}
+            </div>
           </div>
         </main>
       </div>

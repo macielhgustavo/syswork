@@ -1,13 +1,13 @@
 import { Appearance } from "react-native";
 export const dark = Appearance.getColorScheme() === "dark";
 const light = {
-  petrol: "#0A1E33",
+  petrol: "#0B1C31",
   petrolLight: "#173A57",
-  emerald: "#0B6CB8",
+  emerald: "#095FC5",
   emeraldDark: "#095F9F",
-  bg: "#F2F8FD",
+  bg: "#F2F5F9",
   card: "#FFFFFF",
-  text: "#0A1E33",
+  text: "#0B1C31",
   muted: "#54687B",
   border: "#D6EAF8",
   danger: "#B42318",
@@ -24,8 +24,8 @@ export const font = {
 export const colors = dark
   ? {
       ...light,
-      bg: "#0A1A2B",
-      card: "#10263B",
+      bg: "#081423",
+      card: "#101F32",
       text: "#EAF4FD",
       muted: "#A9BDD0",
       border: "#365472",

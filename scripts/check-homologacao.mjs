@@ -15,6 +15,7 @@ const call = (path, init) =>
   });
 for (const [user, role] of [
   ["gestor", "gestor_frota"],
+  ["financeiro", "financeiro"],
   ["motorista", "motorista"],
   ["manutencao", "tecnico_frota"],
 ]) {
@@ -42,7 +43,19 @@ for (const [user, role] of [
     assert.equal(res.status, 200);
     const board = await res.json();
     assert.ok(Array.isArray(board.orders) && Array.isArray(board.shifts));
-    if (user !== "gestor") {
+    const supplies = await call("/frota/supplies", {
+      headers: { ...session, "X-Syswork-Member": me.member },
+    });
+    if (user === "gestor" || user === "financeiro") {
+      assert.equal(supplies.status, 200);
+      const data = await supplies.json();
+      assert.ok(
+        [data.fills, data.entries, data.purchases, data.balances].every(
+          Array.isArray,
+        ),
+      );
+    } else {
+      assert.equal(supplies.status, 403);
       assert.deepEqual(board.drivers, []);
       assert.ok(board.orders.every((order) => !("cost" in order)));
     }

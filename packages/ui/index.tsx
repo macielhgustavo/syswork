@@ -1,11 +1,9 @@
-import { Layers3, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { states, type State } from "../domain";
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brandmark">
-        <Layers3 size={23} strokeWidth={2.4} />
-      </span>
+      <span className="brandmark" aria-hidden="true"></span>
       Syswork
     </div>
   );

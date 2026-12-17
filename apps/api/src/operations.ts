@@ -34,7 +34,7 @@ function access(a: Actor) {
     "Acesso restrito à operação da frota.",
   );
 }
-async function one(db: Db, sql: string, args: unknown[]) {
+export async function one(db: Db, sql: string, args: unknown[]) {
   const row = (await db.query(sql, args)).rows[0];
   requireThat(row, 404, "Registro indisponível nesta filial.");
   return row;
@@ -58,7 +58,7 @@ function protect(value: string, unit: string) {
     createHmac("sha256", key("index")).update(value).digest("hex"),
   ];
 }
-async function image(raw: string) {
+export async function image(raw: string) {
   try {
     const img = sharp(Buffer.from(raw, "base64"), {
       limitInputPixels: 16000000,
@@ -420,6 +420,7 @@ async function execute(db: Db, a: Actor, c: Command) {
   if (c.next === "entrada") await lockDispatch(o.vehicle);
   if (c.next === "revisao")
     requireThat(c.report, 422, "Descreva o serviço executado.");
+  if(c.next==="concluida")requireThat(!(await db.query("select 1 from stock_entries where work=$1 group by item,depot having sum(held)>0",[o.id])).rowCount,409,"Consuma ou libere as reservas antes de concluir.");
   if (c.next === "concluida" && o.plan) {
     const v = await ownedVehicle(db, o.vehicle);
     const r = await db.query(

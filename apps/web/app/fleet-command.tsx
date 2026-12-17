@@ -1,4 +1,7 @@
-import {OperationsPulse} from "./operations";
+import AxleProfile from "./axle-profile";
+import { PieChart, Pie } from "recharts";
+import { SupplyPulse } from "./supplies";
+import { OperationsPulse } from "./operations";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { z } from "zod";
 import type { summary } from "../../../packages/contracts/frota";
@@ -9,18 +12,42 @@ const money = (n: number) =>
   (n / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 function Bars({ rows }: { rows: [string, number][] }) {
-  const max = Math.max(1, ...rows.map((r) => r[1]));
+  const max = rows.reduce((sum, [, count]) => sum + count, 0);
   return (
-    <div className="distribution">
-      {rows.map(([label, n]) => (
-        <div key={label}>
-          <span>{label}</span>
-          <span aria-hidden="true">
-            <i style={{ width: (n / max) * 100 + "%" }} />
-          </span>
-          <b>{n}</b>
+    <div className="inventoryViz">
+      {max > 0 && (
+        <div className="ring" aria-hidden="true">
+          <b>{max}</b>
+          <PieChart accessibilityLayer={false} width={144} height={144}>
+            <Pie
+              data={rows.map(([name, value], i) => ({
+                name,
+                value,
+                fill: ["#1677dc", "#29ac94", "#e4a333", "#8797ac"][i],
+              }))}
+              dataKey="value"
+              innerRadius={52}
+              outerRadius={68}
+              paddingAngle={2}
+              stroke="none"
+              isAnimationActive={false}
+            />
+          </PieChart>
         </div>
-      ))}
+      )}
+      <div className="distribution">
+        {rows.map(([label, n]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <span aria-hidden="true">
+              <i style={{ width: (n / (max || 1)) * 100 + "%" }} />
+            </span>
+            <b>
+              {n} <small>{max ? Math.round((n * 100) / max) + "%" : "—"}</small>
+            </b>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -29,7 +56,7 @@ export default function Command() {
   const { data: d, error } = useRead<z.infer<typeof summary>>("frota/summary");
   const f = d?.finance;
   return (
-    <div className="command">
+    <div className="command central">
       <div className="pageHead">
         <div>
           <div className="eyebrow">
@@ -88,7 +115,6 @@ export default function Command() {
               <small>Montados abaixo de 1,6 mm</small>
             </div>
           </section>
-          {["admin","gestor_frota","financeiro"].includes(me.role)&&<OperationsPulse/>}
           {!d.vehicles && !d.tires && (
             <p>
               Filial sem cadastros. Acesse Veículos ou Pneus para começar com um
@@ -96,6 +122,7 @@ export default function Command() {
             </p>
           )}
           <div className="commandGrid">
+            <AxleProfile priority={d.priorities[0]?.plate ?? undefined} />
             <section className="panel">
               <h2>Prioridades do pátio</h2>
               <p>
@@ -129,6 +156,15 @@ export default function Command() {
                 </a>
               )}
             </section>
+          </div>{" "}
+          {["admin", "gestor_frota", "financeiro"].includes(me.role) && (
+            <>
+              {" "}
+              <OperationsPulse />
+              {online && <SupplyPulse />}
+            </>
+          )}
+          <div className="bottomStats">
             <section className="panel">
               <h2>Inventário de pneus</h2>
               <p>{d.tires} no total · incluindo descartados</p>
@@ -141,36 +177,47 @@ export default function Command() {
                 ]}
               />
             </section>
+            {f && (
+              <section className="panel spend">
+                <div>
+                  <h2>Custos aprovados na filial</h2>
+                  <p>Pneus · por data de aprovação</p>
+                  <strong>{money(f.approved)}</strong> no total
+                  {f.previous > 0 && (
+                    <p className="comparison">
+                      {(f.current / f.previous - 1).toLocaleString("pt-BR", {
+                        style: "percent",
+                        maximumFractionDigits: 1,
+                        signDisplay: "exceptZero",
+                      })}{" "}
+                      nos últimos 30 dias em relação aos 30 anteriores
+                    </p>
+                  )}
+                </div>
+                <div>
+                  {(
+                    [
+                      ["Últimos 30 dias", f.current],
+                      ["30 dias anteriores", f.previous],
+                    ] as const
+                  ).map(([label, v]) => (
+                    <div key={label}>
+                      {label}
+                      <b>{money(v)}</b>
+                      <i
+                        aria-hidden="true"
+                        style={{
+                          width:
+                            (v / Math.max(f.current, f.previous, 1)) * 100 +
+                            "%",
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
-          {f && (
-            <section className="panel spend">
-              <div>
-                <h2>Custos aprovados na filial</h2>
-                <p>Pneus · por data de aprovação</p>
-                <strong>{money(f.approved)}</strong> no total
-              </div>
-              <div>
-                {(
-                  [
-                    ["Últimos 30 dias", f.current],
-                    ["30 dias anteriores", f.previous],
-                  ] as const
-                ).map(([label, v]) => (
-                  <div key={label}>
-                    {label}
-                    <b>{money(v)}</b>
-                    <i
-                      aria-hidden="true"
-                      style={{
-                        width:
-                          (v / Math.max(f.current, f.previous, 1)) * 100 + "%",
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </>
       )}
     </div>

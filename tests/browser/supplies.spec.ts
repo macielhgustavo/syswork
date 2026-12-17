@@ -1,0 +1,215 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+async function login(page: Page, role = "gestor") {
+  await page.goto("/");
+  await page.getByLabel("E-mail").fill(role + "@rotaazul.example");
+  await page
+    .getByLabel("Senha", { exact: true })
+    .fill(process.env.DEMO_PASSWORD!);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Central de operações" }),
+  ).toBeVisible();
+}
+test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Veículos", exact: true })
+    .click();
+  await page.locator(".vehicleCard").filter({ hasText: "RTA1B23" }).click();
+  const slots = page.locator(".slot"),
+    mode = page.getByLabel("Modo de diagnóstico");
+  await expect(mode.locator("option")).toHaveCount(7);
+  await slots.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slots.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(400);
+  const coords = () =>
+    slots.evaluateAll((nodes) =>
+      nodes.map((n) => {
+        const { x, y } = n.getBoundingClientRect();
+        return [x, y];
+      }),
+    );
+  const initial = await coords();
+  const frame = page.locator(".blueprint .frame").first();
+  const reference = await frame.screenshot({ animations: "disabled" });
+  for (let index = 1; index < 7; index++) {
+    await mode.selectOption({ index });
+    expect(await coords()).toEqual(initial);
+  }
+  await page.waitForTimeout(350);
+  expect(
+    (await frame.screenshot({ animations: "disabled" })).equals(reference),
+  ).toBe(true);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Ampliar").click();
+  await expect(page.locator(".zoomRack")).toContainText("125%");
+  await button("Centralizar").click();
+  await button("Expandir mapa").click();
+  await button("Recolher mapa").click();
+  await slots.filter({ hasText: "TX-0105" }).click();
+  await button("Rodízio").click();
+  await slots.filter({ hasText: "TX-0103" }).click();
+  await expect(page.locator(".preview")).toBeVisible();
+  await expect(button("Confirmar rodízio")).toBeVisible();
+  await button("Cancelar").click();
+  await expect(page.locator(".preview")).toHaveCount(0);
+  const axe = await new AxeBuilder({ page })
+    .include(".blueprint")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".blueprint")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+test("Paleta e suprimentos · depósito, item, aprovação e recebimento parcial", async ({
+  page,
+  browser,
+}) => {
+  await login(page);
+  await expect(
+    page.getByRole("region", { name: "Indicadores de suprimentos" }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const search = page.getByLabel("Buscar ferramenta", { exact: true });
+  await search.fill("estoque");
+  await search.press("Enter");
+  const click = async (name: string) => {
+    const result = page.waitForResponse(
+      (r) =>
+        r.request().method() === "GET" && r.url().endsWith("/frota/supplies"),
+    );
+    await page.getByRole("button", { name, exact: true }).click();
+    await result;
+  };
+  await page.getByLabel("Nome do depósito").fill("Oficina Sul");
+  await click("Adicionar depósito");
+  await page.getByLabel("Nome do material").fill("Filtro diesel");
+  await page.getByLabel("Categoria").selectOption("peca");
+  await page.getByLabel("Mínimo por depósito").fill("3");
+  await click("Adicionar material");
+  await expect(page.locator(".supplies article")).toContainText(
+    "Abaixo do mínimo",
+  );
+  await page.goto("/#/compras");
+  await page.getByLabel("Nome do fornecedor").fill("Fornecedor Sul");
+  await click("Adicionar fornecedor");
+  for (const name of ["Material", "Depósito", "Fornecedor"])
+    await page
+      .getByRole("combobox", { name, exact: true })
+      .selectOption({ index: 1 });
+  await page.getByLabel("Quantidade").fill("4");
+  await page.getByLabel("Valor unitário (R$)").fill("35.90");
+  await click("Solicitar compra");
+  await expect(
+    page.getByText("Aguardando aprovação de outro responsável."),
+  ).toBeVisible();
+  const approver = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
+  await login(approver, "financeiro");
+  await approver
+    .getByRole("navigation")
+    .getByRole("link", { name: "Compras", exact: true })
+    .click();
+  await approver.getByRole("button", { name: "Aprovar compra" }).click();
+  await expect(approver.getByText("A receber", { exact: true })).toBeVisible();
+  await approver.close();
+  await page.reload();
+  await page.getByLabel("Unidades recebidas").fill("2");
+  await click("Receber");
+  await expect(page.locator("progress")).toHaveAttribute("value", "2");
+  await page.goto("/#/estoque");
+  await expect(page.locator(".supplies article")).toContainText(
+    "2 disponíveis",
+  );
+});
+
+test("Combustível · registro, aprovação e conciliação na escala", async ({
+  page,
+}) => {
+  await login(page);
+  const nav = (name: string) =>
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name, exact: true })
+      .click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await nav("Motoristas");
+  await page.getByText("Novo motorista", { exact: true }).click();
+  await page.getByLabel("Nome completo").fill("Pessoa de teste");
+  await page.getByLabel("Número da CNH").fill("00000000068");
+  await page.getByLabel("Vencimento da CNH").fill("2099-01-10");
+  await button("Salvar motorista");
+  await page.locator("select[name=vehicle]").last().selectOption({ index: 1 });
+  await page
+    .getByRole("button", { name: "Atribuir veículo", exact: true })
+    .last()
+    .click();
+  await expect(page.getByText("Encerrar vínculo").first()).toBeVisible();
+  await nav("Abastecimentos");
+  await page.locator("select[name=shift]").selectOption({ index: 1 });
+  await page.getByLabel("Litros", { exact: true }).fill("53.728");
+  await page.getByLabel("Total (R$)").fill("315.87");
+  await page.getByLabel("Fornecedor", { exact: true }).fill("Posto teste");
+  await page.getByLabel("Comprovante", { exact: true }).fill("R-899");
+  await page.getByLabel("Hodômetro (km)").fill("600000");
+  await page.waitForTimeout(1100);
+  await page
+    .locator("input[name=time]")
+    .fill(
+      await page.evaluate(() =>
+        new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 19),
+      ),
+    );
+  await button("Registrar abastecimento");
+  await button("Aprovar");
+  await button("Conciliar");
+  await expect(page.locator(".supplies article").first()).toContainText(
+    "conciliado",
+  );
+  await expect(page.locator(".supplies article").first()).toContainText(
+    "53,728",
+  );
+  await expect(
+    page.getByText("0 intervalos entre tanques cheios"),
+  ).toBeVisible();
+});
+
+test("Central e mapa · leitura por placa, navegação recolhida e alvo móvel", async ({
+  page,
+}) => {
+  await login(page);
+  const select = page.getByLabel("Veículo do gráfico de sulcos");
+  await select.selectOption({ label: "RTA1B23" });
+  await expect(
+    page.locator(".depthPlot a").filter({ hasText: "2DI" }),
+  ).toBeVisible();
+  const nav = page.getByRole("navigation");
+  await page.getByRole("button", { name: "Recolher navegação" }).click();
+  await expect(
+    nav.getByRole("link", { name: "Veículos", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Expandir navegação" }).click();
+  await nav.getByRole("link", { name: "Veículos", exact: true }).click();
+  await page.getByLabel("Buscar veículo").fill("rta1b");
+  await expect(page.locator(".vehicleCard")).toHaveCount(1);
+  await page.locator(".vehicleCard").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Escolher posição do pneu").selectOption("1E");
+  await expect(page.locator("#slotDetail")).toContainText("Posição 1E");
+  await expect(
+    page.locator(".slot[aria-pressed=true]").first(),
+  ).toHaveAccessibleName(/Posição 1E/);
+});

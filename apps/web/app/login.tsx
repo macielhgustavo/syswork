@@ -1,4 +1,11 @@
 "use client";
+import {
+  chassis,
+  tread,
+  paints,
+  arrange,
+} from "./materials";
+import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
 import { Brand } from "../../../packages/ui";
@@ -13,6 +20,7 @@ export default function Login({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [show, setShow] = useState(false);
+  const { spots } = arrange("cavalo_6x4", positionsOf("cavalo_6x4", 0));
   const invite =
     typeof location !== "undefined" && location.hash.startsWith("#/convite?")
       ? new URLSearchParams(location.hash.split("?")[1])
@@ -115,6 +123,17 @@ export default function Login({
         </small>
       </section>
       <section className="loginArt">
+        <svg aria-hidden="true" className="loginRig" viewBox="110 0 380 520">
+          <defs dangerouslySetInnerHTML={{ __html: paints }} />
+          <g dangerouslySetInnerHTML={{ __html: chassis("cavalo_6x4") }} />
+          {Array.from(spots).map(([code, { x, y }]) => (
+            <g
+              key={code}
+              transform={`translate(${x} ${y})`}
+              dangerouslySetInnerHTML={{ __html: tread }}
+            />
+          ))}
+        </svg>
         <div className="artTop">
           <Wrench size={17} /> GESTÃO OPERACIONAL
         </div>

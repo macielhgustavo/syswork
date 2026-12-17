@@ -36,7 +36,7 @@ export function authorized(member: string) {
 export const canCollect = (member: string, kind: unknown = "km") =>
   authorized(member) &&
   !!grant &&
-  (kind === "check"
+  (kind === "fuel" || kind === "check"
     ? ["motorista", "admin", "gestor_frota"].includes(grant.me.role)
     : can(grant.me.role, "inspect"));
 export async function forget() {
@@ -284,7 +284,11 @@ export const api = {
     if (!canCollect(member, body.kind))
       throw new ApiError(403, "Vínculo sem autorização.");
     return request<{ id: string; state: "registrada" | "conflito" }>(
-      body.kind === "check" ? "/frota/operations" : "/frota/readings",
+      body.kind === "fuel"
+        ? "/frota/supplies"
+        : body.kind === "check"
+          ? "/frota/operations"
+          : "/frota/readings",
       {
         method: "POST",
         body: JSON.stringify(body),

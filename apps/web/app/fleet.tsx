@@ -1,8 +1,21 @@
 "use client";
+import Supplies from "./supplies";
+import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type SortingState,
+} from "@tanstack/react-table";
 import Command from "./fleet-command";
 import OperationsPage from "./operations";
-import { LayoutDashboard, Wrench, ContactRound, ClipboardCheck } from "lucide-react";
-import { useState } from "react";
+import {
+  LayoutDashboard,
+  Wrench,
+  ContactRound,
+  ClipboardCheck,
+} from "lucide-react";
+import { useState, useMemo } from "react";
 import {
   Truck,
   CircleDot,
@@ -14,7 +27,12 @@ import {
   Gauge,
 } from "lucide-react";
 import { can } from "../../../packages/domain";
-import { axleLayouts, tireStatuses } from "../../../packages/domain/frota";
+import { arrange, paints, chassis, tread } from "./materials";
+import {
+  positionsOf,
+  axleLayouts,
+  tireStatuses,
+} from "../../../packages/domain/frota";
 import { Busy, Empty } from "../../../packages/ui";
 import { useRead, useWork } from "../lib/context";
 import {
@@ -32,20 +50,33 @@ import {
   type Tire,
 } from "./fleet-shared";
 import TireDetail from "./fleet-tire";
-import { SlotDetail, TruckMap } from "./fleet-truck";
+import { TruckMap, Composition } from "./fleet-truck";
 import { Costs, Readings } from "./fleet-review";
 import Registry from "./registry";
 
 export const fleetGroups = [
   {
-    label: "TRANSPORTADORA",
+    label: "Operação",
     items: [
       ["painel", "Central", LayoutDashboard],
       ["veiculos", "Veículos", Truck],
-      ["motoristas","Motoristas",ContactRound],
-      ["inspecoes","Inspeções",ClipboardCheck],
-      ["manutencao","Manutenção",Wrench],
+      ["motoristas", "Motoristas", ContactRound],
+      ["inspecoes", "Inspeções", ClipboardCheck],
       ["pneus", "Pneus", CircleDot],
+    ],
+  },
+  {
+    label: "Suprimentos e manutenção",
+    items: [
+      ["manutencao", "Manutenção", Wrench],
+      ["abastecimentos", "Abastecimentos", Fuel],
+      ["estoque", "Estoque", Warehouse],
+      ["compras", "Compras", ShoppingCart],
+    ],
+  },
+  {
+    label: "Gestão",
+    items: [
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
       ["members", "Equipe", UsersRound],
@@ -62,7 +93,13 @@ export default function Fleet({
 }) {
   return (
     <div className="fleet">
-      {["inspecoes","motoristas","manutencao"].includes(section)?<OperationsPage section={section} id={id}/>:section === "painel" && !id ? <Command /> : section === "members" ? (
+      {["abastecimentos", "estoque", "compras"].includes(section) ? (
+        <Supplies key={section} section={section} />
+      ) : ["inspecoes", "motoristas", "manutencao"].includes(section) ? (
+        <OperationsPage section={section} id={id} />
+      ) : section === "painel" && !id ? (
+        <Command />
+      ) : section === "members" ? (
         <>
           <Registry kind="members" />
           <section className="panel formPanel">
@@ -106,11 +143,30 @@ export default function Fleet({
   );
 }
 
+// Silhuetas de configuração, sem inferir a ocupação das posições.
+function layoutImage(layout: string) {
+  const { spots, height } = arrange(layout, positionsOf(layout, 0));
+  const wheels = Array.from(
+    spots.values(),
+    ({ x, y }) => `<g transform="translate(${x} ${y})">${tread}</g>`,
+  ).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${height} 340"><defs>${paints}</defs><g transform="translate(0 470) rotate(-90)">${chassis(layout)}${wheels}</g></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+const drawings = Object.fromEntries(
+  Object.keys(axleLayouts).map((k) => [k, layoutImage(k)]),
+);
 function Vehicles() {
   const { me, online } = useWork();
   const { data, error } = useRead<Rows<Vehicle>>("frota/vehicles");
   const [adding, setAdding] = useState(false);
-  const rows = data?.rows ?? [];
+  const [search, setSearch] = useState("");
+  const rows = (data?.rows ?? []).filter((v) =>
+    [v.plate, v.brand, v.model, axleLayouts[v.axle_layout]?.label]
+      .join(" ")
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
   return (
     <>
       <div className="pageHead">
@@ -122,16 +178,25 @@ function Vehicles() {
           <h1>Veículos</h1>
           <p>Abra uma placa para conferir os eixos ou atualizar o hodômetro.</p>
         </div>
-        {can(me.role, "fleet_admin") && (
-          <button
-            className="primary"
-            disabled={!online}
-            onClick={() => setAdding(!adding)}
-          >
-            <Plus size={16} />
-            {adding ? "Cancelar" : "Novo veículo"}
-          </button>
-        )}
+        <div className="vehicleTools">
+          <input
+            type="search"
+            aria-label="Buscar veículo"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Placa, marca ou modelo"
+          />
+          {can(me.role, "fleet_admin") && (
+            <button
+              className="primary"
+              disabled={!online}
+              onClick={() => setAdding(!adding)}
+            >
+              <Plus size={16} />
+              {adding ? "Cancelar" : "Novo veículo"}
+            </button>
+          )}
+        </div>
       </div>
       {adding && (
         <section className="panel formPanel">
@@ -201,7 +266,11 @@ function Vehicles() {
       ) : !data ? (
         <Busy />
       ) : !rows.length ? (
-        <Empty>Não há veículos nesta filial.</Empty>
+        <Empty>
+          {search
+            ? "Nenhum veículo encontrado. Revise a busca."
+            : "Não há veículos nesta filial."}
+        </Empty>
       ) : (
         <div className="fleetGrid">
           {rows.map((v) => (
@@ -211,10 +280,15 @@ function Vehicles() {
               href={"#/painel/" + v.id}
             >
               <div className="panelHead">
-                <Truck size={23} />
                 <strong>{v.plate}</strong>
                 <ChevronRight size={18} />
               </div>
+              <img
+                className="vehicleDrawing"
+                alt=""
+                loading="lazy"
+                src={drawings[v.axle_layout]}
+              />
               <p>
                 {axleLayouts[v.axle_layout]?.label} · {v.mounted} montados
               </p>
@@ -232,10 +306,10 @@ function Vehicles() {
 
 function MapView({ id }: { id: string }) {
   const { me } = useWork();
-  const [picked, setPicked] = useState<string | null>(null);
+
   const { data, error } = useRead<VehicleMap>("frota/vehicles/" + id);
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
-  const { vehicle: v, positions } = data;
+  const { vehicle: v } = data;
   return (
     <>
       <a className="back" href="#/veiculos">
@@ -254,59 +328,8 @@ function MapView({ id }: { id: string }) {
           </a>
         )}
       </div>
-      <div className="fleetSplit">
-        <section className="panel formPanel">
-          <h2>Mapa de eixos</h2>
-          <p>
-            Veículo visto de cima, com a frente no alto. Selecione uma posição
-            para ver o pneu.
-          </p>
-          <TruckMap
-            layout={v.axle_layout}
-            positions={positions}
-            selected={picked}
-            onSelect={(code) => {
-              setPicked(code);
-              // Em telas estreitas o detalhe fica abaixo do mapa.
-              if (matchMedia("(max-width: 980px)").matches)
-                requestAnimationFrame(() =>
-                  document
-                    .getElementById("slotDetail")
-                    ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
-                );
-            }}
-          />
-        </section>
-        <div className="fleetSide">
-          <section
-            id="slotDetail"
-            className="panel formPanel"
-            aria-live="polite"
-          >
-            <h2>Pneu selecionado</h2>
-            <SlotDetail
-              slot={positions.find((p) => p.code === picked)}
-              canMove={can(me.role, "tire_move")}
-            />
-          </section>
-          <section className="panel formPanel">
-            <h2>Hodômetro</h2>
-            <strong className="fleetNumber">{distance(v.odometer_km)}</strong>
-            {can(me.role, "tire_move") && (
-              <Action
-                reading
-                label="Registrar KM"
-                build={(d) => ({
-                  path: "frota/readings",
-                  body: { target: id, kind: "km", km: Number(d.get("km")) },
-                })}
-              >
-                <Km label="Nova leitura (km)" />
-              </Action>
-            )}
-          </section>
-        </div>
-      </div>
+      <TruckMap data={data} />
+      <Composition data={data} />
     </>
   );
 }
@@ -357,35 +380,7 @@ function Inventory() {
         ) : !data ? (
           <Busy />
         ) : data.rows.length ? (
-          data.rows.map((t) => (
-            <a key={t.id} href={"#/pneus/" + t.id} className="tireRow">
-              <span>
-                <strong>{t.fire_number}</strong>
-                <small>
-                  {t.brand} · {t.model}
-                </small>
-              </span>
-              <span>
-                {tireStatuses[t.status]}
-                <small>{t.plate ? t.plate + " · " + t.position : t.size}</small>
-              </span>
-              <span>
-                {t.km_incomplete ? "KM incompleto" : distance(t.km)}
-                <small>
-                  <Cpk tire={t} />
-                </small>
-              </span>
-              <span className={"tireLevel " + (t.level ?? "")}>
-                {t.min_groove === null
-                  ? "Sem aferição"
-                  : (t.min_groove / 10).toFixed(1) +
-                    " mm · " +
-                    { critico: "Crítico", atencao: "Atenção", ok: "Regular" }[
-                      t.level ?? ""
-                    ]}
-              </span>
-            </a>
-          ))
+          <TireTable rows={data.rows} />
         ) : (
           <Empty>Nenhum pneu encontrado nesta filial.</Empty>
         )}
@@ -505,5 +500,92 @@ function NewTire() {
         ))}
       </details>
     </section>
+  );
+}
+
+const columns = [
+  { accessorKey: "fire_number", header: "Nº de fogo" },
+  { accessorKey: "status", header: "Situação" },
+  { accessorKey: "km", header: "Rodagem" },
+  { accessorKey: "min_groove", header: "Sulco" },
+];
+function TireTable({ rows }: { rows: Tire[] }) {
+  const [sorting, onSortingChange] = useState<SortingState>([]),
+    [risk, set] = useState("");
+  const data = useMemo(
+    () => rows.filter((t) => !risk || (t.level ?? "none") === risk),
+    [rows, risk],
+  );
+  const table = useReactTable({
+    data,
+    autoResetPageIndex: false,
+    columns,
+    state: { sorting },
+    onSortingChange,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <b>{table.getRowModel().rows.length} pneus</b>
+        <select
+          aria-label="Condição do pneu"
+          className="riskFilter"
+          value={risk}
+          onChange={(e) => set(e.target.value)}
+        >
+          <option value="">Todas as condições</option>
+          <option value="critico">Crítico</option>
+          <option value="atencao">Atenção</option>
+          <option value="ok">Regular</option>
+          <option value="none">Sem aferição</option>
+        </select>
+      </div>
+      <div className="sortBar">
+        {table.getFlatHeaders().map((h) => (
+          <button key={h.id} onClick={h.column.getToggleSortingHandler()}>
+            {String(h.column.columnDef.header)}{" "}
+            {h.column.getIsSorted() === "asc"
+              ? "↑"
+              : h.column.getIsSorted() === "desc"
+                ? "↓"
+                : "↕"}
+          </button>
+        ))}
+      </div>
+      {table.getRowModel().rows.map(({ original: t }) => (
+        <a key={t.id} href={"#/pneus/" + t.id} className="tireRow">
+          <span>
+            <strong>{t.fire_number}</strong>
+            <small>
+              {t.brand} · {t.model}
+            </small>
+          </span>
+          <span>
+            {tireStatuses[t.status]}
+            <small>{t.plate ? t.plate + " · " + t.position : t.size}</small>
+          </span>
+          <span>
+            {t.km_incomplete ? "KM incompleto" : distance(t.km)}
+            <small>
+              <Cpk tire={t} />
+            </small>
+          </span>
+          <span className={"tireLevel " + (t.level ?? "")}>
+            {t.min_groove === null
+              ? "Sem aferição"
+              : (t.min_groove / 10).toFixed(1) +
+                " mm · " +
+                { critico: "Crítico", atencao: "Atenção", ok: "Regular" }[
+                  t.level ?? ""
+                ]}
+          </span>
+        </a>
+      ))}
+      {!table.getRowModel().rows.length && (
+        <Empty>Sem pneus nessa condição para a busca atual.</Empty>
+      )}
+    </>
   );
 }
