@@ -1,4 +1,7 @@
 "use client";
+import Intelligence from "./intelligence";
+import Signals from "./signals";
+import { ChartNoAxesCombined, Bell, Files } from "lucide-react";
 import Supplies from "./supplies";
 import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
 import {
@@ -77,6 +80,9 @@ export const fleetGroups = [
   {
     label: "Gestão",
     items: [
+      ["intelligence", "Intelligence", ChartNoAxesCombined],
+      ["alertas", "Alertas", Bell],
+      ["relatorios", "Relatórios", Files],
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
       ["members", "Equipe", UsersRound],
@@ -91,9 +97,17 @@ export default function Fleet({
   section: string;
   id?: string;
 }) {
+  const { me } = useWork();
   return (
     <div className="fleet">
-      {["abastecimentos", "estoque", "compras"].includes(section) ? (
+      {section === "alertas" ? (
+        <Signals key={me.member} />
+      ) : section === "intelligence" || section === "relatorios" ? (
+        <Intelligence
+          key={section + me.member}
+          library={section === "relatorios"}
+        />
+      ) : ["abastecimentos", "estoque", "compras"].includes(section) ? (
         <Supplies key={section} section={section} />
       ) : ["inspecoes", "motoristas", "manutencao"].includes(section) ? (
         <OperationsPage section={section} id={id} />

@@ -279,7 +279,7 @@ export default function Page() {
   const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
     fleet
-      ? s === "motoristas"
+      ? s === "motoristas" || s === "alertas"
         ? can(me.role, "fleet_admin")
         : s === "inspecoes"
           ? can(me.role, "fleet_admin") || me.role === "motorista"
@@ -288,7 +288,14 @@ export default function Page() {
               ["tecnico_frota", "financeiro"].includes(me.role)
             : s === "members"
               ? can(me.role, "team")
-              : ["custos", "abastecimentos", "estoque", "compras"].includes(s)
+              : [
+                    "intelligence",
+                    "relatorios",
+                    "custos",
+                    "abastecimentos",
+                    "estoque",
+                    "compras",
+                  ].includes(s)
                 ? can(me.role, "fleet_cost_view")
                 : s === "sync"
                   ? can(me.role, "inspect")
