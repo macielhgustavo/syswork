@@ -67,3 +67,38 @@ jobs:
           name: syswork-preview-apk
           path: artifacts/syswork-preview.apk
           if-no-files-found: error
+      - name: Verificar manifesto e endereço de homologação
+        if: github.ref_name == 'integration/bloco-05-2'
+        run: |
+          grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
+          unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
+          grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
+      - name: Capturar sessão Android em emulador local
+        if: github.ref_name == 'integration/bloco-05-2'
+        timeout-minutes: 12
+        run: |
+          set -eu
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image='system-images;android-35;default;x86_64'
+          sdkmanager "$image" "emulator"
+          echo no | avdmanager create avd -n campo -k "$image" -d pixel_6
+          emulator -avd campo -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim >/tmp/emulator.log 2>&1 &
+          npm run env:init
+          docker compose up -d --wait
+          npm run db:generate && npm run db:migrate && npm run db:seed
+          node --env-file=.env --import tsx apps/api/src/main.ts >/tmp/api.log 2>&1 &
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb reverse tcp:3000 tcp:3101
+          curl -fsS http://127.0.0.1:3101/api/v1/health
+          adb install artifacts/syswork-preview.apk
+          adb shell am start -n br.com.syswork.homolog/.MainActivity
+          python3 scripts/android-smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always() && github.ref_name == 'integration/bloco-05-2'
+        with:
+          name: android-capturas
+          path: captures/
+          if-no-files-found: warn
