@@ -92,6 +92,66 @@ export default function Signals() {
       </div>
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">Conferindo condições da filial…</p>}
+      {data?.job && (
+        <p role="status">
+          Automação ·{" "}
+          {data.job.last_success
+            ? "última execução em " +
+              dateTime(data.job.last_success, me.timezone)
+            : "aguardando primeira execução"}
+          {data.job.failures > 0 &&
+            " · " +
+              data.job.failures +
+              " falha(s) seguidas. Nova tentativa a partir de " +
+              dateTime(data.job.due, me.timezone)}
+        </p>
+      )}
+      {settings && data && me.role === "admin" && (
+        <details className="panel">
+          <summary>Destinatários desta filial</summary>
+          <p>
+            Aplicado na próxima avaliação de cada pessoa. As preferências
+            individuais continuam valendo.
+          </p>
+          {Object.entries(categories).map(([code, label]) => (
+            <form
+              className="biSplit"
+              key={code}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void command({
+                  action: "route",
+                  code,
+                  destination: new FormData(e.currentTarget).get("destination"),
+                });
+              }}
+            >
+              <label>
+                {label}
+                <select
+                  name="destination"
+                  defaultValue={
+                    data.routes.find((x) => x.code === code)?.destination ??
+                    "todos"
+                  }
+                >
+                  <option value="todos">Toda a gestão</option>
+                  <option value="admin">Administradores</option>
+                  <option value="gestor_frota">Gestores de frota</option>
+                  {data.recipients.map((r) => (
+                    <option key={r.actor} value={r.actor}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button disabled={busy} aria-label={"Salvar destino de " + label}>
+                Salvar
+              </button>
+            </form>
+          ))}
+        </details>
+      )}
       {data && settings && (
         <form
           className="panel biRules"

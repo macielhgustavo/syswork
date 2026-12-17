@@ -1,3 +1,4 @@
+import {signalSweep} from "../../../packages/db/signals";
 import {preventiveSweep} from "../../../packages/db/preventive";
 import { requireRestrictedRole } from "../../../packages/db";
 import { sweep } from "./worker";
@@ -13,5 +14,5 @@ export async function drain() {
     processed += count;
     if (count === 0) break;
   }
-  return { processed };
+  return { processed, alerts: await signalSweep(Date.now()+10000) };
 }

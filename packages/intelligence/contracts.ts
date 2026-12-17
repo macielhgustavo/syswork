@@ -104,7 +104,14 @@ export const defaults: Rules = {
   drop: 20,
   muted: [],
 };
+export const routing = z.object({
+  action: z.literal("route"),
+  mutationId: z.uuid(),
+  code: z.enum(Object.keys(categories) as (keyof typeof categories)[]),
+  destination: z.union([z.enum(["todos", "admin", "gestor_frota"]), z.uuid()]),
+});
 export const notify = z.discriminatedUnion("action", [
+  routing,
   z.object({ action: z.literal("evaluate"), mutationId: z.uuid() }),
   z.object({ action: z.literal("read"), id: z.uuid(), mutationId: z.uuid() }),
   z.object({
@@ -124,6 +131,9 @@ export type Result = {
   vehicles: { id: string; plate: string }[];
 };
 export type Inbox = {
+  recipients: { actor: string; name: string; role: string }[];
+  routes: { code: keyof typeof categories; destination: string }[];
+  job?: { failures: number; due: string; last_success: string | null };
   rules: Rules;
   unread: number;
   rows: {
@@ -143,5 +153,6 @@ export type Inbox = {
 export const reversal = z.strictObject({
   mutationId: z.uuid(),
   entry: z.uuid(),
+  fuel: z.literal(true).optional(),
   reason: z.string().trim().min(5).max(300),
 });
