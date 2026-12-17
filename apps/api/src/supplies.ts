@@ -1,3 +1,4 @@
+import { reversal } from "../../../packages/intelligence/contracts";
 import { Controller, Get, Post, Body, Req, Param } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
@@ -239,6 +240,61 @@ async function execute(db: Db, a: Actor, c: Supply) {
 }
 @Controller("frota/supplies")
 export class SuppliesController {
+  @Post("reversals") reverse(@Req() req: Request, @Body() body: unknown) {
+    const c = reversal.parse(body);
+    return scoped(req, async (db, a) => {
+      access(a, "reverse");
+      return once(db, a, c.mutationId, "suprimentos.estorno", c, async () => {
+        const e = await one(db, "select * from stock_entries where id=$1", [
+          c.entry,
+        ]);
+        requireThat(
+          ["in", "out"].includes(e.kind) && !e.work && !e.purchase && e.cents,
+          409,
+          "Somente entradas e saídas avulsas podem ser estornadas.",
+        );
+        await db.query(
+          "select pg_advisory_xact_lock(hashtextextended($1::uuid::text,2))",
+          [e.item],
+        );
+        const previous = await db.query(
+          "select 1 from stock_reversals where original=$1 or correction=$1",
+          [e.id],
+        );
+        requireThat(
+          !previous.rowCount,
+          409,
+          "O lançamento já participa de um estorno.",
+        );
+        const balance = await one(
+          db,
+          "select sum(qty-held)>=$3 as sufficient from stock_entries where item=$1 and depot=$2",
+          [e.item, e.depot, e.qty],
+        );
+        requireThat(
+          balance.sufficient,
+          409,
+          "O estorno comprometeria o saldo disponível.",
+        );
+        const { id } = await one(
+          db,
+          "insert into stock_entries(item,depot,kind,qty,held,cents) values($1,$2,$3,$4,0,$5) returning id",
+          [e.item, e.depot, e.kind === "in" ? "out" : "in", -e.qty, e.cents],
+        );
+        await db.query(
+          "insert into stock_reversals(original,correction,reason) values($1,$2,$3)",
+          [e.id, id, c.reason],
+        );
+        await audit(db, a, "suprimentos.estorno", id, {
+          original: e.id,
+          qty: -e.qty,
+          cents: e.cents,
+          reason: c.reason,
+        });
+        return { id };
+      });
+    });
+  }
   @Post() post(@Req() req: Request, @Body() body: unknown) {
     const c = supply.parse(body);
     return scoped(req, async (db, a) => {
@@ -289,7 +345,9 @@ export class SuppliesController {
           "select id,item,depot,vendor,qty,received,approved,cents,at,author=current_setting('app.actor')::uuid as mine from purchases order by at desc",
         ),
         entries: await rows(
-          "select id,item,depot,kind,work,purchase,qty,held,cents,at from stock_entries order by at desc",
+          `select e.id,e.item,e.depot,e.kind,e.work,e.purchase,e.qty,e.held,e.cents,e.at,
+ r.correction,undo.original,coalesce(r.reason,undo.reason) reason from stock_entries e
+ left join stock_reversals r on r.original=e.id left join stock_reversals undo on undo.correction=e.id order by e.at desc,e.id`,
         ),
       };
     });

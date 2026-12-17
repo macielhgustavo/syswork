@@ -76,7 +76,7 @@ export function queryFor(f: Filters) {
       );
     case "fuel":
       return report(
-        "Ciclos entre cheios aprovados ou conciliados inteiramente no período, incluindo parciais após o início. Empates e pendências interrompem a série. Desvio contra até 5 ciclos anteriores do veículo (mínimo 3), sem ajuste de carga ou rota.",
+        "Ciclos entre cheios conciliados inteiramente no período, incluindo parciais após o início. Empates e pendências interrompem a série. Desvio contra até 5 ciclos anteriores do veículo (mínimo 3), sem ajuste de carga ou rota.",
         "Placa|Fim do ciclo|Km|Litros|Gasto R$|km/l|R$/km|Desvio %",
         ` select plate, to_char(observed,'YYYY-MM-DD HH24:MI') stamp,distance,volume/1000 liters,amount/100 cost,round(distance*1000.0/volume,3) consumption,round(amount/100/distance,4) rate,case when samples>=3 then round(100*(distance*past_ml/(volume*past_km)-1),1) end delta from bi_fuel f join v on v.id=f.vehicle,p where first_at>=lo and observed<hi order by observed desc,f.id`,
       );

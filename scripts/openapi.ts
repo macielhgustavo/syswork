@@ -1,4 +1,4 @@
-import {notify} from "../packages/intelligence/contracts";
+import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -367,6 +367,7 @@ endpoint("get","/frota/intelligence","Inteligência da frota por período e fili
 endpoint("get","/frota/intelligence/{format}","Exportar PDF ou XLSX",{params:{format:["pdf","xlsx"]},query:biQuery,binary:"application/octet-stream"});
 endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],response:z.looseObject({unread:int})});
 endpoint("post","/frota/signals","Avaliar regras, configurar ou marcar leitura",{request:notify,response:z.looseObject({})});
+endpoint("post","/frota/supplies/reversals","Estornar lançamento avulso com compensação integral",{request:reversal,response:obj({id})});
 endpoint("get","/frota/supplies","Saldos, pedidos e abastecimentos da filial",{response:z.looseObject({fills:z.array(z.looseObject({id}))})});
 endpoint("post","/frota/supplies","Comando de abastecimento, estoque e compras",{request:supply,response:z.looseObject({id})});
 endpoint("get","/frota/supplies/proof/{id}","Comprovante privado",{response:obj({data:s})});

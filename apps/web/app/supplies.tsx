@@ -28,6 +28,9 @@ type Board = {
   entries: (Location & {
     id: string;
     kind: string;
+    original?: string;
+    correction?: string;
+    reason?: string;
     work: string | null;
     purchase: string | null;
     held: number;
@@ -438,16 +441,56 @@ export default function Supplies({ section }: { section: string }) {
                   .map((e) => {
                     const o = d.orders.find((o) => o.id === e.work);
                     return (
-                      <p key={e.id}>
-                        {date(e.at)} · {event[e.kind]} ·{" "}
-                        {Math.abs(e.qty || e.held)} un.{" "}
-                        {e.cents && "× " + money(e.cents)}{" "}
-                        {o && (
-                          <a href={"#/manutencao/" + o.id}>
-                            {o.plate} · {o.title}
-                          </a>
+                      <div key={e.id}>
+                        <p>
+                          {date(e.at)} · {event[e.kind]} ·{" "}
+                          {Math.abs(e.qty || e.held)} un.{" "}
+                          {e.cents && "× " + money(e.cents)}{" "}
+                          {o && (
+                            <a href={"#/manutencao/" + o.id}>
+                              {o.plate} · {o.title}
+                            </a>
+                          )}
+                        </p>
+                        {e.reason ? (
+                          <small>
+                            {e.original ? "Estorno" : "Estornado"} · {e.reason}
+                          </small>
+                        ) : (
+                          admin &&
+                          !e.work &&
+                          !e.purchase &&
+                          ["in", "out"].includes(e.kind) && (
+                            <details>
+                              <summary>Estornar lançamento avulso</summary>
+                              <Action
+                                label="Confirmar estorno integral"
+                                build={(f) => ({
+                                  path: path + "/reversals",
+                                  body: {
+                                    entry: e.id,
+                                    reason: f.get("reason"),
+                                  },
+                                })}
+                              >
+                                <p>
+                                  O saldo disponível mudará em {-e.qty} un. O
+                                  histórico original será mantido.
+                                </p>
+                                <label>
+                                  Motivo do estorno
+                                  <input
+                                    name="reason"
+                                    required
+                                    minLength={5}
+                                    maxLength={300}
+                                  />
+                                </label>
+                              </Action>
+                            </details>
+                          )
                         )}
-                      </p>
+                      </div>
                     );
                   })}
               </details>

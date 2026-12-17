@@ -1143,6 +1143,8 @@ test("Abastecimento: escala, reenvio, anexo privado, sequência financeira e hod
  for(const [index,delta] of [0,100,300].entries()){
  const next=await sendSupply({...f,mutationId:id(),observedAt:new Date().toISOString(),receipt:"BI"+index,km:100020+delta,ml:index===1?20000:80000,full:index!==1},driver)
  await sendSupply({...review,id:next.id,state:"aprovado"})
+ if(index===2)assert.equal((await ok(finance,"frota/intelligence?report=fuel&vehicle="+vehicle+period4())).total,0)
+ await sendSupply({...review,id:next.id},finance)
  }
  const fuel=await ok(finance,"frota/intelligence?report=fuel&vehicle="+vehicle+period4())
  assert.equal(fuel.rows.length,1)
@@ -1215,4 +1217,28 @@ test("BI · alertas pessoais, reprocessamento simultâneo e leitura",async()=>{
  await post({action:"configure",rules:{...list.rules,muted:["cost","groove"]},mutationId:id()})
  assert.ok((await ok(manager,path+"?history=1")).rows.length)
  assert.equal((await ok(other,path)).rows.length,0)
+})
+
+test("BI · estorno concorrente de entrada e saída, repetição, saldo e auditoria",async()=>{
+ const depot=(await sendSupply({kind:"depot",name:"Estorno"})).id
+ const item=(await sendSupply({kind:"item",name:"Rolamento avulso",category:"peca",minimum:0})).id
+ const path=supplyPath+"/reversals", data={depot,item,qty:5,cents:150}
+ const entry=(await sendSupply({...data,kind:"in"})).id
+ const out=(await sendSupply({...data,kind:"out",qty:2})).id
+ const undo={mutationId:id(),entry,reason:"Ajuste da nota"}
+ await fail(finance,path,403,"POST",undo)
+ await fail(other,path,404,"POST",undo)
+ await fail(manager,path,409,"POST",undo)
+ const cmd={...undo,entry:out,mutationId:id()}
+ const [a,b]=await Promise.all([ok(manager,path,"POST",cmd),ok(manager,path,"POST",cmd)])
+ assert.deepEqual(a,b)
+ await fail(manager,path,409,"POST",{...undo,entry:a.id,mutationId:id()})
+ const race=await Promise.all([undo,{...undo,mutationId:id()}].map(x=>request(manager,path,"POST",x)))
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
+ const view=await ok(manager,supplyPath)
+ assert.equal(view.balances.find((b:any)=>b.item===item&&b.depot===depot).qty,0)
+ const events=view.entries.filter((e:any)=>e.item===item)
+ assert.equal(events.length,4)
+ assert.equal(events.reduce((n:number,e:any)=>n+e.qty*e.cents,0),0)
+ assert.equal((await admin.query("select count(*)::int n from audit where action='suprimentos.estorno' and resource=$1",[a.id])).rows[0].n,1)
 })

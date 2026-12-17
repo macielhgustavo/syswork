@@ -139,3 +139,9 @@ export type Inbox = {
   more: boolean;
   last: string | null;
 };
+
+export const reversal = z.strictObject({
+  mutationId: z.uuid(),
+  entry: z.uuid(),
+  reason: z.string().trim().min(5).max(300),
+});
