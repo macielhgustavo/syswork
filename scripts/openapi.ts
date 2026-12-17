@@ -89,7 +89,7 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
       required: true,
       schema: { type: "string", const: "1" },
     });
-  if (!o.public)
+  if (!o.public && !path.startsWith("/platform"))
     parameters.push({
       name: "X-Syswork-Member",
       in: "header",

@@ -7606,16 +7606,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "X-Syswork-Member",
-            "in": "header",
-            "required": false,
-            "description": "Membership esperada. Obrigatório para o cliente de sync.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           }
         ],
         "responses": {
@@ -7660,16 +7650,6 @@
             "schema": {
               "type": "string",
               "const": "1"
-            }
-          },
-          {
-            "name": "X-Syswork-Member",
-            "in": "header",
-            "required": false,
-            "description": "Membership esperada. Obrigatório para o cliente de sync.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
             }
           }
         ],
@@ -8153,16 +8133,6 @@
               "type": "string",
               "const": "1"
             }
-          },
-          {
-            "name": "X-Syswork-Member",
-            "in": "header",
-            "required": false,
-            "description": "Membership esperada. Obrigatório para o cliente de sync.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           }
         ],
         "responses": {
@@ -8215,16 +8185,6 @@
             "name": "branch",
             "in": "path",
             "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Syswork-Member",
-            "in": "header",
-            "required": false,
-            "description": "Membership esperada. Obrigatório para o cliente de sync.",
             "schema": {
               "type": "string",
               "format": "uuid"

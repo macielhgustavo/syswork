@@ -1319,3 +1319,104 @@ test("Alertas · worker sem sessão, roteamento, exclusão mútua e recuperaçã
  assert.equal((await ok(manager,path)).job.failures,0)
  assert.deepEqual(await active(),[{actor:(await ok(owner,"me")).actor}])
 })
+
+test("Plataforma · identidade separada, contrato, onboarding, limite global, suporte e recuperação",async()=>{
+ const path="platform"
+ await fail(owner,path,401)
+ const auth={email:"owner@test.example",password:process.env.DEMO_PASSWORD,code:process.env.TEST_OPERATOR_CODE}
+ const response=await request("",path+"/login","POST",auth)
+ assert.equal(response.status,201)
+ const staff=response.headers.get("set-cookie")!.split(";")[0]
+ await fail("",path+"/login",401,"POST",auth)
+ await fail(staff,"frota/vehicles",401)
+ const send=(input:object)=>ok(staff,path,"POST",{mutationId:id(),...input})
+ const planData={kind:"plan",name:"Teste anual",capacity:2,days:10,monthly:null,intelligence:false,mutationId:id()}
+ const [plan,replay]=await Promise.all([send(planData),send(planData)])
+ assert.deepEqual(plan,replay)
+ await fail(staff,path,409,"POST",{...planData,capacity:99})
+ const next=await send({...planData,mutationId:id(),capacity:4,intelligence:true})
+ assert.equal(next.version,2)
+ const email="responsavel@piloto.example"
+ const create={kind:"create",plan:plan.id,slug:"piloto",email,name:"Operação piloto",unit:"Base piloto"}
+ const client=await send(create)
+ const {tenant,branch}=client
+ const redeem={tenant,branch,name:"Responsável",password:auth.password,token:client.token}
+ const accept="invitations/accept"
+ await fail("",accept,403,"POST",{...redeem,branch:id()})
+ await admin.query("update invitations set expires_at=now() where id=$1",[client.id])
+ await fail("",accept,403,"POST",redeem)
+ const fresh=await send({kind:"invite",tenant,branch,email})
+ const signup={...redeem,token:fresh.token}
+ await ok("",accept,"POST",signup)
+ await fail("",accept,403,"POST",signup)
+ await fail(staff,path,403,"POST",{kind:"invite",tenant,branch,email,mutationId:id()})
+ const user=await login(email)
+ await fail(user,path,401)
+ await fail(staff,path,403,"POST",{kind:"unit",tenant,name:"Filial inválida",email:"admin@rotaazul.example",mutationId:id()})
+ const unit=await send({kind:"unit",tenant,name:"Filial teste",email})
+ await ok("","invitations/accept","POST",{...redeem,branch:unit.branch,token:unit.token})
+ const state={kind:"unitState",tenant,branch:unit.branch,reason:"Teste de isolamento"}
+ await send({...state,active:false})
+ assert.equal((await ok(user,"me")).memberships.length,1)
+ await send({...state,active:true})
+ assert.equal((await ok(user,"me")).memberships.length,2)
+ await admin.query("update subscriptions set trial_end=now()-interval '1 second' where tenant=$1",[tenant])
+ await fail(user,"me",401)
+ await admin.query("update subscriptions set trial_end=now()+interval '10 days' where tenant=$1",[tenant])
+ await fail(user,"frota/intelligence?report=fleet"+period4(),403)
+ await fail(manager,"activation",403)
+ const vehicle=(n:number)=>newVehicle("TMP5A0"+n)
+ const batch={kind:"vehicles",rows:[vehicle(1),vehicle(2),vehicle(3)],mutationId:id()}
+ await fail(user,"activation",409,"POST",batch)
+ assert.equal((await ok(user,"frota/vehicles")).rows.length,0)
+ const r=await Promise.all([1,2,3].map(n=>request(user,"frota/vehicles","POST",vehicle(n))))
+ assert.deepEqual(r.map(x=>x.status).sort(),[201,201,409])
+ assert.equal((await ok(user,"activation")).contract.used,2)
+ const otherBranch=(await ok(user,"me")).memberships.find((x:any)=>x.unit==="Filial teste")
+ const visitor=await login(email)
+ const switchRes=await request(visitor,"switch","POST",{member:otherBranch.id})
+ assert.equal(switchRes.status,201)
+ const newCookie=switchRes.headers.get("set-cookie")!.split(";")[0]
+ assert.equal((await ok(newCookie,"frota/vehicles")).rows.length,0)
+ await fail(newCookie,"frota/vehicles",409,"POST",vehicle(4))
+ assert.equal((await ok(manager,"frota/vehicles")).rows.some((v:any)=>v.plate.startsWith("TMP5A")),false)
+ const reason="Solicitação verificada pelo gestor"
+ await ok(user,"activation","POST",{kind:"support",reason,minutes:15,mutationId:id()})
+ const grant=(await ok(user,"activation")).grants[0].id
+ const diagnosis={kind:"diagnosis",grant,tenant,reason}
+ assert.deepEqual(Object.keys((await send(diagnosis)).counts).sort(),["conflicts","failures"])
+ await fail(staff,path,403,"POST",{...diagnosis,tenant:(await ok(owner,"me")).tenant,mutationId:id()})
+ await ok(user,"activation","POST",{kind:"stop",id:grant,mutationId:id()})
+ await fail(staff,path,403,"POST",{...diagnosis,mutationId:id()})
+ await ok(user,"activation","POST",{kind:"support",reason,minutes:5,mutationId:id()})
+ const expired=(await ok(user,"activation")).grants[0].id
+ await admin.query("update support_grants set expires_at=now() where id=$1",[expired])
+ await fail(staff,path,403,"POST",{...diagnosis,grant:expired,mutationId:id()})
+ const suggestion=await ok(user,"frota/catalog/brands","POST",{name:"Teste homologado"})
+ const visible=async()=> (await ok(manager,"frota/catalog")).brands.some((v:any)=>v.id===suggestion.id)
+ assert.equal(await visible(),false)
+ await send({kind:"moderate",id:suggestion.id,approve:true,reason})
+ assert.equal(await visible(),true)
+ const contract={kind:"contract",tenant,revision:1,status:"suspensa",reason,plan:next.id}
+ await send(contract)
+ await fail(user,"me",401)
+ await fail("", "login",403,"POST",{email,password:auth.password})
+ await send({...contract,status:"ativa",revision:2})
+ await fail(user,"me",401)
+ const back=await login(email)
+ await ok(back,"frota/intelligence?report=fleet"+period4())
+ const second=await login(email)
+ const device=(await ok(back,"activation/devices")).find((x:any)=>!x.current)
+ await ok(back,"activation/revoke","POST",{id:device.id})
+ await fail(second,"me",401)
+ const key=await ok(back,"activation/key","POST",{password:auth.password})
+ const reset={token:key.token,password:id()}
+ await ok("","activation/recover","POST",reset)
+ await fail("","activation/recover",403,"POST",reset)
+ await fail(back,"me",401)
+ const log=(await ok(staff,path)).events
+ assert.equal(log.filter((x:any)=>x.kind==="contract").length,2)
+ assert.equal(JSON.stringify(log).includes(fresh.token),false)
+ await ok(staff,path+"/logout","POST",{})
+ await fail(staff,path,401)
+})
