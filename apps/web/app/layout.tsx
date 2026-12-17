@@ -1,6 +1,7 @@
 import "@fontsource-variable/geist";
 import "./style.css";
 import "./operations.css";
+import "./system.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Syswork · Gestão operacional",

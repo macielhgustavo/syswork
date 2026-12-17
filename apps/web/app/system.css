@@ -1,0 +1,74 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("../");
+:root{
+ --bg:#f2f5f9;--text:#12263e;--muted:#53657b;--line:#d9e2ec;--primary:#095fc5;--soft:#e5f0ff;--side:#0b1c31;
+ --signal:#007756;--critical:#bd302f;--warning:#965100;--radius:14px;--tab:ui-monospace,'SFMono-Regular',Consolas,monospace;--shadow:0 2px 3px #14294505;
+}
+:root[data-theme=dark]{
+ --bg:#081423;--panel:#101f32;--text:#edf5ff;--muted:#a6b9d0;--line:#283e57;--primary:#72b7ff;--soft:#18385d;--side:#071120;
+ --signal:#51dfb4;--critical:#ff9893;--warning:#ffcd7a;
+}
+@theme inline{
+ --color-surface:var(--panel);--color-ink:var(--text);--color-brand:var(--primary);--color-subtle:var(--muted);
+}
+.swDialog{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);width:min(530px,94vw);max-height:90dvh;overflow:auto;left:50%;top:12%;transform:translateX(-50%);padding:22px;box-shadow:0 18px 72px #00193235}
+.swDialog [data-slot=dialog-close]{padding:6px;min-height:32px}
+.swDialog [data-slot=dialog-close] svg{width:16px}
+.instrument{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(335px,1fr);gap:18px;align-items:start;--paper:#edf3f9;--axis:#ccdae9;--tone:var(--primary);font-variant-numeric:tabular-nums}
+[data-theme=dark] .instrument,.instrument[data-skin=night]{--paper:#0a1829;--axis:#233953}
+.instrument.expanded{position:fixed;inset:0;z-index:45;background:var(--bg);padding:18px;overflow:auto}
+.instrument .mapPlot,.instrument .desk .panel{padding:0;overflow:hidden}
+.plotHead,.keyRow,.north,.plotHead h2,.zoomRack,.keyRow span{display:flex;align-items:center;gap:8px}
+.plotHead{padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.instrument h2{font-size:16px;letter-spacing:-.02em;line-height:1.45;margin:0}
+.plotHead h2{margin-right:auto}
+.plotHead h2 svg{color:var(--primary)}
+.plotHead select{font-size:13px;width:auto}
+.chartWell{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(var(--axis) .9px,transparent 1.1px) center/17px 17px,var(--paper)}
+.blueprint{width:100%;height:clamp(510px,65vh,760px);display:block;user-select:none}
+.expanded .blueprint{height:calc(100dvh - 172px)}
+.north,.probe,.zoomRack{position:absolute;z-index:2;font-size:12px;color:var(--muted);font-weight:600}
+.north{left:16px;top:17px}
+.zoomRack{left:15px;bottom:16px;gap:3px;padding:4px;background:var(--panel);border-radius:10px;border:1px solid var(--line)}
+.zoomRack small{padding-inline:6px}
+.probe{right:12px;bottom:16px;background:var(--text);color:var(--panel);border-radius:7px;padding:9px;pointer-events:none}
+.fleet .blueprint .slot{cursor:pointer;outline:none}
+.instrument .ok{--tone:var(--signal)}.instrument .atencao{--tone:var(--warning)}.instrument .critico{--tone:var(--critical)}.instrument .none{--tone:#76889d}.instrument .free{--tone:#879ab0}
+.blueprint .leader rect{fill:var(--panel);stroke:var(--axis)}
+.leader text{font-family:var(--tab);font-weight:550;fill:var(--text)}
+.leader text:first-of-type{font:650 12px 'Geist Variable',sans-serif;fill:var(--muted)}
+.blueprint .halo{fill:transparent;stroke:transparent;stroke-width:2.4}
+.blueprint .tireGroup.on .halo,.blueprint .tireGroup:hover .halo,.blueprint .slot:focus-visible .halo{stroke:var(--primary);fill:var(--soft)}
+.tireGroup.on .leader rect,.tireGroup:hover .leader rect,.tireGroup:has(:focus-visible) .leader rect{stroke:var(--primary);fill:var(--soft);stroke-width:2}
+.tireGroup:has(:focus-visible) .leader rect{stroke-dasharray:5 2}
+.axleId rect{fill:#14253c}.axleId text{font-size:11px;font-weight:600;fill:white}
+.keyRow{padding:16px;flex-wrap:wrap;justify-content:space-around;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.keyRow i{height:8px;width:8px;background:var(--tone);border-radius:50%}
+.desk,.diag,.instrument .desk .panel{display:grid;gap:14px;min-width:0}
+.instrument .desk .panel{padding:19px}
+.desk h2{border-bottom:1px solid var(--line);padding-bottom:12px}
+.levelTag{color:var(--tone);background:color-mix(in srgb,var(--tone) 9%,var(--panel));font-size:12px;font-weight:650;border-radius:20px;padding:5px 11px}
+.serial{font:650 25px var(--tab);letter-spacing:-.04em;margin-bottom:-10px}
+.diag p,.diag small,.desk p{color:var(--muted);font-size:13px;line-height:1.5}
+.diag details{border-top:1px solid var(--line);padding-top:12px}
+.diag summary{cursor:pointer;font-size:13px;font-weight:600}
+.diag details p{margin-top:12px}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:14px}.readout b{display:block;margin-top:3px;font-size:16px}
+.rubberCut,.preview{background:var(--bg);border-radius:10px;padding:12px;line-height:1.6}
+.rubberCut svg{display:block;width:100%;max-height:118px}
+.instrument[data-skin=night] .chartWell{--text:#e1f0ff;--panel:#14273d;--muted:#aac1d6;--primary:#65c3ff;--soft:#1a4166;--critical:#ff8880;--signal:#39dbb0;--warning:#ffcf68;background-image:linear-gradient(var(--axis) 1px,transparent 1px),linear-gradient(90deg,var(--axis) 1px,transparent 1px);background-size:36px 36px}
+.instrument[data-skin=plan] .frame *{stroke:#4484be;fill:#dbeaf8;stroke-width:.85}
+.instrument[data-skin=plan] .chartWell{background:#fff}
+.instrument[data-skin=plan] .rubber *{fill:#e4f2ff;stroke:var(--tone)}
+@media(prefers-reduced-motion:no-preference){.slot rect,.slot path,.leader rect{transition:fill .2s,stroke .2s}.routeLine{animation:dash 1s linear infinite}@keyframes dash{to{stroke-dashoffset:-24}}}
+@media(max-width:1100px){.instrument{grid-template-columns:100%}.blueprint{height:auto;aspect-ratio:6/7}.instrument.expanded{padding:6px}.expanded .blueprint{height:auto}}
+@media(max-width:620px){.chartWell{padding:22px 0 56px}.north{font-size:10px;top:7px}.zoomRack{bottom:8px}.plotHead{padding:10px}.plotHead select{width:124px}.plotHead h2{font-size:14px}.probe{display:none}.keyRow{gap:10px}.instrument .desk .panel{padding:15px}}
+.instrument .mapPlot{display:block;min-width:0;min-height:0;width:auto;background:var(--panel);height:auto}
+.instrument .diag,.instrument .keyRow span{background:none;color:var(--text)}
+.instrument .blueprint .slot{outline:none}.tireGroup{cursor:pointer}
+
+.pickSummary{display:none}
+@media(max-width:1100px){.pickSummary{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;font-size:13px;gap:8px;flex-wrap:wrap}}
+.instrument.expanded .desk{max-height:calc(100dvh - 36px);overflow:auto}
+@media(max-width:1100px){.instrument.expanded .desk{max-height:none}}

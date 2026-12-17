@@ -1,7 +1,7 @@
 name: Android APK de teste
 on:
   push:
-    branches: ["feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
+    branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
     paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 permissions:
@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 45
     env:
       CI: "true"
-      EXPO_PUBLIC_API_URL: ${{ github.ref_name == 'integration/bloco-02' && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
+      EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
