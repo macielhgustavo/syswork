@@ -4,7 +4,7 @@ import {
   tread,
   paints,
   arrange,
-} from "../../../packages/domain/vehicle-art";
+} from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";

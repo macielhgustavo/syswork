@@ -186,3 +186,30 @@ test("Combustível · registro, aprovação e conciliação na escala", async ({
     page.getByText("0 intervalos entre tanques cheios"),
   ).toBeVisible();
 });
+
+test("Central e mapa · leitura por placa, navegação recolhida e alvo móvel", async ({
+  page,
+}) => {
+  await login(page);
+  const select = page.getByLabel("Veículo do gráfico de sulcos");
+  await select.selectOption({ label: "RTA1B23" });
+  await expect(
+    page.locator(".depthPlot a").filter({ hasText: "2DI" }),
+  ).toBeVisible();
+  const nav = page.getByRole("navigation");
+  await page.getByRole("button", { name: "Recolher navegação" }).click();
+  await expect(
+    nav.getByRole("link", { name: "Veículos", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Expandir navegação" }).click();
+  await nav.getByRole("link", { name: "Veículos", exact: true }).click();
+  await page.getByLabel("Buscar veículo").fill("rta1b");
+  await expect(page.locator(".vehicleCard")).toHaveCount(1);
+  await page.locator(".vehicleCard").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Escolher posição do pneu").selectOption("1E");
+  await expect(page.locator("#slotDetail")).toContainText("Posição 1E");
+  await expect(
+    page.locator(".slot[aria-pressed=true]").first(),
+  ).toHaveAccessibleName(/Posição 1E/);
+});

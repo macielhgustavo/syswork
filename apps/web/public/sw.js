@@ -1,7 +1,8 @@
-const CACHE = "syswork-shell-v1";
+const CACHE = "syswork-shell-v2";
 const asset = (p) =>
   p.startsWith("/_next/static/") ||
   [
+    "/syswork.webp",
     "/oficina.jpg",
     "/icon-192.png",
     "/icon-512.png",
@@ -17,6 +18,7 @@ self.addEventListener("install", (event) => {
           "/manifest.webmanifest",
           "/icon-192.png",
           "/icon-512.png",
+          "/syswork.webp",
           "/oficina.jpg",
         ]),
       )

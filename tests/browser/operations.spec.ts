@@ -11,7 +11,7 @@ async function login(browser: Browser, user: string) {
     .getByLabel("Senha", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await button(page, "Entrar");
-  await expect(page.locator(".navGroup")).toBeVisible();
+  await expect(page.getByRole("navigation",{name:"Navegação principal"})).toBeVisible();
   return page;
 }
 const button = (p: Page, name: string) =>

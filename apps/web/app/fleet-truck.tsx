@@ -22,7 +22,7 @@ import {
   chassis,
   paints,
   tread,
-} from "../../../packages/domain/vehicle-art";
+} from "./materials";
 import { can } from "../../../packages/domain";
 import { useWork, useRead } from "../lib/context";
 import {
@@ -100,8 +100,8 @@ function Reading({ t }: { t: Tire }) {
         >
           <defs>
             <linearGradient id="compound" x2="0%" y2="100%">
-              <stop stopColor="#425772" />
-              <stop offset="1" stopColor="#0a1829" />
+              <stop stopColor="#36404b" />
+              <stop offset="1" stopColor="#171d24" />
             </linearGradient>
           </defs>
           <path
@@ -111,9 +111,18 @@ function Reading({ t }: { t: Tire }) {
           {Array.from({ length: 10 }, (_, i) => (
             <path
               key={i}
-              stroke="#71849b"
+              stroke="#515a64"
               fill="none"
               d={`M${15 + i * 30} 78l14 -6 12 6`}
+            />
+          ))}
+          {Array.from({ length: 6 }, (_, i) => (
+            <path
+              key={"ply" + i}
+              d={`M26 ${87 + i * 2}Q33 ${75 + i * 2} 58 ${75 + i * 2}H262Q287 ${75 + i * 2} 294 ${87 + i * 2}`}
+              stroke={i % 2 ? "#465360" : "#637283"}
+              strokeWidth=".7"
+              fill="none"
             />
           ))}
           <path
@@ -189,7 +198,7 @@ function Reading({ t }: { t: Tire }) {
 function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
   const t = p.tire;
   return (
-    <div className={"diag " + state(t)}>
+    <div className={"diag " + state(t)} key={p.code}>
       <div className="flex items-center justify-between">
         <b>Posição {p.code}</b>
         <span className="levelTag">{labels[state(t)]}</span>
@@ -458,14 +467,10 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                         opacity={p.tire ? 1 : 0.2}
                         dangerouslySetInnerHTML={{ __html: tread }}
                       />
-                      <rect
-                        x={4}
-                        y={TH / 2 - 3}
-                        width={TW - 8}
-                        height={6}
-                        rx={3}
-                        fill="var(--tone)"
-                        stroke="#071628"
+                      <path
+                        d={`M7 1H${TW - 7}`}
+                        stroke="var(--tone)"
+                        strokeWidth={3}
                       />
                       <rect
                         width={TW}
@@ -482,14 +487,14 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
                     stroke="var(--tone)"
                     opacity={inner ? 0.6 : 1}
-                    strokeWidth="1.5"
+                    strokeWidth="1.2"
                     fill="none"
                   />
                   <g
                     className="leader"
                     transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
                   >
-                    <rect x={-50} y={-22} rx={8} width={100} height={44} />
+                    <rect x={-50} y={-22} rx={4} width={100} height={44} />
                     <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
                     <text x={-25} y={-4}>
                       {p.code}
@@ -515,10 +520,48 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                   d={`M${point(from.code).join(" ")} Q300 ${Math.min(a.y, b.y) - 55} ${point(code).join(" ")}`}
                   fill="none"
                   stroke="var(--primary)"
-                  strokeWidth={4}
+                  strokeWidth={2.6}
                   strokeDasharray="7 5"
                   className="routeLine"
                 />
+                {target && (
+                  <path
+                    d={`M${point(code).join(" ")} Q300 ${Math.max(a.y, b.y) + 110} ${point(from.code).join(" ")}`}
+                    stroke="var(--primary)"
+                    opacity=".75"
+                    fill="none"
+                    strokeWidth="2"
+                    strokeDasharray="5 5"
+                    className="routeLine"
+                  />
+                )}
+                {!reduce && (
+                  <g key={from.code + code}>
+                    {[false, ...(target ? [true] : [])].map((reverse) => (
+                      <g key={String(reverse)}>
+                        <animateMotion
+                          dur="0.85s"
+                          repeatCount="2"
+                          path={`M${point(reverse ? code : from.code).join(" ")} Q300 ${reverse ? Math.max(a.y, b.y) + 110 : Math.min(a.y, b.y) - 55} ${point(reverse ? from.code : code).join(" ")}`}
+                        />
+                        <circle
+                          r={6}
+                          fill="var(--primary)"
+                          stroke="white"
+                          strokeWidth={1.6}
+                        >
+                          <animate
+                            attributeName="opacity"
+                            dur=".85s"
+                            values="0;1;1;0"
+                            repeatCount="2"
+                            fill="freeze"
+                          />
+                        </circle>
+                      </g>
+                    ))}
+                  </g>
+                )}
                 <circle
                   cx={b.x + 18}
                   cy={b.y + 45}
@@ -556,9 +599,24 @@ export function TruckMap({ data }: { data: VehicleMap }) {
           )}
         </div>
         <div className="pickSummary">
-          <b>
-            {selected.code} · {target?.fire_number ?? "Livre"}
-          </b>{" "}
+          <select
+            aria-label={
+              origin
+                ? "Escolher posição de destino"
+                : "Escolher posição do pneu"
+            }
+            value={code}
+            onChange={(e) => {
+              const p = positions.find((p) => p.code === e.target.value);
+              if (p) choose(p);
+            }}
+          >
+            {positions.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.code} · {p.tire?.fire_number ?? "Livre"}
+              </option>
+            ))}
+          </select>{" "}
           {origin ? "Destino do rodízio" : metric(target, "Sulcos")}{" "}
           <button
             onClick={() =>
@@ -595,7 +653,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                   <RotateCcw size={15} /> Cancelar
                 </button>
               </div>
-              <p>{active.fire_number} · Selecione o destino no mapa.</p>
+              <p>
+                {selected === from
+                  ? active.fire_number + " · Selecione o destino no mapa."
+                  : "Prévia da movimentação · confira as posições antes de confirmar."}
+              </p>
               {selected !== from && (
                 <Action
                   label="Confirmar rodízio"

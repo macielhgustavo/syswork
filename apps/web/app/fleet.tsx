@@ -27,7 +27,12 @@ import {
   Gauge,
 } from "lucide-react";
 import { can } from "../../../packages/domain";
-import { axleLayouts, tireStatuses } from "../../../packages/domain/frota";
+import { arrange, paints, chassis, tread } from "./materials";
+import {
+  positionsOf,
+  axleLayouts,
+  tireStatuses,
+} from "../../../packages/domain/frota";
 import { Busy, Empty } from "../../../packages/ui";
 import { useRead, useWork } from "../lib/context";
 import {
@@ -51,17 +56,27 @@ import Registry from "./registry";
 
 export const fleetGroups = [
   {
-    label: "TRANSPORTADORA",
+    label: "Operação",
     items: [
       ["painel", "Central", LayoutDashboard],
       ["veiculos", "Veículos", Truck],
       ["motoristas", "Motoristas", ContactRound],
       ["inspecoes", "Inspeções", ClipboardCheck],
+      ["pneus", "Pneus", CircleDot],
+    ],
+  },
+  {
+    label: "Suprimentos e manutenção",
+    items: [
       ["manutencao", "Manutenção", Wrench],
       ["abastecimentos", "Abastecimentos", Fuel],
       ["estoque", "Estoque", Warehouse],
       ["compras", "Compras", ShoppingCart],
-      ["pneus", "Pneus", CircleDot],
+    ],
+  },
+  {
+    label: "Gestão",
+    items: [
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
       ["members", "Equipe", UsersRound],
@@ -128,11 +143,30 @@ export default function Fleet({
   );
 }
 
+// Silhuetas de configuração, sem inferir a ocupação das posições.
+function layoutImage(layout: string) {
+  const { spots, height } = arrange(layout, positionsOf(layout, 0));
+  const wheels = Array.from(
+    spots.values(),
+    ({ x, y }) => `<g transform="translate(${x} ${y})">${tread}</g>`,
+  ).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${height} 340"><defs>${paints}</defs><g transform="translate(0 470) rotate(-90)">${chassis(layout)}${wheels}</g></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+const drawings = Object.fromEntries(
+  Object.keys(axleLayouts).map((k) => [k, layoutImage(k)]),
+);
 function Vehicles() {
   const { me, online } = useWork();
   const { data, error } = useRead<Rows<Vehicle>>("frota/vehicles");
   const [adding, setAdding] = useState(false);
-  const rows = data?.rows ?? [];
+  const [search, setSearch] = useState("");
+  const rows = (data?.rows ?? []).filter((v) =>
+    [v.plate, v.brand, v.model, axleLayouts[v.axle_layout]?.label]
+      .join(" ")
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
   return (
     <>
       <div className="pageHead">
@@ -144,16 +178,25 @@ function Vehicles() {
           <h1>Veículos</h1>
           <p>Abra uma placa para conferir os eixos ou atualizar o hodômetro.</p>
         </div>
-        {can(me.role, "fleet_admin") && (
-          <button
-            className="primary"
-            disabled={!online}
-            onClick={() => setAdding(!adding)}
-          >
-            <Plus size={16} />
-            {adding ? "Cancelar" : "Novo veículo"}
-          </button>
-        )}
+        <div className="vehicleTools">
+          <input
+            type="search"
+            aria-label="Buscar veículo"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Placa, marca ou modelo"
+          />
+          {can(me.role, "fleet_admin") && (
+            <button
+              className="primary"
+              disabled={!online}
+              onClick={() => setAdding(!adding)}
+            >
+              <Plus size={16} />
+              {adding ? "Cancelar" : "Novo veículo"}
+            </button>
+          )}
+        </div>
       </div>
       {adding && (
         <section className="panel formPanel">
@@ -223,7 +266,11 @@ function Vehicles() {
       ) : !data ? (
         <Busy />
       ) : !rows.length ? (
-        <Empty>Não há veículos nesta filial.</Empty>
+        <Empty>
+          {search
+            ? "Nenhum veículo encontrado. Revise a busca."
+            : "Não há veículos nesta filial."}
+        </Empty>
       ) : (
         <div className="fleetGrid">
           {rows.map((v) => (
@@ -233,10 +280,15 @@ function Vehicles() {
               href={"#/painel/" + v.id}
             >
               <div className="panelHead">
-                <Truck size={23} />
                 <strong>{v.plate}</strong>
                 <ChevronRight size={18} />
               </div>
+              <img
+                className="vehicleDrawing"
+                alt=""
+                loading="lazy"
+                src={drawings[v.axle_layout]}
+              />
               <p>
                 {axleLayouts[v.axle_layout]?.label} · {v.mounted} montados
               </p>

@@ -1,0 +1,915 @@
+/* Crystal Blue · acabamento comum às duas operações */
+:root {
+  --radius: 10px;
+  --control: 7px;
+  --space: 18px;
+  --shadow: none;
+  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+body {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.shell aside {
+  padding: 16px 13px 12px;
+  background: var(--side);
+  overflow: hidden;
+}
+.shell .sideTop {
+  height: 52px;
+  padding: 0 6px 10px;
+  flex-shrink: 0;
+}
+.brand {
+  font-size: 23px;
+  letter-spacing: -0.055em;
+  font-weight: 630;
+  gap: 8px;
+}
+.brandmark {
+  background: #0b1c31;
+  width: 32px;
+  height: 39px;
+  position: relative;
+  border-radius: 6px;
+}
+.brandmark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/syswork.webp") 51% 50%/98px auto no-repeat;
+  mix-blend-mode: screen;
+}
+.shell .brandmark {
+  background: none;
+}
+.shell .org {
+  padding: 13px 6px;
+  margin: 0 0 20px;
+  background: none;
+  border: none;
+  border-block: 1px solid #ffffff19;
+  border-radius: 0;
+}
+.shell .orgIcon {
+  background: none;
+  color: #9db9d2;
+  width: 27px;
+}
+.shell .org b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.shell .org small {
+  margin-top: 3px;
+}
+.shell nav {
+  scrollbar-width: thin;
+  scrollbar-color: #355066 transparent;
+}
+.shell .navGroup {
+  margin: 0 0 20px;
+}
+.shell .navGroup > small {
+  text-transform: uppercase;
+  font:
+    560 10px "Geist Variable",
+    sans-serif;
+  letter-spacing: 0.09em;
+  margin: 0 10px 7px;
+  color: #95abc2;
+}
+.shell .navGroup a {
+  position: relative;
+  color: #c1cfde;
+  font-weight: 460;
+  min-height: 38px;
+  padding: 8px 11px;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.shell .navGroup a svg {
+  width: 17px;
+  stroke-width: 1.6;
+  flex: none;
+}
+.shell .navGroup a:hover {
+  background: #ffffff0d;
+  color: white;
+}
+.shell .navGroup a.active {
+  background: #173a57;
+  color: white;
+  box-shadow: none;
+  font-weight: 570;
+}
+.shell .navGroup a.active::before {
+  content: "";
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  background: #72b7ff;
+  border-radius: 2px;
+}
+.shell .navGroup a.active svg {
+  color: #a7d5ff;
+}
+.shell .sideIcon {
+  border: 0;
+  background: none;
+  color: #b0c3d8;
+}
+.shell .sideIcon:hover {
+  background: #ffffff13;
+}
+.shell .navGroup a:focus-visible {
+  outline: 2px solid #a7d5ff;
+  outline-offset: -2px;
+}
+.shell.collapsed:not(.mobileOpen) .org {
+  padding-inline: 0;
+}
+.shell.collapsed:not(.mobileOpen) .navGroup {
+  border-bottom: 1px solid #ffffff1f;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+.shell header:not(article header) {
+  height: 59px;
+}
+.shell .content {
+  padding-top: 25px;
+}
+.shell
+  :is(
+    .panel,
+    .metric,
+    .opList,
+    .opDetail,
+    .opRecord,
+    .opNumbers,
+    .opForm,
+    .tile,
+    .vehicleCard
+  ) {
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+.shell h1,
+.login h1 {
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  font-size: clamp(26px, 2.25vw, 36px);
+}
+.shell h2 {
+  font-weight: 610;
+  letter-spacing: -0.022em;
+  font-size: 17px;
+}
+.shell :is(input, select, textarea, button, .button),
+.login :is(input, button) {
+  border-radius: var(--control);
+  box-shadow: none;
+}
+.shell :is(input, select, textarea):not([type="checkbox"], [type="radio"]),
+.login input {
+  font: inherit;
+  font-weight: 450;
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--text);
+  min-height: 39px;
+}
+.shell :is(input, select, textarea):hover,
+.login input:hover {
+  border-color: var(--muted);
+}
+:is(.shell, .login) :is(input, select, textarea):focus-visible {
+  border-color: var(--primary);
+  outline: 3px solid color-mix(in srgb, var(--primary) 18%, transparent);
+  outline-offset: 0;
+}
+.shell :is(button, .button) {
+  font-weight: 540;
+}
+.shell table {
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.shell th {
+  font-weight: 550;
+  color: var(--muted);
+  background: var(--bg);
+  text-align: left;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+.shell tbody tr:hover {
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+}
+.shell .empty {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  padding-block: 24px;
+}
+.shell .command .strip {
+  border: 1px solid var(--line);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.command .strip > div {
+  padding: 16px 19px;
+  border-inline-start: 1px solid var(--line);
+  align-content: start;
+}
+.command .strip > div:first-child {
+  border: 0;
+}
+.command .strip a {
+  text-decoration: none;
+  font-weight: 560;
+  font-size: 13px;
+}
+.command .strip strong {
+  font-size: clamp(22px, 1.9vw, 31px);
+}
+.command .strip small,
+.command .pulse span {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.command .pulse {
+  padding: 0;
+  overflow: hidden;
+}
+.command .pulse a {
+  padding: 15px 18px;
+}
+.command .pulse b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.command .pulse svg {
+  stroke-width: 1.6;
+}
+.command .commandGrid {
+  gap: 16px;
+}
+.instrument .chartWell {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 49.9%,
+      var(--axis) 50%,
+      transparent 50.1%
+    ),
+    var(--paper);
+}
+.instrument .chartWell:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, var(--axis) 0 1px, transparent 1px 36px),
+    repeating-linear-gradient(90deg, var(--axis) 0 1px, transparent 1px 36px);
+  opacity: 0.27;
+  pointer-events: none;
+}
+.instrument .blueprint {
+  position: relative;
+}
+.instrument .leader text {
+  font-family: "Geist Variable", sans-serif;
+  font-weight: 580;
+  letter-spacing: 0.01em;
+}
+.instrument .leader text:first-of-type {
+  font-size: 11px;
+}
+.instrument .leader,
+.instrument .tireGroup {
+  cursor: pointer;
+}
+.instrument .leader rect {
+  stroke-width: 0.85px;
+}
+.instrument .tireGroup.on .leader rect {
+  stroke-width: 1.6;
+  stroke: var(--primary);
+}
+.instrument .tireGroup.on .leader text {
+  fill: var(--primary);
+}
+.instrument .axleId rect {
+  fill: #233547;
+}
+.instrument .axleId text {
+  font-size: 10px;
+  font-weight: 500;
+}
+.instrument .serial {
+  font:
+    620 27px "Geist Variable",
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+.instrument .readout {
+  gap: 0;
+  border-block: 1px solid var(--line);
+}
+.instrument .readout > div {
+  padding: 10px 0;
+}
+.instrument .readout > div:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+.instrument .readout b {
+  font-weight: 570;
+}
+.instrument .diag details {
+  padding-top: 10px;
+}
+.instrument .desk .panel {
+  gap: 12px;
+}
+.instrument .desk h2 {
+  font-size: 15px;
+}
+.instrument .diag {
+  gap: 12px;
+}
+.instrument .levelTag {
+  border-radius: 5px;
+}
+.instrument .keyRow {
+  font-size: 11.5px;
+}
+.instrument .blueprint .rubber {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (min-width: 781px) {
+  .shell {
+    transition: grid-template-columns 0.24s var(--ease);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .navGroup a,
+  .shell .navGroup svg,
+  .shell :is(button, .button, input, textarea, select),
+  .shell tbody tr,
+  .shell .vehicleCard,
+  .shell .tireRow,
+  .instrument .rubber,
+  .instrument .leader rect {
+    transition:
+      background-color 0.17s,
+      color 0.17s,
+      border-color 0.16s,
+      transform 0.2s var(--ease),
+      stroke 0.2s,
+      fill 0.18s;
+  }
+  .instrument .tireGroup:hover .rubber {
+    transform: scale(1.035);
+  }
+  .shell .navGroup a:hover svg {
+    transform: translateX(1.5px);
+  }
+  .shell .diag,
+  .shell.mobileOpen aside,
+  .swDialog {
+    animation: appear 0.2s var(--ease);
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 920px) {
+  .command .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .command .strip > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .command .strip > div:nth-child(odd) {
+    border-left: 0;
+  }
+}
+@media (max-width: 780px) {
+  .shell .content {
+    padding: 18px 14px 64px;
+  }
+  .shell.mobileOpen .navGroup a {
+    min-height: 43px;
+  }
+  .command .strip > div {
+    padding: 13px;
+  }
+  .command .strip strong {
+    font-size: 20px;
+  }
+  .command .strip small {
+    font-size: 11px;
+  }
+  .shell h1 {
+    font-size: 26px;
+  }
+  .shell :is(input, textarea, select):not([type="checkbox"], [type="radio"]) {
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .instrument .plotHead select {
+    font-size: 13px !important;
+  }
+  .shell.mobileOpen aside {
+    width: min(280px, 88vw);
+  }
+}
+.brandmark::before {
+  filter: brightness(1.55);
+}
+.shell .content .pageHead {
+  margin-bottom: 20px;
+}
+.shell .central .pageHead p {
+  margin-bottom: 0;
+}
+.shell .central .panel {
+  padding: 19px 21px;
+}
+.shell .central .strip,
+.shell .central .pulse {
+  padding: 0;
+}
+.central .commandGrid {
+  grid-template-columns: minmax(0, 1.52fr) minmax(305px, 1fr);
+}
+.central .commandGrid > .panel {
+  min-width: 0;
+  margin: 0;
+}
+.central .commandGrid > .panel > p {
+  margin-bottom: 12px;
+}
+.central .commandGrid a {
+  font-size: 13px;
+}
+.central .depthProfile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.profileHead,
+.profileFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shell .profileHead select {
+  max-width: 128px;
+  font-size: 13px !important;
+  font-weight: 580 !important;
+}
+.profileHead h2 small {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+}
+.depthPlot {
+  margin: 38px 0 39px 24px;
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  align-items: stretch;
+  min-height: 130px;
+  flex: 1;
+  gap: 3px;
+}
+.depthPlot .gridMark,
+.depthPlot .limit {
+  position: absolute;
+  inset-inline: 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  text-indent: -22px;
+  line-height: 0;
+  pointer-events: none;
+}
+.depthPlot .limit {
+  border-color: var(--critical);
+  opacity: 0.65;
+  z-index: 1;
+}
+.command .depthPlot a,
+.command .depthPlot a:is(:focus-visible, :hover) {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  max-width: 54px;
+  border: none;
+  padding: 0;
+}
+.depthPlot a span {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 62%;
+  max-width: 32px;
+  background: var(--primary);
+  border-radius: 4px 4px 0 0;
+}
+.depthPlot [data-level="critico"] {
+  background: var(--critical);
+}
+.depthPlot [data-level="atencao"] {
+  background: var(--warning);
+}
+.depthPlot b,
+.depthPlot small {
+  position: absolute;
+  white-space: nowrap;
+}
+.depthPlot b {
+  top: -21px;
+  font-weight: 590;
+  font-size: 12px;
+}
+.depthPlot a small {
+  bottom: -22px;
+  font: 500 11px var(--tab);
+}
+.profileFoot {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+.command .profileFoot a {
+  color: var(--primary);
+  font-weight: 600;
+  min-height: 26px;
+  border: 0;
+  gap: 4px;
+}
+.bottomStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 16px;
+}
+.bottomStats .panel {
+  margin: 0;
+}
+.central .bottomStats .spend {
+  display: block;
+}
+.central .bottomStats .spend strong {
+  font-size: 24px;
+}
+.command .spend .comparison {
+  margin: 8px 0;
+}
+.inventoryViz .ring {
+  position: relative;
+}
+.ring > b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 560;
+}
+.distribution small {
+  display: inline-block;
+  min-width: 39px;
+  text-align: right;
+}
+.central .distribution > div {
+  grid-template-columns: 96px 1fr auto;
+  font-size: 12px;
+}
+.commandWait,
+.shell .empty:has(.spin) {
+  box-shadow: none;
+  background: var(--panel);
+  padding: 20px;
+  min-height: 108px;
+  border: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .empty:has(.spin),
+  .shell .commandWait {
+    background: linear-gradient(
+        95deg,
+        var(--panel) 33%,
+        var(--soft),
+        var(--panel) 67%
+      )
+      left/300% 100%;
+    animation: skeleton 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes skeleton {
+    to {
+      background-position: right;
+    }
+  }
+}
+.shell .opTag,
+.shell .badge,
+.shell .tireLevel {
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 560;
+}
+.shell .opList,
+.shell .opDetail,
+.shell .agenda,
+.shell .opNumbers {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.shell .opTitle,
+.shell .opTabs {
+  row-gap: 12px;
+}
+.shell .opList > button,
+.shell .opList > a {
+  border-radius: 0;
+}
+.shell .opList [aria-current="true"] {
+  box-shadow: inset 3px 0 var(--primary);
+}
+.shell .opRecord summary,
+.shell details > summary {
+  cursor: pointer;
+}
+.shell .fleetAction label,
+.shell .opForm label,
+.shell .formPanel label {
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 1.45;
+}
+.shell .tireRow,
+.shell .vehicleCard {
+  transition:
+    background-color 0.16s,
+    border-color 0.16s;
+}
+.shell .tireRow:hover,
+.shell .vehicleCard:hover {
+  background: color-mix(in srgb, var(--panel), var(--soft) 46%);
+  border-color: var(--primary);
+}
+.shell .sortBar button {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.shell .sortBar button:hover {
+  color: var(--primary);
+}
+.shell .opEmpty,
+.shell .empty {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shell .supplies article header {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: auto;
+  height: auto;
+}
+.shell .supplies h2 + label {
+  margin-top: 18px;
+}
+.shell .supplyTools .fleetAction + .fleetAction {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+}
+.instrument .frame {
+  filter: drop-shadow(0 3px 2px #06142124);
+}
+.instrument .rubberCut {
+  padding: 10px 8px;
+}
+.instrument .axleId rect {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 0.7px;
+}
+.instrument .axleId text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+@media (max-width: 1000px) {
+  .central .commandGrid {
+    grid-template-columns: 1fr;
+  }
+  .central .depthPlot {
+    min-height: 170px;
+  }
+  .shell .central .pulse {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .shell .central .panel:not(.strip, .pulse) {
+    padding: 16px;
+  }
+  .shell .profileHead h2 {
+    font-size: 15px;
+  }
+  .shell .profileHead select {
+    max-width: 110px;
+  }
+  .depthPlot {
+    gap: 0;
+    margin-left: 16px;
+  }
+  .depthPlot .gridMark {
+    text-indent: -16px;
+  }
+  .depthPlot b,
+  .depthPlot a small {
+    font-size: 10px;
+  }
+  .depthPlot a span {
+    width: 55%;
+  }
+  .shell .central .pulse a {
+    padding: 13px;
+    gap: 6px;
+  }
+  .shell .central .pulse svg {
+    display: none;
+  }
+  .shell .central .pulse span {
+    font-size: 11px;
+  }
+  .shell .central .pulse b {
+    font-size: 12px;
+  }
+  .central .profileFoot {
+    font-size: 11px;
+  }
+  .central .profileFoot a {
+    font-size: 12px;
+  }
+  .central .bottomStats .inventoryViz {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .central .ring {
+    justify-self: center;
+  }
+}
+.shell .central .commandGrid {
+  margin-bottom: 16px;
+}
+.shell .vehicleTools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.shell .vehicleTools input {
+  width: min(256px, 100%);
+  flex: 1 1 180px;
+}
+.shell .vehicleCard {
+  min-width: 0;
+}
+.vehicleDrawing {
+  display: block;
+  width: 100%;
+  height: 134px;
+  object-fit: contain;
+  background: var(--bg);
+  padding: 14px;
+  border-radius: 7px;
+}
+.shell .vehicleCard .panelHead strong {
+  font-size: 19px;
+  letter-spacing: 0.015em;
+  font-weight: 610;
+}
+.shell .vehicleCard .fleetMeter {
+  color: var(--text);
+  font-size: 14px;
+}
+.shell .vehicleCard .panelHead {
+  margin: 0;
+}
+.shell .tireRow span:first-child strong {
+  letter-spacing: 0.015em;
+  font-weight: 615;
+}
+.shell .sortBar button {
+  background: var(--bg);
+  border: 0;
+  text-align: left;
+}
+.shell .tireRow:hover .tireLevel {
+  color: var(--text);
+}
+.instrument .pickSummary select {
+  width: auto;
+  max-width: 52%;
+  font-size: 13px !important;
+}
+.instrument .pickSummary {
+  flex-wrap: wrap;
+}
+.instrument .probe {
+  max-width: min(55%, 270px);
+  font-variant-numeric: tabular-nums;
+}
+.shell .instrument .plotHead select {
+  width: 158px;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 9px;
+}
+@media (max-width: 540px) {
+  .shell .instrument .plotHead {
+    gap: 6px;
+  }
+  .shell .instrument .plotHead select {
+    width: 140px;
+  }
+  .instrument .plotHead h2 svg {
+    display: none;
+  }
+  .instrument .plotHead h2 {
+    font-size: 13px;
+  }
+  .shell .instrument .leader text {
+    font-size: 15px;
+  }
+  .shell .instrument .leader text:first-of-type {
+    font-size: 14px;
+  }
+  .instrument .zoomRack button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .shell .instrument .pickSummary {
+    gap: 6px;
+    padding: 9px 10px;
+  }
+  .instrument .pickSummary button {
+    min-height: 41px;
+  }
+  .shell .central .commandGrid .depthProfile {
+    padding: 14px 12px;
+  }
+}
+@media (max-width: 370px) {
+  .shell .instrument .plotHead {
+    flex-wrap: wrap;
+  }
+  .shell .instrument .plotHead h2 {
+    width: 100%;
+  }
+  .shell .instrument .plotHead select {
+    flex: 1;
+  }
+}
+/* Trocar texto e superfície no mesmo quadro preserva o contraste. */
+.themeSwitch *,
+.themeSwitch *::before,
+.themeSwitch *::after {
+  transition: none !important;
+}

@@ -313,6 +313,11 @@ export default function Page() {
             ? "Avisos"
             : "Ordens de serviço");
   const toggleTheme = () => {
+    const root = document.documentElement;
+    root.classList.add("themeSwitch");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("themeSwitch")),
+    );
     setDark(!dark);
     document.documentElement.dataset.theme = !dark ? "dark" : "light";
     localStorage.setItem("syswork-theme", !dark ? "dark" : "light");
@@ -394,7 +399,10 @@ export default function Page() {
             <Brand />
             <button
               className="sideIcon"
-              aria-label="Recolher navegação"
+              aria-label={
+                collapsed ? "Expandir navegação" : "Recolher navegação"
+              }
+              aria-expanded={!collapsed}
               onClick={() => {
                 setCollapsed(!collapsed);
                 setMobile(false);
@@ -417,44 +425,47 @@ export default function Page() {
             </div>
           </div>
           <nav aria-label="Navegação principal">
-            {menu.map((g) => (
-              <div className="navGroup" key={g.label}>
-                <small>{g.label}</small>
-                {g.items
-                  .filter(([key]) => allowed(key))
-                  .map(([key, name, Icon]) => (
-                    <a
-                      title={name}
-                      aria-current={
-                        (fleet && section === "painel" && id
-                          ? key === "veiculos"
-                          : section === key) ||
-                        (key === "ordens" &&
-                          ["os", "nova", "editar"].includes(section))
-                          ? "page"
-                          : undefined
-                      }
-                      className={
-                        (fleet && section === "painel" && id
-                          ? key === "veiculos"
-                          : section === key) ||
-                        (key === "ordens" &&
-                          ["os", "nova", "editar"].includes(section))
-                          ? "active"
-                          : ""
-                      }
-                      key={key}
-                      href={"#/" + key}
-                    >
-                      <Icon size={18} />
-                      <span>{name}</span>
-                      {key === "sync" && queue.length > 0 && (
-                        <b>{queue.length}</b>
-                      )}
-                    </a>
-                  ))}
-              </div>
-            ))}
+            {menu
+              .filter((g) => g.items.some(([key]) => allowed(key)))
+              .map((g) => (
+                <div className="navGroup" key={g.label}>
+                  <small>{g.label}</small>
+                  {g.items
+                    .filter(([key]) => allowed(key))
+                    .map(([key, name, Icon]) => (
+                      <a
+                        title={name}
+                        aria-label={name}
+                        aria-current={
+                          (fleet && section === "painel" && id
+                            ? key === "veiculos"
+                            : section === key) ||
+                          (key === "ordens" &&
+                            ["os", "nova", "editar"].includes(section))
+                            ? "page"
+                            : undefined
+                        }
+                        className={
+                          (fleet && section === "painel" && id
+                            ? key === "veiculos"
+                            : section === key) ||
+                          (key === "ordens" &&
+                            ["os", "nova", "editar"].includes(section))
+                            ? "active"
+                            : ""
+                        }
+                        key={key}
+                        href={"#/" + key}
+                      >
+                        <Icon size={18} />
+                        <span>{name}</span>
+                        {key === "sync" && queue.length > 0 && (
+                          <b>{queue.length}</b>
+                        )}
+                      </a>
+                    ))}
+                </div>
+              ))}
           </nav>
           <div className="sideBottom">
             {me.demo && (
