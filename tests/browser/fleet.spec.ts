@@ -125,7 +125,7 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await op.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await op.waitForFunction(() => !!navigator.serviceWorker.controller);
   await op.context().setOffline(true);
-  await expect(op.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await expect(op.getByText(/Sem conexão. Aferições e quilometragem/)).toBeVisible();
   await expect(op.getByRole("button", { name: "Retirada" })).toBeDisabled();
   await inspect(op);
   await expect(op.getByText(/1 na fila local/)).toBeVisible();
@@ -223,7 +223,7 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   await tire(op, "TX-0202");
   await op.waitForFunction(() => !!navigator.serviceWorker.controller);
   await op.context().setOffline(true);
-  await expect(op.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await expect(op.getByText(/Sem conexão. Aferições e quilometragem/)).toBeVisible();
   await inspect(op);
   await expect(op.getByText(/1 na fila local/)).toBeVisible();
 
@@ -259,7 +259,7 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   await expect(manager.getByText("Nenhuma aferição registrada.")).toBeVisible();
   await expect(manager.getByText(/Aprovado ·/)).toContainText("0,00");
   await manager.context().setOffline(true);
-  await expect(manager.getByText(/Sem conexão. Apenas/)).toBeVisible();
+  await expect(manager.getByText(/Sem conexão. Aferições e quilometragem/)).toBeVisible();
   await heading(manager, "TX-0202");
   await expect(manager.locator("main")).not.toContainText(/CPK|R\$|rejeitado/);
   await Promise.all([op.close(), manager.close()]);

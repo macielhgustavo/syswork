@@ -571,7 +571,11 @@ export default function Page() {
               <p className="alert">
                 <CloudOff size={16} />{" "}
                 {fleet
-                  ? "Sem conexão. Apenas aferições e KM podem entrar na fila."
+                  ? section === "inspecoes"
+                    ? "Sem conexão. As inspeções ficam na fila até a sincronização."
+                    : can(me.role, "inspect")
+                      ? "Sem conexão. Aferições e quilometragem ficam na fila."
+                      : "Sem conexão. Reconecte para atualizar os dados."
                   : "Sem conexão. Rascunhos são salvos neste dispositivo."}
               </p>
             )}

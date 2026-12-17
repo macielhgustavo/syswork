@@ -81,6 +81,7 @@ test("Viagem · equipe, pré-viagem offline, ocorrência e liberação com custo
       .png()
       .toBuffer(),
   });
+  await expect(driver.getByText(/As inspeções ficam na fila/)).toBeVisible();
   await capture(driver, "inspecao-mobile");
   await button(driver, "Registrar inspeção");
   await expect(driver.getByText("Fila local · 1")).toBeVisible();

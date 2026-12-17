@@ -1594,14 +1594,14 @@ function Maintenance({ d, id }: { d: Operations; id?: string }) {
               aria-label="Etapa da manutenção"
               onChange={(e) => set(e.target.value)}
             >
-              <option value="">Todas as etapas</option>
+              <option value="">Etapa</option>
               {options(stages)}
             </select>
             <select
               aria-label="Prioridade"
               onChange={(e) => level(e.target.value)}
             >
-              <option value="">Todas as prioridades</option>
+              <option value="">Prioridade</option>
               {options(["critica", "media", "baixa"])}
             </select>
             {day && <button onClick={() => choose("")}>Limpar data</button>}
