@@ -186,10 +186,10 @@ test("API nativa: boot sem rede, consulta local, troca de vínculo, revogação 
       setItemAsync: async (k: string, v: string) => secure.set(k, v),
       deleteItemAsync: async (k: string) => secure.delete(k),
     },
-    "@react-native-async-storage/async-storage": {
+    "../apps/mobile/src/protected-store": { protectedStore:{
       getItem: async (k: string) => local.get(k) ?? null,
       setItem: async (k: string, v: string) => local.set(k, v),
-    },
+    }},
   };
   for (const [name, exports] of Object.entries(adapters)) {
     const path = require.resolve(name);
@@ -223,14 +223,13 @@ test("API nativa: boot sem rede, consulta local, troca de vínculo, revogação 
       member = "b";
     }
     if (url.endsWith("/login") || url.endsWith("/switch"))
-      return Response.json(
-        { ok: true },
-        { headers: { "set-cookie": "sw_session=" + member + "; HttpOnly" } },
-      );
+      return Response.json({ ok: true,accessToken:member.repeat(64) });
     if (url.endsWith("/me"))
       return Response.json({ ...user, member, branch: member });
     assert.equal(headers.get("X-Syswork-Member"), member);
-    assert.equal(headers.get("Cookie"), "sw_session=" + member);
+    assert.equal(init.credentials,"omit");
+    assert.equal(headers.get("Cookie"), null);
+    assert.equal(headers.get("Authorization"),"Bearer "+member.repeat(64));
     return Response.json({ rows: [{ id: target, cpk: 15, actor: "private" }] });
   });
   let app = boot();
@@ -285,6 +284,7 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
    require.cache[path]={exports,loaded:true} as NodeJS.Module;
    t.after(()=>{if(old)require.cache[path]=old;else delete require.cache[path]});
  };
+ stub("react-native-svg",{});
  stub("@react-navigation/bottom-tabs",{createBottomTabNavigator:()=>tabs});
  stub("@react-navigation/native-stack",{createNativeStackNavigator:()=>tabs});
  stub("@expo-google-fonts/geist",{useFonts:()=>[true]});
@@ -301,7 +301,7 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
  });
  for(const [profile,expected] of Object.entries({
    motorista:["Campo","Sincronizar","Ajustes"],
-   gestor_frota:["Campo","Inicio","Veiculos","Pneus","Sincronizar","Ajustes"],
+   gestor_frota:["Inicio","Veiculos","Pneus","Campo","Sincronizar","Ajustes"],
    borracheiro:["Inicio","Veiculos","Pneus","Sincronizar","Ajustes"],
    financeiro:["Inicio","Veiculos","Pneus","Ajustes"]
  })){
@@ -321,3 +321,37 @@ test("abastecimento parcial mantém comprovante e chave após queda de rede",asy
  const q=make(async(_,body)=>{assert.equal(body.mutationId,saved.mutationId);assert.equal(body.ml,item.ml);assert.equal(body.photo,item.photo);assert.equal(body.full,false);return {id:randomUUID(),state:"registrada"}})
  assert.equal((await q.flushQueue("a")).sent,1)
 })
+
+import {tireLabel,parseTireLabel} from "../packages/domain/tire-qr";
+import {toQR} from "toqr";
+import jsQR from "jsqr";
+test("QR: matriz impressa, margem, decodificação e dados inválidos",()=>{
+ const id=randomUUID(), tag=tireLabel(id);
+ const matrix=toQR(tag,3), side=Math.sqrt(matrix.length), size=(side+8)*6;
+ const pixels=new Uint8ClampedArray(size*size*4).fill(255);
+ for(let y=0;y<side*6;y++)for(let x=0;x<side*6;x++){
+ if(matrix[Math.floor(y/6)*side+Math.floor(x/6)]){
+ const start=((y+24)*size+x+24)*4;
+ pixels.fill(0,start,start+3);
+ }
+ }
+ assert.equal(parseTireLabel(jsQR(pixels,size,size)!.data),id);
+ assert.notEqual(tireLabel(randomUUID()),tag);
+ for(const wrong of [id,tag+" ",tag+"?token=x","https://example.com/"+tag,"syswork:tire:v1:0",tag+tag])assert.equal(parseTireLabel(wrong),null);
+});
+test("publicação atômica: erro mantém lote anterior e réplica recupera após reinício",async()=>{
+ const {data,store,make}=fixture();
+ const [first]=await make().enqueue("a",km);
+ let fault=true;
+ const q=createOutbox({...store,async commit(rows:[string,string][]){
+ if(fault)throw Error("disco");
+ assert.equal(rows.length,3);
+ for(const [key,v] of rows)data.set(key,v);
+ }},randomUUID,ack);
+ await assert.rejects(q.enqueue("a",{...km,km:105}),/disco/);
+ assert.equal((await make().loadQueue("a"))[0].mutationId,first.mutationId);
+ fault=false;
+ await q.enqueue("a",{...km,km:106});
+ data.set("syswork.queue.a."+data.get("syswork.queue.a"),"{");
+ assert.deepEqual((await make().loadQueue("a")).map(i=>i.km),[100,106]);
+});

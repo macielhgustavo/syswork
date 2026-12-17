@@ -258,6 +258,20 @@ export async function revalidate() {
   return verify();
 }
 export const api = {
+  signals: () =>
+    request<{
+      rows: { id: string; title: string; seen: string | null }[];
+      unread: number;
+    }>("/frota/signals"),
+  devices: () =>
+    request<{ id: string; device: string; current: boolean; issued: string }[]>(
+      "/activation/devices",
+    ),
+  revoke: (id: string) =>
+    request("/activation/revoke", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
   operations: () => cached<Operations>("/frota/operations"),
   summary: () => request<z.infer<typeof summary>>("/frota/summary"),
   async login(email: string, password: string): Promise<Me> {

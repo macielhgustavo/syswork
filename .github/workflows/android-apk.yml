@@ -1,18 +1,22 @@
 name: Android APK de teste
 on:
+  pull_request:
+    branches: ["integration/bloco-05-1"]
+    paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   push:
-    branches: ["integration/bloco-05-2", "integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
+    branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
     paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || (github.head_ref == 'integration/bloco-05-2' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       CI: "true"
-      EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'integration/bloco-05-2' || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
+      EXPO_PUBLIC_API_URL: ${{ ((github.head_ref || github.ref_name) == 'integration/bloco-05-2' || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,13 +72,13 @@ jobs:
           path: artifacts/syswork-preview.apk
           if-no-files-found: error
       - name: Verificar manifesto e endereço de homologação
-        if: github.ref_name == 'integration/bloco-05-2'
+        if: (github.head_ref || github.ref_name) == 'integration/bloco-05-2'
         run: |
           grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
           unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
           grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
       - name: Capturar sessão Android em emulador local
-        if: github.ref_name == 'integration/bloco-05-2'
+        if: (github.head_ref || github.ref_name) == 'integration/bloco-05-2'
         timeout-minutes: 12
         run: |
           set -eu
@@ -97,7 +101,7 @@ jobs:
           adb shell am start -n br.com.syswork.homolog/.MainActivity
           python3 scripts/android-smoke.py
       - uses: actions/upload-artifact@v4
-        if: always() && github.ref_name == 'integration/bloco-05-2'
+        if: always() && (github.head_ref || github.ref_name) == 'integration/bloco-05-2'
         with:
           name: android-capturas
           path: captures/
