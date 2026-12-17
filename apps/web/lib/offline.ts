@@ -7,6 +7,7 @@ export type Change = {
   path: string;
   method: string;
   body: any;
+  sealed?: { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; bytes: ArrayBuffer };
   at: number;
   state: "pendente" | "conflito" | "falha";
   error?: string;
@@ -64,6 +65,33 @@ export async function pending(member: string) {
     (a, b) => a.at - b.at || a.id.localeCompare(b.id),
   );
 }
+// O CryptoKey não exportável é clonado pelo IndexedDB. Não protege contra JS malicioso da mesma origem.
+const aad = (member: string, id: string) =>
+  new TextEncoder().encode(member + "/" + id);
+async function seal(member: string, id: string, body: unknown) {
+  const key = await crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aad(member, id) },
+    key,
+    new TextEncoder().encode(JSON.stringify(body)),
+  );
+  return { key, iv, bytes };
+}
+async function submission(row: Change) {
+  if (!row.sealed) return row.body;
+  const { key, iv, bytes } = row.sealed;
+  const raw = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv, additionalData: aad(row.member, row.id) },
+    key,
+    bytes,
+  );
+  return JSON.parse(new TextDecoder().decode(raw));
+}
 export async function enqueue(
   me: Me,
   path: string,
@@ -74,16 +102,34 @@ export async function enqueue(
 ) {
   if (
     me.segment === "transportadora" &&
-    (path !== "frota/readings" || method !== "POST")
+    ((path !== "frota/readings" &&
+      !(path === "frota/operations" && body.kind === "check")) ||
+      method !== "POST")
   )
-    throw Error("Apenas aferições e hodômetro podem entrar na fila.");
+    throw Error(
+      "Apenas inspeções, aferições e hodômetro podem entrar na fila.",
+    );
   const v = await cached();
   if (v?.me.member !== me.member)
     throw Error("Entre novamente antes de salvar neste dispositivo.");
   const d = await db(),
     id = body.mutationId || body.id;
+  const sealed =
+    path === "frota/operations" && body.kind === "check"
+      ? await seal(me.member, id, body)
+      : undefined;
   const tx = d.transaction("queue", "readwrite");
   const previous = await tx.store.index("member").getAll(me.member);
+  if (
+    sealed &&
+    previous.some(
+      (r) =>
+        r.body.kind === "check" &&
+        r.body.shift === body.shift &&
+        r.body.template === body.template,
+    )
+  )
+    throw Error("Esta inspeção já está na fila. Confira a sincronização.");
   const at = Math.max(Date.now(), ...previous.map((row) => row.at + 1));
   let position = at;
   if (replaceId) {
@@ -106,7 +152,10 @@ export async function enqueue(
     entity,
     path,
     method,
-    body,
+    body: sealed
+      ? { kind: "check", shift: body.shift, template: body.template }
+      : body,
+    sealed,
     at: position,
     state: "pendente",
   });
@@ -126,7 +175,20 @@ export async function flush(me: Me) {
       continue;
     }
     try {
-      await api(row.path, row.method, row.body, me.member);
+      let body;
+      try {
+        body = await submission(row);
+      } catch {
+        await d.put("queue", {
+          ...row,
+          state: "falha",
+          error:
+            "Não foi possível abrir esta inspeção. Registro preservado para conferência.",
+        });
+        blocked.add(row.entity);
+        continue;
+      }
+      await api(row.path, row.method, body, me.member);
       await d.delete("queue", row.id);
     } catch (e) {
       if (
@@ -151,6 +213,7 @@ export async function flush(me: Me) {
 }
 
 const cacheable = (path: string) =>
+  path === "frota/operations" ||
   /^frota\/(tires|vehicles)(?:\/[a-f0-9-]{36}|\?[^/]*)?$/.test(path) ||
   /^orders(?:\?|\/[a-f0-9-]{36}$|$)/.test(path);
 export async function rememberView(
@@ -162,13 +225,33 @@ export async function rememberView(
   const d = await db(),
     tx = d.transaction("views", "readwrite");
   // A consulta offline conserva o mapa e a versão, sem valores financeiros.
-  const snapshot = path.startsWith("frota/")
-    ? JSON.parse(
-        JSON.stringify(data, (key, value) =>
-          /^(cost|cpk|legacy|unverified)/.test(key) ? undefined : value,
-        ),
-      )
-    : data;
+  const snapshot =
+    path === "frota/operations"
+      ? {
+          ...(data as object),
+          offline: true,
+          people: [],
+          drivers: [],
+          history: [],
+          orders: [],
+          plans: [],
+          services: [],
+          checks: (data as any).checks.map(
+            ({ id, series, shift, template }: any) => ({
+              id,
+              series,
+              shift,
+              template,
+            }),
+          ),
+        }
+      : path.startsWith("frota/")
+        ? JSON.parse(
+            JSON.stringify(data, (key, value) =>
+              /^(cost|cpk|legacy|unverified)/.test(key) ? undefined : value,
+            ),
+          )
+        : data;
   await tx.store.put({
     key: member + "/" + path,
     at: Date.now(),

@@ -56,6 +56,7 @@ async function seedFleet(owner: Client, password: string) {
       ["borracheiro", "borracheiro", "Caio Nunes"],
       ["financeiro", "financeiro", "Lia Matos"],
       ["motorista", "motorista", "Davi Rocha"],
+      ["tecnico_frota","manutencao","Sara Freitas"],
     ]) {
       const actor = (
         await owner.query("insert into accounts(email,name,password) values($1,$2,$3) returning id", [

@@ -1,3 +1,4 @@
+import {command} from "../packages/contracts/operations";
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { mapping } from "../packages/domain/excel";
@@ -359,6 +360,9 @@ endpoint("post", "/frota/catalog/{kind}", "Acrescentar item ao catálogo comum (
   params: fleetKinds,
   response: recordId,
 });
+endpoint("get","/frota/operations","Painel operacional autorizado por função e filial",{response:z.looseObject({today:s,orders:z.array(z.looseObject({id}))})});
+endpoint("post","/frota/operations","Comando idempotente de escala, inspeção ou manutenção",{request:command,response:z.looseObject({id})});
+endpoint("get","/frota/operations/photo/{id}","Evidência privada da inspeção",{response:obj({data:s})});
 endpoint("get", "/frota/summary", "Indicadores da filial conforme permissões do vínculo", { response: fr.summary });
 endpoint("get", "/frota/vehicles", "Listar veículos da frota própria", { response: fleetRows });
 endpoint("post", "/frota/vehicles", "Cadastrar veículo da frota própria", {

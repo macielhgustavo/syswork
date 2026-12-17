@@ -36,7 +36,9 @@ export function SyncScreen() {
   } = useAuth();
   const [online, setOnline] = useState<boolean | null>(null);
   const conflicts = useLoad(() =>
-    api.conflicts().then((rows) => rows.filter((r) => !r.resolved_at)),
+    (me?.role === "motorista" ? Promise.resolve([]) : api.conflicts()).then(
+      (rows) => rows.filter((r) => !r.resolved_at),
+    ),
   );
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export function SyncScreen() {
   async function discard(mutationId: string, label: string) {
     if (!me) return;
     Alert.alert(
-      "Descartar leitura?",
+      "Descartar registro?",
       `${label} será removida da fila sem sincronizar.`,
       [
         { text: "Cancelar", style: "cancel" },
@@ -97,7 +99,7 @@ export function SyncScreen() {
               value={online === null ? "—" : online ? "Online" : "Offline"}
             />
             <RowLine
-              label="Leituras na fila"
+              label="Registros na fila"
               value={queueError ? "Indisponível" : String(queue.length)}
             />
             {lastSyncNote ? <Muted>{lastSyncNote}</Muted> : null}
@@ -117,41 +119,43 @@ export function SyncScreen() {
       }
       ListEmptyComponent={
         queueError ? undefined : (
-          <Empty title="Fila vazia" hint="Nenhuma leitura local pendente." />
+          <Empty title="Fila vazia" hint="Nenhum registro local pendente." />
         )
       }
       ListFooterComponent={
-        <View style={{ gap: 12, marginTop: 12 }}>
-          <Text style={styles.section}>Conflitos para conferência</Text>
-          {conflicts.error ? (
-            <ErrorBox
-              message={conflicts.error}
-              onRetry={() => void conflicts.reload()}
-            />
-          ) : (conflicts.data ?? []).length === 0 ? (
-            <Muted>Nenhum conflito aguardando decisão do gestor.</Muted>
-          ) : (
-            conflicts.data!.map((c) => (
-              <Card key={c.id}>
-                <RowLine
-                  label="Tipo"
-                  value={text(c.reading as Record<string, unknown>, ["kind"])}
-                />
-                <RowLine
-                  label="Coletado em"
-                  value={fmtDate(
-                    (c.reading as Record<string, unknown>)?.observedAt,
-                  )}
-                />
-                <RowLine label="Motivo" value={text(c, ["issue"])} />
-                <Muted>
-                  A resolução (corrigir ou descartar) é feita pelo gestor no
-                  Syswork web.
-                </Muted>
-              </Card>
-            ))
-          )}
-        </View>
+        me?.role === "motorista" ? undefined : (
+          <View style={{ gap: 12, marginTop: 12 }}>
+            <Text style={styles.section}>Conflitos para conferência</Text>
+            {conflicts.error ? (
+              <ErrorBox
+                message={conflicts.error}
+                onRetry={() => void conflicts.reload()}
+              />
+            ) : (conflicts.data ?? []).length === 0 ? (
+              <Muted>Nenhum conflito aguardando decisão do gestor.</Muted>
+            ) : (
+              conflicts.data!.map((c) => (
+                <Card key={c.id}>
+                  <RowLine
+                    label="Tipo"
+                    value={text(c.reading as Record<string, unknown>, ["kind"])}
+                  />
+                  <RowLine
+                    label="Coletado em"
+                    value={fmtDate(
+                      (c.reading as Record<string, unknown>)?.observedAt,
+                    )}
+                  />
+                  <RowLine label="Motivo" value={text(c, ["issue"])} />
+                  <Muted>
+                    A resolução (corrigir ou descartar) é feita pelo gestor no
+                    Syswork web.
+                  </Muted>
+                </Card>
+              ))
+            )}
+          </View>
+        )
       }
       renderItem={({ item }) => (
         <Card>

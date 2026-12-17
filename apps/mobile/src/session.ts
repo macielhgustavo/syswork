@@ -18,7 +18,7 @@ export function validGrant(
     m.branch &&
     g.origin === origin &&
     m.segment === "transportadora" &&
-    can(m.role, "fleet_view") &&
+    (can(m.role, "fleet_view") || m.role === "motorista") &&
     Number.isSafeInteger(g.checked) &&
     now >= g.checked &&
     now < g.checked + 4 * 3600000 &&

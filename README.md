@@ -4,6 +4,10 @@
 
 Plataforma de gestão operacional B2B em português. A primeira entrega atende oficinas de alinhamento e balanceamento. A fonte de verdade é PostgreSQL. O piloto técnico inclui duas oficinas sintéticas, abertura e execução de ordens, fechamento por política da unidade, recebimentos, documentos e fila offline. O aceite comercial e em aparelho físico está pendente.
 
+## Bloco 02 em homologação local
+
+[Configuração web, API e Android por USB](docs/runbooks/homologacao-bloco-02.md) · [Decisões e limites](docs/adr/005-operacoes.md). A versão do bloco 02 requer o backend desta branch. O piloto abaixo pertence à entrega anterior.
+
 ## Piloto publicado
 
 [Abrir o Syswork](https://syswork.vercel.app) · [Primeiro acesso e operação na Vercel](docs/runbooks/vercel.md). Use somente dados sintéticos. A instalação local abaixo tem contas e credenciais próprias.

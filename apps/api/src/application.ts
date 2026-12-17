@@ -1,3 +1,4 @@
+import {OperationsController} from "./operations";
 import "reflect-metadata";
 import { requireRestrictedRole } from "../../../packages/db";
 import {
@@ -38,6 +39,7 @@ import { Fault } from "./security";
     Excel,
     Alerts,
     Frota,
+    OperationsController,
   ],
 })
 class Api {}

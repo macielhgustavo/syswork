@@ -1,7 +1,17 @@
+import { FieldScreen } from "./src/screens/Field";
 import { can } from "../../packages/domain";
-import { Geist_400Regular, Geist_500Medium, Geist_700Bold, useFonts } from "@expo-google-fonts/geist";
+import {
+  Geist_400Regular,
+  Geist_500Medium,
+  Geist_700Bold,
+  useFonts,
+} from "@expo-google-fonts/geist";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { NavigationContainer, DarkTheme, DefaultTheme } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  DarkTheme,
+  DefaultTheme,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
@@ -13,12 +23,19 @@ import { HomeScreen } from "./src/screens/Home";
 import { LoginScreen } from "./src/screens/Login";
 import { SettingsScreen } from "./src/screens/Settings";
 import { SyncScreen } from "./src/screens/Sync";
-import { InspectionScreen, TireDetailScreen, TiresScreen } from "./src/screens/Tires";
+import {
+  InspectionScreen,
+  TireDetailScreen,
+  TiresScreen,
+} from "./src/screens/Tires";
 import { VehicleDetailScreen, VehiclesScreen } from "./src/screens/Vehicles";
 import { colors, font, dark } from "./src/theme";
 
 const Tab = createBottomTabNavigator();
-type VehicleParams = { Vehicles: undefined; VehicleDetail: { id: string; plate: string } };
+type VehicleParams = {
+  Vehicles: undefined;
+  VehicleDetail: { id: string; plate: string };
+};
 const VehicleStack = createNativeStackNavigator<VehicleParams>();
 type TireParams = {
   Tires: undefined;
@@ -37,11 +54,17 @@ const stackOptions = {
 function VehiclesTab() {
   return (
     <VehicleStack.Navigator screenOptions={stackOptions}>
-      <VehicleStack.Screen name="Vehicles" component={VehiclesScreen} options={{ headerShown: false }} />
+      <VehicleStack.Screen
+        name="Vehicles"
+        component={VehiclesScreen}
+        options={{ headerShown: false }}
+      />
       <VehicleStack.Screen
         name="VehicleDetail"
         component={VehicleDetailScreen}
-        options={({ route }) => ({ title: (route.params as { plate?: string })?.plate ?? "Veículo" })}
+        options={({ route }) => ({
+          title: (route.params as { plate?: string })?.plate ?? "Veículo",
+        })}
       />
     </VehicleStack.Navigator>
   );
@@ -50,7 +73,11 @@ function VehiclesTab() {
 function TiresTab() {
   return (
     <TireStack.Navigator screenOptions={stackOptions}>
-      <TireStack.Screen name="Tires" component={TiresScreen} options={{ headerShown: false }} />
+      <TireStack.Screen
+        name="Tires"
+        component={TiresScreen}
+        options={{ headerShown: false }}
+      />
       <TireStack.Screen
         name="TireDetail"
         component={TireDetailScreen}
@@ -58,7 +85,11 @@ function TiresTab() {
           title: `Pneu ${(route.params as { fireNumber?: string })?.fireNumber ?? ""}`,
         })}
       />
-      <TireStack.Screen name="Inspection" component={InspectionScreen} options={{ title: "Nova aferição" }} />
+      <TireStack.Screen
+        name="Inspection"
+        component={InspectionScreen}
+        options={{ title: "Nova aferição" }}
+      />
     </TireStack.Navigator>
   );
 }
@@ -74,8 +105,12 @@ function Root() {
   if (booting) return <Loading label="Abrindo o Syswork…" />;
   if (!me) return <LoginScreen />;
   return (
-    <NavigationContainer theme={dark?DarkTheme:DefaultTheme} key={me.member+me.role}>
+    <NavigationContainer
+      theme={dark ? DarkTheme : DefaultTheme}
+      key={me.member + me.role}
+    >
       <Tab.Navigator
+        initialRouteName={me.role === "motorista" ? "Campo" : "Inicio"}
         screenOptions={{
           headerStyle: { backgroundColor: colors.petrol },
           headerTintColor: "#fff",
@@ -85,35 +120,64 @@ function Root() {
           tabBarLabelStyle: { fontFamily: font.medium, fontSize: 12 },
         }}
       >
-        <Tab.Screen
-          name="Inicio"
-          component={HomeScreen}
-          options={{ title: "Visão geral", tabBarLabel: "Início", tabBarIcon: tabIcon("⌂") }}
-        />
-        <Tab.Screen
-          name="Veiculos"
-          component={VehiclesTab}
-          options={{ headerShown: false, tabBarLabel: "Veículos", tabBarIcon: tabIcon("▦") }}
-        />
-        <Tab.Screen
-          name="Pneus"
-          component={TiresTab}
-          options={{ headerShown: false, tabBarLabel: "Pneus", tabBarIcon: tabIcon("◎") }}
-        />
-        {can(me.role,"inspect") && <Tab.Screen
-          name="Sincronizar"
-          component={SyncScreen}
-          options={{
-            title: "Sincronização",
-            tabBarLabel: "Sincronizar",
-            tabBarIcon: tabIcon("⇄"),
-            tabBarBadge: queue.length > 0 ? queue.length : undefined,
-          }}
-        />}
+        {["admin", "gestor_frota", "motorista"].includes(me.role) && (
+          <Tab.Screen
+            name="Campo"
+            component={FieldScreen}
+            options={{ title: "Inspeções", tabBarIcon: tabIcon("✓") }}
+          />
+        )}
+        {me.role !== "motorista" && (
+          <>
+            <Tab.Screen
+              name="Inicio"
+              component={HomeScreen}
+              options={{
+                title: "Visão geral",
+                tabBarLabel: "Início",
+                tabBarIcon: tabIcon("⌂"),
+              }}
+            />
+            <Tab.Screen
+              name="Veiculos"
+              component={VehiclesTab}
+              options={{
+                headerShown: false,
+                tabBarLabel: "Veículos",
+                tabBarIcon: tabIcon("▦"),
+              }}
+            />
+            <Tab.Screen
+              name="Pneus"
+              component={TiresTab}
+              options={{
+                headerShown: false,
+                tabBarLabel: "Pneus",
+                tabBarIcon: tabIcon("◎"),
+              }}
+            />
+          </>
+        )}
+        {(can(me.role, "inspect") || me.role === "motorista") && (
+          <Tab.Screen
+            name="Sincronizar"
+            component={SyncScreen}
+            options={{
+              title: "Sincronização",
+              tabBarLabel: "Sincronizar",
+              tabBarIcon: tabIcon("⇄"),
+              tabBarBadge: queue.length > 0 ? queue.length : undefined,
+            }}
+          />
+        )}
         <Tab.Screen
           name="Ajustes"
           component={SettingsScreen}
-          options={{ title: "Configurações", tabBarLabel: "Ajustes", tabBarIcon: tabIcon("⚙") }}
+          options={{
+            title: "Configurações",
+            tabBarLabel: "Ajustes",
+            tabBarIcon: tabIcon("⚙"),
+          }}
         />
       </Tab.Navigator>
     </NavigationContainer>
@@ -121,7 +185,11 @@ function Root() {
 }
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_700Bold });
+  const [fontsLoaded] = useFonts({
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_700Bold,
+  });
   if (!fontsLoaded) return <Loading label="Carregando…" />;
   return (
     <SafeAreaProvider>

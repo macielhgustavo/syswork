@@ -66,6 +66,8 @@ async function fingerprint(db) {
     "tire_movements",
     "tire_cost_decisions",
     "fleet_conflicts",
+    "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
+    "maintenance_services","maintenance_plans","maintenance_orders",
     "tire_inspections",
     "odometer_readings",
     "benchmark_consents",
@@ -189,6 +191,28 @@ try {
         km: 0, observedAt: new Date().toISOString(),
       }],
     );
+    // Exercita dados de todas as tabelas operacionais no banco descartável.
+    await source.query(`with person as (
+      insert into fleet_drivers(tenant,branch,name,license,suffix,fingerprint,category,expires,availability)
+      values($1,$2,'Ensaio',$5,'0000',gen_random_uuid()::text,'E',current_date+30,'disponivel') returning id
+    ), trip as (
+      insert into fleet_shifts(tenant,branch,driver,driver_name,vehicle,plate,ended)
+      select $1,$2,id,'Ensaio',$3,'TST0A00',clock_timestamp()+interval '1 second' from person returning id
+    ), model as (
+      insert into check_templates(tenant,branch,series,version,name,phase,questions)
+      values($1,$2,gen_random_uuid(),1,'Ensaio','pre','[{"type":"sim","label":"Teste","severity":"critica"}]') returning id,series
+    ), inspection as (
+      insert into fleet_checks(tenant,branch,shift,template,series,operator,observed,answers,issue,severity,photo)
+      select $1,$2,t.id,m.id,m.series,$4,clock_timestamp(),'[false]','Ensaio','critica',$5 from trip t cross join model m returning id
+    ), service as (
+      insert into maintenance_services(tenant,branch,name) values($1,$2,gen_random_uuid()::text) returning id
+    ), plan as (
+      insert into maintenance_plans(tenant,branch,vehicle,service,interval_days,due_date)
+      select $1,$2,$3,id,10,current_date+10 from service returning id
+    )
+    insert into maintenance_orders(tenant,branch,vehicle,plate,title,severity,inspection,scheduled,lines,cost)
+    select $1,$2,$3,'TST0A00','Ensaio','critica',id,current_date,'[{"name":"Teste","qty":2,"cents":50,"type":"peca"}]',100 from inspection`,
+    [tenant,branch,vehicle,actor,bytes]);
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -214,6 +238,12 @@ try {
       )
     ).rows[0].n;
     if (bad) throw Error("Subtotal divergente.");
+    const mismatch = await restored.query(`
+      select id from maintenance_orders o where o.cost <> (
+        select coalesce(sum((item->>'qty')::bigint*(item->>'cents')::bigint),0)
+        from jsonb_array_elements(o.lines) item
+      ) limit 1`);
+    if (mismatch.rowCount) throw Error("Custo de manutenção divergente após a restauração.");
     const lives = (
       await restored.query(
         "select count(*)::int n from tires t where t.life<>(select max(l.life) from tire_lives l where l.tire=t.id)",

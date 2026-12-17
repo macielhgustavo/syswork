@@ -1,5 +1,20 @@
 # Matriz de implementação
 
+## Bloco 02 · aceite aberto
+
+| Área | Evidência | Falta validar |
+|---|---|---|
+| Motoristas e vínculos | API e PostgreSQL 17, cadastro, edição, CNH vencida, exclusividade, histórico e bloqueios simultâneos | Procedimento da transportadora e retenção de dados |
+| Inspeções | Versão de retorno, envio repetido, foto privada, permissão por filial e empresa, rollback após ordem, revisão | Câmera e recuperação de fila em Android físico |
+| Manutenção | Ciclo por km e data, concorrência com worker, transições, conclusão, peças e serviços, isolamento técnico e financeiro | Carga, durações e periodicidades em operação real |
+| Central e jornada web | Chromium desktop e 375 px, claro e escuro, recarga offline, retomada e consulta de custo | CPK histórico e rateio continuam sem base reconciliada |
+| Aplicativo | APK de homologação, testes da fila e rotas por papel com dependências nativas simuladas | Instalação, sessão, câmera, SecureStore, encerramento forçado e quota no aparelho |
+
+[CI da PR em 32c2444](https://github.com/macielhgustavo/syswork/actions/runs/49928330380) com 78 testes, 11 cenários E2E em cada modo de API e restauração com os registros operacionais. [Android](https://github.com/macielhgustavo/syswork/actions/runs/49928319479) com build de release para homologação. A bateria de 28 testes unitários está incluída nos 78. O [roteiro USB](runbooks/homologacao-bloco-02.md) separa validação local do aceite de campo.
+
+Capturas do Chromium com dados sintéticos do PostgreSQL, incluindo a interface web estreita. [Central](images/bloco-02/operacao.png) · [Motoristas](images/bloco-02/motoristas.png) · [Inspeção offline](images/bloco-02/inspecao-mobile.png) · [Agenda](images/bloco-02/manutencao.png) · [Ordem](images/bloco-02/ordem-mobile.png) · [Preventivas](images/bloco-02/preventivas.png)
+
+
 ## F1.1 · Integridade do domínio de pneus
 
 | Entrega | Estado e evidência | Limite |

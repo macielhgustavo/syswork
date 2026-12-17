@@ -265,12 +265,17 @@ export default function Page() {
         }}
       />
     );
-  const [section, id] = route.split("/");
+  const [requested, id] = route.split("/");
+  const section = requested==="painel"&&!id&&me.segment==="transportadora"?
+    me.role==="motorista"?"inspecoes":me.role==="tecnico_frota"?"manutencao":requested:requested;
   const fleet = me.segment === "transportadora";
   const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
     fleet
-      ? s === "members"
+      ? s==="motoristas"?can(me.role,"fleet_admin")
+        : s==="inspecoes"?can(me.role,"fleet_admin")||me.role==="motorista"
+        : s==="manutencao"?can(me.role,"fleet_admin")||["tecnico_frota","financeiro"].includes(me.role)
+        : s === "members"
         ? can(me.role, "team")
         : s === "custos"
           ? can(me.role, "fleet_cost_view")
@@ -566,7 +571,11 @@ export default function Page() {
               <p className="alert">
                 <CloudOff size={16} />{" "}
                 {fleet
-                  ? "Sem conexão. Apenas aferições e KM podem entrar na fila."
+                  ? section === "inspecoes"
+                    ? "Sem conexão. As inspeções ficam na fila até a sincronização."
+                    : can(me.role, "inspect")
+                      ? "Sem conexão. Aferições e quilometragem ficam na fila."
+                      : "Sem conexão. Reconecte para atualizar os dados."
                   : "Sem conexão. Rascunhos são salvos neste dispositivo."}
               </p>
             )}

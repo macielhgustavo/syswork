@@ -924,3 +924,149 @@ test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()
   assert.equal(after.storage,before.storage+201);
   assert.equal(after.finance.cpk,before.finance.cpk);
 });
+
+const operationsPath="frota/operations";
+const board=(cookie=manager)=>ok(cookie,operationsPath);
+const act=(cookie:string,cmd:object)=>ok(cookie,operationsPath,"POST",{mutationId:id(),...cmd});
+const deny=(cookie:string,cmd:object,status:number)=>fail(cookie,operationsPath,status,"POST",{mutationId:id(),...cmd});
+
+test("Operações: escala concorrente, versão histórica, replay, evidência privada, revisão, técnico e custo",async()=>{
+ const tech=await login("manutencao@rotaazul.example");
+ const operator=(await ok(driver,"me")).actor;
+ const assignee=(await ok(tech,"me")).actor;
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("OPE1A01"))).id;
+ const profile={kind:"driver",operator,license:"00123456789",category:"E",name:"Condutor demo",expires:"2099-05-01",availability:"disponivel"};
+ await deny(driver,profile,403);
+ await deny(tech,profile,403);
+ const person=(await act(manager,profile)).id;
+ assert.ok(!JSON.stringify(await board()).includes(profile.license));
+ const assign={kind:"assign",driver:person,vehicle};
+ const responses=await Promise.all([id(),id()].map(mutationId=>request(manager,operationsPath,"POST",{...assign,mutationId})));
+ assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+ const shift=(await responses.find(r=>r.ok)!.json()).id;
+ assert.equal((await board(driver)).shifts[0].id,shift);
+ assert.equal((await board(other)).shifts.length,0);
+ await deny(manager,{...profile,id:person,version:1,availability:"inativo"},409);
+ const model={kind:"template",name:"Pré rota",phase:"pre",questions:[{type:"sim",label:"Faróis",severity:"critica"},{type:"numero",label:"Nível",min:2,severity:"media"},{type:"texto",label:"Nota",severity:"baixa"}]};
+ const template=(await act(manager,model)).id;
+ const v1=(await board()).templates[0];
+ const observedAt=new Date().toISOString();
+ await act(manager,{...model,series:v1.series,version:1,name:"Pré rota II"});
+ const sharp=(await import("sharp")).default;
+ const photo=(await sharp({create:{width:8,height:8,channels:3,background:"white"}}).png().toBuffer()).toString("base64");
+ const payload={kind:"check",mutationId:id(),target:vehicle,shift,template,observedAt,answers:[false,1,"teste"],issue:"",severity:"baixa",photo};
+ await deny(driver,{...payload,photo:"not-an-image-123456"},422);
+ assert.equal((await board()).checks.length,0);
+ assert.match((await admin.query("select current_database() db")).rows[0].db,/^sw_test_[a-f0-9]{32}$/);
+ await admin.query(`create function reject_check_receipt() returns trigger language plpgsql as $$
+ begin
+ if exists(select 1 from maintenance_orders where inspection=(new.result->>'id')::uuid) then raise exception 'rollback pós-ordem';end if;
+ return new;end $$;
+ create trigger reject_check after insert on receipts for each row when(new.id='${payload.mutationId}') execute function reject_check_receipt();`);
+ try{
+   await deny(driver,payload,500);
+   const snapshot=await board();
+   assert.equal(snapshot.orders.length,0);
+   assert.equal(snapshot.checks.length,0);
+ }finally{await admin.query("drop trigger reject_check on receipts; drop function reject_check_receipt()")}
+ const [first,replay]=await Promise.all([act(driver,payload),act(driver,payload)]);
+ assert.deepEqual(first,replay);
+ await deny(driver,{...payload,mutationId:id()},409);
+ await deny(driver,{...payload,issue:"diferente"},409);
+ assert.equal((await board()).checks[0].template,template);
+ const route=operationsPath+"/photo/"+first.id;
+ assert.ok((await ok(driver,route)).data.startsWith("/9j"));
+ for(const cookie of [other,finance,tech])await fail(cookie,route,404);
+ const creator=await login("admin@rotaazul.example");
+ const {member}=await ok(creator,"branches","POST",{name:"Unidade isolada"});
+ const switched=await request(creator,"switch","POST",{member});
+ const second=switched.headers.get("set-cookie")!.split(";")[0];
+ await fail(second,route,404);
+ assert.equal((await board(second)).drivers.length,0);
+ await deny(second,assign,404);
+ const review={kind:"review",id:first.id,decision:"aprovada",note:"Defeito confirmado"};
+ await deny(driver,review,403);
+ await act(manager,review);
+ await deny(manager,review,409);
+ const {orders}=await board();
+ assert.equal(orders.length,1);
+ const order=orders[0];
+ assert.equal(order.severity,"critica");
+ assert.equal(order.inspection,first.id);
+ assert.equal((await board(tech)).orders.length,0);
+ await act(manager,{kind:"delegate",id:order.id,version:1,assignee});
+ const step=(version:number,next:string)=>({kind:"advance",version,next,id:order.id,report:"Ajustado"});
+ await deny(tech,step(2,"execucao"),409);
+ await act(tech,step(2,"entrada"));
+ await act(tech,step(3,"execucao"));
+ await act(tech,step(4,"revisao"));
+ await deny(tech,step(5,"concluida"),403);
+ await act(manager,{kind:"line",version:5,id:order.id,type:"peca",qty:2,cents:1575,name:"Lâmpada"});
+ await act(manager,step(6,"concluida"));
+ await deny(manager,step(7,"entrada"),409);
+ assert.equal((await board(finance)).orders[0].cost,3150);
+ assert.ok(!("cost" in (await board(driver)).orders[0]));
+ const post=(await act(manager,{...model,phase:"pos",name:"Retorno"})).id;
+ await deny(driver,{...payload,mutationId:id(),template:post},422);
+ await act(manager,{kind:"release",id:shift});
+ const previous=(await board()).templates.find((t:{id:string})=>t.id===post);
+ const future=await act(manager,{...model,phase:"pos",name:"Retorno II",series:previous.series,version:1});
+ await deny(driver,{...payload,mutationId:id(),template:future.id,observedAt:new Date().toISOString()},422);
+ const {missing}=await import("../packages/contracts/operations");
+ assert.deepEqual(missing(await board(driver)).map(({t})=>t.id),[post]);
+ await act(driver,{...payload,mutationId:id(),template:post,observedAt:new Date().toISOString(),answers:[true,5,"ok"]});
+ assert.equal((await board()).orders.length,1);
+ assert.deepEqual(missing(await board(driver)),[]);
+ await act(manager,{...profile,id:person,version:1,availability:"inativo"});
+ await deny(manager,assign,409);
+});
+
+test("Preventiva: km e data disparam juntos uma única ordem por ciclo",async()=>{
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("PRE1A10"))).id;
+ const service=(await act(manager,{kind:"service",name:"Óleo do motor"})).id;
+ const plan=(await act(manager,{kind:"plan",vehicle,service,km:100,days:10})).id;
+ await admin.query("update maintenance_plans set due_date=current_date-1 where id=$1",[plan]);
+ await ok(manager,"frota/vehicles/"+vehicle+"/odometer","POST",{mutationId:id(),km:100100});
+ const {preventiveSweep}=await import("../packages/db/preventive");
+ await Promise.all([preventiveSweep(),...[manager,owner,manager].map(c=>act(c,{kind:"evaluate"}))]);
+ const orders=(await board()).orders.filter((o:any)=>o.plan===plan);
+ assert.equal(orders.length,1);
+ const order=orders[0].id;
+ await act(manager,{kind:"delegate",id:order,version:1,assignee:(await ok(manager,"me")).actor});
+ for(const [idx,next] of ["entrada","execucao","revisao","concluida"].entries())
+ await act(manager,{kind:"advance",version:idx+2,id:order,next,report:"Feito"});
+ const fresh=(await board()).plans[0];
+ assert.equal(fresh.cycle,2);assert.equal(fresh.due_km,100200);assert.equal(fresh.due,false);
+});
+
+test("Escala: CNH, edição concorrente, bloqueios independentes e isolamento das ordens", async()=>{
+ const tech=await login("manutencao@rotaazul.example");
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("BLO2A09"))).id;
+ const profile={kind:"driver",operator:null,license:"00345678901",category:"D",name:"Condutor da filial",expires:"2020-01-01",availability:"disponivel"};
+ const person=(await act(manager,profile)).id;
+ const bind={kind:"assign",driver:person,vehicle};
+ await deny(manager,bind,409);
+ const update={...profile,id:person,version:1,expires:"2099-12-01"};
+ await act(manager,update);
+ await deny(manager,update,409);
+ const repair={kind:"repair",vehicle,title:"Reparo imediato",severity:"critica",scheduled:"2026-01-01"};
+ for(const who of [driver,tech,finance]) await deny(who,repair,403);
+ await deny(other,repair,404);
+ const first=await act(manager,repair);
+ const second=await act(manager,{...repair,title:"Segunda intervenção"});
+ await deny(manager,bind,409);
+ const assignee=(await ok(tech,"me")).actor;
+ for(const order of [first,second]){
+   const step={kind:"advance",id:order.id,version:1,next:"entrada"};
+   await deny(tech,step,404);
+   await act(manager,{kind:"delegate",id:order.id,version:1,assignee});
+   for(const [index,next] of ["entrada","execucao","revisao","concluida"].entries())
+     await act(index===3?manager:tech,{...step,version:index+2,next,report:"Liberado"});
+   if(order===first)await deny(manager,bind,409);
+ }
+ const trip=await act(manager,bind);
+ await act(manager,{kind:"release",id:trip.id});
+ await fail(shop,operationsPath,403);
+ await fail(tireman,operationsPath,403);
+ assert.deepEqual((await ok(tech,"resources")).services,[]);
+});

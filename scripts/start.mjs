@@ -1,6 +1,17 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 if (existsSync(".env")) process.loadEnvFile(".env");
+const local = process.argv[2] === "homologacao";
+if (local) {
+  const db = new URL(process.env.DATABASE_URL);
+  if (process.env.APP_MODE !== "demo" || process.env.VERCEL ||
+      db.hostname !== "127.0.0.1" || db.search || db.pathname !== "/syswork") {
+    throw Error("Use apenas o banco de demonstração local para homologação USB.");
+  }
+  process.env.APP_ORIGIN = "http://127.0.0.1:3000";
+  process.env.PORT = "3000";
+  process.env.API_PORT = "3101";
+}
 const dev = process.argv[2] === "dev";
 const children = [];
 let closing = false;
@@ -35,7 +46,7 @@ for (const [args, childEnv] of [
       "apps/web",
       ...(dev ? ["--webpack"] : []),
       "-H",
-      env.SYSWORK_DISPOSABLE_DB ? "127.0.0.1" : "0.0.0.0",
+      local || env.SYSWORK_DISPOSABLE_DB ? "127.0.0.1" : "0.0.0.0",
       "-p",
       process.env.PORT || "3000",
     ],
