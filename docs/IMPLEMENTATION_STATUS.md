@@ -6,11 +6,11 @@
 |---|---|---|
 | Intelligence | 11 análises exportáveis, filtros, consulta entre filiais autorizadas, série de despesas e coortes de pneus | Custos totais de propriedade, ajuste por rota e carga, comparações externas e dados representativos de produção |
 | Rateio | Fechamento da vida por km comprovados, decisão tardia e maiores restos testados | Estornos de decisões de pneus e atribuição por posição sem hodômetro |
-| Alertas | Regras pessoais sob RLS, recibo e auditoria, leitura, deduplicação concorrente e arquivamento | Execução sem sessão aberta, roteamento personalizado entre pessoas, falhas de fila exclusivamente locais e links individuais em módulos sem rota |
-| Suprimentos | Entradas e saídas manuais compensáveis, conciliação obrigatória no BI | Desfazer recebimentos, gastos vinculados a ordens e combustível, perfis de comprador e almoxarife |
-| Operação | Medições de consultas da frota e paginação de análises e alertas | Retenção aprovada, paginação de históricos legados, carga mista, testes físicos e tecnologia assistiva |
+| Alertas | Worker com retentativas, regras pessoais e roteamento entre gestores ou administradores da filial | Agendador permanente da prévia, falhas exclusivamente locais e links individuais em módulos sem rota |
+| Suprimentos | Perfis comprador e almoxarife, estornos integrais de recebimentos, materiais, avulsos e combustível conciliado | Aceite operacional dos perfis e revisão dos critérios de período |
+| Operação | Ensaio com quatro leitores concorrentes e paginação de análises, movimentos de estoque e alertas | Retenção aprovada, paginação de históricos legados, carga mista, testes físicos e tecnologia assistiva |
 
-[ADR 007](adr/007-intelligence.md) · [Capturas e desempenho](images/bloco-04/README.md)
+[Fechamento, carga e retenção proposta](adr/008-fechamento-operacional.md) · [ADR 007](adr/007-intelligence.md) · [Capturas e desempenho](images/bloco-04/README.md)
 
 ## Bloco 03 · escopo em validação
 

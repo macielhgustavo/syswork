@@ -8,7 +8,11 @@ async function login(page: Page, role = "gestor") {
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Central de operações" }),
+    page.getByRole("heading", {
+      name: ["compras", "deposito"].includes(role)
+        ? "Compras"
+        : "Central de operações",
+    }),
   ).toBeVisible();
 }
 test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
@@ -137,6 +141,13 @@ test("Paleta e suprimentos · depósito, item, aprovação e recebimento parcial
   await expect(page.locator(".supplies article")).toContainText(
     "2 disponíveis",
   );
+  await page.getByText("Movimentações e custos").click();
+  await page.getByText("Estornar recebimento").click();
+  await page.getByLabel("Motivo do estorno").fill("Devolução ao fornecedor");
+  await click("Confirmar estorno integral");
+  await expect(page.locator(".supplies article")).toContainText(
+    "0 disponíveis",
+  );
 });
 
 test("Combustível · registro, aprovação e conciliação na escala", async ({
@@ -191,6 +202,10 @@ test("Combustível · registro, aprovação e conciliação na escala", async ({
   await expect(
     page.getByText("0 intervalos entre tanques cheios"),
   ).toBeVisible();
+  await page.getByText("Estornar abastecimento").click();
+  await page.getByLabel("Motivo do estorno").fill("Valor da nota incorreto");
+  await button("Confirmar estorno integral");
+  await expect(page.getByText("estornado", { exact: true })).toBeVisible();
 });
 
 test("Central e mapa · leitura por placa, navegação recolhida e alvo móvel", async ({
@@ -266,4 +281,28 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
   await expect(page.getByText("Lido", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Minhas regras" }).click();
   await expect(page.getByText("Condições de aviso pessoal")).toBeVisible();
+});
+
+test("Separação de compras e depósito na navegação", async ({
+  page,
+  browser,
+}) => {
+  await login(page, "compras");
+  await expect(
+    page.getByRole("heading", { name: "Nova solicitação" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abastecimentos" })).toHaveCount(
+    0,
+  );
+  const clerk = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
+  await login(clerk, "deposito");
+  await expect(
+    clerk.getByRole("heading", { name: "Nova solicitação" }),
+  ).toHaveCount(0);
+  await clerk.goto("/#/estoque");
+  await expect(
+    clerk.getByRole("combobox", { name: "Movimento" }).locator("option"),
+  ).toHaveCount(2);
+  await expect(clerk.getByLabel("Valor unitário (R$)")).toHaveCount(0);
+  await clerk.close();
 });
