@@ -14,6 +14,7 @@ export type Me = {
   demo: boolean;
   photoLimitMiB?: number;
   expires_at: string;
+  intelligence?: boolean;
   memberships: { id: string; org: string; unit: string }[];
 };
 export type Service = {

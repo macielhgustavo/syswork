@@ -2,6 +2,8 @@
 import Intelligence from "./intelligence";
 import Signals from "./signals";
 import { ChartNoAxesCombined, Bell, Files } from "lucide-react";
+import Activation,{Security} from "./activation";
+import {ShieldCheck,ListChecks} from "lucide-react";
 import Supplies from "./supplies";
 import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
 import {
@@ -86,6 +88,8 @@ export const fleetGroups = [
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
       ["members", "Equipe", UsersRound],
+      ["ativacao","Primeiros passos",ListChecks],
+      ["seguranca","Minha segurança",ShieldCheck],
     ],
   },
 ] as const;
@@ -100,7 +104,7 @@ export default function Fleet({
   const { me } = useWork();
   return (
     <div className="fleet">
-      {section === "alertas" ? (
+      {section === "ativacao"?<Activation key={me.member}/>:section==="seguranca"?<Security key={me.member}/>:section === "alertas" ? (
         <Signals key={me.member} />
       ) : section === "intelligence" || section === "relatorios" ? (
         <Intelligence
@@ -472,13 +476,14 @@ function NewTire() {
         </div>
       </Action>
       <details>
-        <summary>Adicionar ao catálogo compartilhado</summary>
+        <summary>Sugerir ao catálogo global</summary>
         <p>Cadastre apenas especificações genéricas, sem dados da empresa.</p>
         {(["brands", "models", "sizes", "retreaders"] as const).map((kind) => (
           <Action
             key={kind}
             plain
-            label="Adicionar"
+            label="Enviar para moderação"
+            success="Sugestão encaminhada à Syswork."
             build={(d) => ({
               path: "frota/catalog/" + kind,
               body: {

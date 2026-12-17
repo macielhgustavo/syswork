@@ -1,10 +1,5 @@
 "use client";
-import {
-  chassis,
-  tread,
-  paints,
-  arrange,
-} from "./materials";
+import { chassis, tread, paints, arrange } from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
@@ -19,6 +14,7 @@ export default function Login({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [recover, recovery] = useState(false),
     [show, setShow] = useState(false);
   const { spots } = arrange("cavalo_6x4", positionsOf("cavalo_6x4", 0));
   const invite =
@@ -33,11 +29,19 @@ export default function Login({
           <div className="eyebrow">
             <i /> ACESSO À PLATAFORMA
           </div>
-          <h1>{invite ? "Aceitar convite" : "Entrar no Syswork"}</h1>
+          <h1>
+            {recover
+              ? "Recuperar acesso"
+              : invite
+                ? "Aceitar convite"
+                : "Entrar no Syswork"}
+          </h1>
           <p>
-            {invite
-              ? "Crie sua senha ou confirme a senha da conta existente."
-              : "Acesse sua oficina ou transportadora."}
+            {recover
+              ? "Use a chave pessoal gerada em Minha segurança. A alteração encerra todas as sessões."
+              : invite
+                ? "Crie sua senha ou confirme a senha da conta existente."
+                : "Acesse sua oficina ou transportadora."}
           </p>
           <form
             onSubmit={async (e) => {
@@ -46,7 +50,15 @@ export default function Login({
               setBusy(true);
               setError("");
               try {
-                if (invite) {
+                if (recover) {
+                  await api("activation/recover", "POST", {
+                    token: f.get("token"),
+                    password: f.get("password"),
+                  });
+                  if (e.target instanceof HTMLFormElement) e.target.reset();
+                  recovery(false);
+                  setError("Senha atualizada. Entre novamente.");
+                } else if (invite) {
                   await api("invitations/accept", "POST", {
                     token: invite.get("token"),
                     tenant: invite.get("tenant"),
@@ -70,7 +82,17 @@ export default function Login({
               }
             }}
           >
-            {invite ? (
+            {recover ? (
+              <label>
+                Chave pessoal
+                <input
+                  required
+                  name="token"
+                  type="password"
+                  autoComplete="off"
+                />
+              </label>
+            ) : invite ? (
               <label>
                 Seu nome
                 <input name="name" required maxLength={120} />
@@ -93,8 +115,10 @@ export default function Login({
                 <input
                   name="password"
                   type={show ? "text" : "password"}
-                  autoComplete={invite ? "new-password" : "current-password"}
-                  minLength={invite ? 12 : 1}
+                  autoComplete={
+                    invite || recover ? "new-password" : "current-password"
+                  }
+                  minLength={invite || recover ? 12 : 1}
                   required
                 />
                 <button
@@ -113,10 +137,28 @@ export default function Login({
               </p>
             )}
             <button className="primary" disabled={busy}>
-              {busy ? "Aguarde…" : invite ? "Aceitar convite" : "Entrar"}
+              {busy
+                ? "Aguarde…"
+                : recover
+                  ? "Salvar nova senha"
+                  : invite
+                    ? "Aceitar convite"
+                    : "Entrar"}
               <ArrowRight size={16} />
             </button>
           </form>
+          {!invite && (
+            <button
+              type="button"
+              onClick={() => {
+                recovery(!recover);
+                setError("");
+                setShow(false);
+              }}
+            >
+              {recover ? "Voltar ao login" : "Recuperar acesso"}
+            </button>
+          )}
         </div>
         <small className="loginFoot">
           <LockKeyhole size={14} /> Acesso restrito à organização

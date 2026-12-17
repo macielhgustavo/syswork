@@ -1,0 +1,424 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { useRead, useWork } from "../lib/context";
+import { api, message } from "../lib/model";
+import { dateTime, type Catalog } from "./fleet-shared";
+import { axleLayouts } from "../../../packages/domain/frota";
+import { fleetVehicle, tireCreate } from "../../../packages/contracts/frota";
+type Device = {
+  id: string;
+  current: boolean;
+  device: string;
+  issued: string;
+  expires_at: string;
+};
+type Info = {
+  contract?: {
+    name: string;
+    status: string;
+    used: number;
+    capacity: number;
+    trial_end: string;
+  };
+  overview: { vehicles: number; people: number; tires: number; depth: number };
+  grants: { id: string; expires_at: string; reason: string }[];
+};
+export function Security() {
+  const { me } = useWork();
+  const [devices, show] = useState<Device[]>(),
+    [key, set] = useState(""),
+    [error, fail] = useState(""),
+    [n, refresh] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    api<Device[]>("activation/devices", "GET", undefined, me.member)
+      .then((x) => {
+        if (alive) show(x);
+      })
+      .catch((e) => fail(message(e)));
+    return () => {
+      alive = false;
+    };
+  }, [me.member, n]);
+  return (
+    <div className="bi">
+      <h1>Minha segurança</h1>
+      {error && <p role="alert">{error}</p>}
+      <section className="panel">
+        <h2>Sessões abertas</h2>
+        <p>O navegador informado pelo dispositivo é apenas uma referência.</p>
+        {devices?.map((d) => (
+          <div key={d.id} className="biNotice">
+            <span>{d.current ? "Atual" : "Remota"}</span>
+            <span style={{ overflowWrap: "anywhere" }}>
+              {d.device}
+              <small>Desde {dateTime(d.issued, me.timezone)}</small>
+            </span>
+            {!d.current && (
+              <button
+                onClick={async () => {
+                  try {
+                    await api(
+                      "activation/revoke",
+                      "POST",
+                      { id: d.id },
+                      me.member,
+                    );
+                    refresh(n + 1);
+                  } catch (e) {
+                    fail(message(e));
+                  }
+                }}
+              >
+                Revogar sessão
+              </button>
+            )}
+          </div>
+        ))}
+      </section>
+      <section className="panel">
+        <h2>Recuperação de acesso</h2>
+        <p>
+          A chave vale por 90 dias e só pode ser usada uma vez. Guarde em um
+          gerenciador de senhas. Gerar outra invalida a anterior.
+        </p>
+        {key ? (
+          <>
+            <label>
+              Chave pessoal
+              <input readOnly value={key} onFocus={(e) => e.target.select()} />
+            </label>
+            <button onClick={() => set("")}>Ocultar chave</button>
+          </>
+        ) : (
+          <form
+            className="biFilters"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const f = e.currentTarget;
+              try {
+                const r = await api(
+                  "activation/key",
+                  "POST",
+                  { password: new FormData(f).get("password") },
+                  me.member,
+                );
+                f.reset();
+                set(r.token);
+                fail("");
+              } catch (e) {
+                fail(message(e));
+              }
+            }}
+          >
+            <label>
+              Senha atual
+              <input
+                type="password"
+                name="password"
+                required
+                autoComplete="current-password"
+              />
+            </label>
+            <button>Gerar chave pessoal</button>
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
+export default function Activation() {
+  const upload = useRef<HTMLInputElement>(null);
+  const { me, online, reload, notice } = useWork();
+  const [data, show] = useState<Info>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(""),
+    [kind, mode] = useState("vehicles"),
+    [text, edit] = useState(""),
+    [batch, preview] = useState<{ mutationId: string; rows: object[] }>(),
+    [refresh, change] = useState(0);
+  const { data: catalog } = useRead<Catalog>("frota/catalog");
+  useEffect(() => {
+    let alive = true;
+    api<Info>("activation", "GET", undefined, me.member)
+      .then((x) => {
+        if (alive) show(x);
+      })
+      .catch((e) => fail(message(e)));
+    return () => {
+      alive = false;
+    };
+  }, [me.member, refresh]);
+  async function apply(body: object) {
+    wait(true);
+    fail("");
+    try {
+      await api(
+        "activation",
+        "POST",
+        { mutationId: crypto.randomUUID(), ...body },
+        me.member,
+      );
+      preview(undefined);
+      edit("");
+      change(refresh + 1);
+      notice("Alteração registrada.");
+      await reload();
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const vehicles = kind === "vehicles";
+  function check() {
+    fail("");
+    preview(undefined);
+    try {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length > 100) throw Error("Separe em lotes de até 100 linhas.");
+      const seen = new Set<string>();
+      const rows = lines.map((line, i) => {
+        const [code, a, b, c, d, extra] = line.split(";").map((x) => x.trim());
+        const model = catalog?.models.find(
+            (x) => x.name === b && x.brand_name === a,
+          ),
+          size = catalog?.sizes.find((x) => x.name === c);
+        const mutationId = crypto.randomUUID();
+        const result = vehicles
+          ? fleetVehicle.safeParse({
+              mutationId,
+              plate: code,
+              kind: axleLayouts[a]?.vehicle,
+              axleLayout: a,
+              odometerKm: b ? Number(b) : null,
+              brand: c,
+              model: d,
+            })
+          : tireCreate.safeParse({
+              mutationId,
+              fireNumber: code,
+              model: model?.id,
+              size: size?.id,
+              costCents:
+                d && /^\d+([,.]\d{1,2})?$/.test(d)
+                  ? Math.round(Number(d.replace(",", ".")) * 100)
+                  : null,
+            });
+        if (!result.success || extra !== undefined || d === undefined)
+          throw Error(
+            "Linha " +
+              (i + 1) +
+              " inválida. Confira os cinco campos e o catálogo.",
+          );
+        const key = code.toUpperCase().replace(/[- ]/g, "");
+        if (seen.has(key))
+          throw Error("Identificador repetido na linha " + (i + 1));
+        seen.add(key);
+        return result.data;
+      });
+      preview({ mutationId: crypto.randomUUID(), rows });
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+  if (!data) return <p role="status">{error || "Consultando a filial…"}</p>;
+  const { contract, overview, grants } = data;
+  return (
+    <div className="bi">
+      <div>
+        <span className="eyebrow">{me.unit}</span>
+        <h1>Primeiros passos</h1>
+        {contract && (
+          <p>
+            {contract.name} · {contract.used} de {contract.capacity} veículos na
+            empresa{" "}
+            {contract.status === "avaliacao" &&
+              " · avaliação até " + dateTime(contract.trial_end, me.timezone)}
+          </p>
+        )}
+      </div>
+      <section className="panel biSplit">
+        <a href="#/members">1 · Convidar equipe ({overview.people})</a>
+        <a href="#/veiculos">2 · Veículos ({overview.vehicles})</a>
+        <a href="#/pneus">3 · Pneus ({overview.tires})</a>
+        <a href="#/painel">4 · Consultar a central</a>
+      </section>
+      <fieldset
+        disabled={!online || busy}
+        style={{ minWidth: 0, border: 0, padding: 0, display: "grid", gap: 16 }}
+      >
+        <section className="panel">
+          <h2>Importar para {me.unit}</h2>
+          <p>
+            CSV UTF-8, sem cabeçalho ou aspas. Use ponto e vírgula e até 100
+            linhas. Um erro cancela o lote inteiro.
+          </p>
+          <div className="biSplit">
+            <select
+              aria-label="Tipo de lote"
+              value={kind}
+              onChange={(e) => {
+                mode(e.target.value);
+                edit("");
+                preview(undefined);
+                fail("");
+              }}
+            >
+              <option value="vehicles">Veículos</option>
+              <option value="tires">Pneus novos em estoque</option>
+            </select>
+            <button onClick={() => upload.current?.click()}>
+              Selecionar arquivo CSV
+            </button>
+            <input
+              hidden
+              ref={upload}
+              style={{ display: "none" }}
+              aria-label="Arquivo CSV"
+              type="file"
+              accept=".csv,text/csv"
+              key={kind}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                preview(undefined);
+                if (!f) return;
+                if (f.size > 100000) {
+                  edit("");
+                  fail("Limite de 100 KB.");
+                  return;
+                }
+                try {
+                  edit(await f.text());
+                  fail("");
+                } catch {
+                  fail(
+                    "Falha ao ler o arquivo. Verifique o formato e tente novamente.",
+                  );
+                } finally {
+                  if (upload.current) upload.current.value = "";
+                }
+              }}
+            />
+          </div>
+          <label>
+            {vehicles
+              ? "Placa; configuração; km; marca; modelo"
+              : "Fogo; marca; modelo; medida; custo em reais"}
+            <textarea
+              rows={4}
+              value={text}
+              maxLength={100000}
+              onChange={(e) => {
+                edit(e.target.value);
+                preview(undefined);
+              }}
+            />
+          </label>
+          <details>
+            <summary>
+              {vehicles ? "Configurações aceitas" : "Modelos e medidas aceitos"}
+            </summary>
+            <p>
+              {vehicles
+                ? Object.keys(axleLayouts).join(" · ")
+                : catalog?.models
+                    .map((x) => x.brand_name + " / " + x.name)
+                    .join(" · ")}
+            </p>
+            {!vehicles && (
+              <p>{catalog?.sizes.map((x) => x.name).join(" · ")}</p>
+            )}
+          </details>
+          <button disabled={!text.trim() || !catalog} onClick={check}>
+            Validar lote
+          </button>
+          {batch && (
+            <>
+              <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {text}
+              </pre>
+              <button
+                className="primary"
+                onClick={() => apply({ kind, ...batch })}
+              >
+                Confirmar importação · {batch.rows.length}
+              </button>
+            </>
+          )}
+        </section>
+        {error && <p role="alert">{error}</p>}
+        <form
+          className="panel biFilters"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void apply({
+              kind: "threshold",
+              depth: Math.round(
+                Number(new FormData(e.currentTarget).get("depth")) * 10,
+              ),
+            });
+          }}
+        >
+          <label>
+            Alerta de sulco da filial (mm)
+            <input
+              name="depth"
+              type="number"
+              min="1.6"
+              max="30"
+              step="0.1"
+              defaultValue={overview.depth / 10}
+              required
+            />
+          </label>
+          <button>Salvar parâmetro</button>
+        </form>
+        <section className="panel">
+          <h2>Suporte excepcional</h2>
+          <p>
+            A equipe Syswork poderá consultar apenas o número de conflitos desta
+            filial e de falhas da sua automação. Cada consulta será auditada.
+          </p>
+          <form
+            className="biFilters"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void apply({
+                kind: "support",
+                reason: f.get("reason"),
+                minutes: Number(f.get("minutes")),
+              });
+            }}
+          >
+            <label>
+              Motivo sem dados pessoais
+              <input name="reason" minLength={8} maxLength={240} required />
+            </label>
+            <label>
+              Duração em minutos
+              <input
+                type="number"
+                name="minutes"
+                min="5"
+                max="120"
+                defaultValue="30"
+                required
+              />
+            </label>
+            <button>Autorizar diagnóstico</button>
+          </form>
+          {grants.map((g) => (
+            <p key={g.id}>
+              {g.reason} · até {dateTime(g.expires_at, me.timezone)}{" "}
+              <button onClick={() => apply({ kind: "stop", id: g.id })}>
+                Revogar
+              </button>
+            </p>
+          ))}
+        </section>
+      </fieldset>
+    </div>
+  );
+}
