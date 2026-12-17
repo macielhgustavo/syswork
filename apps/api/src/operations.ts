@@ -384,6 +384,8 @@ async function execute(db: Db, a: Actor, c: Command) {
     );
     return log(row.id, { vehicle: v.id });
   }
+  // A reserva física e o encerramento não podem se cruzar.
+  await db.query("select pg_advisory_xact_lock(hashtextextended($1::uuid::text,7))",[c.id]);
   const o = await one(
     db,
     "select * from maintenance_orders where id=$1 for update",

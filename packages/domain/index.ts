@@ -27,6 +27,8 @@ export const roles = [
   "borracheiro",
   "motorista",
     "tecnico_frota",
+    "comprador",
+    "almoxarife",
 ] as const;
 export const segmentRoles = {
   oficina: ["admin", "gestor", "atendimento", "tecnico", "financeiro"],
@@ -36,6 +38,8 @@ export const segmentRoles = {
     "borracheiro",
     "motorista",
     "tecnico_frota",
+    "comprador",
+    "almoxarife",
     "financeiro",
   ],
 } as const;

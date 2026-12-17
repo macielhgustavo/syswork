@@ -1242,3 +1242,80 @@ test("BI · estorno concorrente de entrada e saída, repetição, saldo e audito
  assert.equal(events.reduce((n:number,e:any)=>n+e.qty*e.cents,0),0)
  assert.equal((await admin.query("select count(*)::int n from audit where action='suprimentos.estorno' and resource=$1",[a.id])).rows[0].n,1)
 })
+
+test("Suprimentos · separação de funções, página por depósito e compensação da compra e da OS",async()=>{
+ const buyer=await login("compras@rotaazul.example"), clerk=await login("deposito@rotaazul.example")
+ const item=(await sendSupply({kind:"item",name:"Bucha de teste",category:"peca",minimum:1})).id
+ const depot=(await sendSupply({kind:"depot",name:"Oficina de testes"})).id
+ const vendor=(await sendSupply({kind:"vendor",name:"Buchas Demo"},buyer)).id
+ const data={item,depot,qty:3,cents:543}
+ const buy={kind:"buy",vendor,...data}
+ await rejectSupply(buy,403,clerk)
+ const p=await sendSupply(buy,buyer)
+ const approve={kind:"approve",id:p.id},receive={kind:"receive",id:p.id,qty:3}
+ for(const cookie of [buyer,clerk]){
+  await rejectSupply(approve,403,cookie)
+  assert.equal((await ok(cookie,supplyPath)).fills.length,0)
+  await fail(cookie,"frota/signals",403)
+ }
+ await sendSupply(approve,finance)
+ await rejectSupply(receive,403,buyer)
+ const entry=(await sendSupply(receive,clerk)).id
+ const history=supplyPath+"/entries?item="+item+"&depot="+depot+"&page=0"
+ assert.equal((await ok(clerk,history)).rows[0].cents,null)
+ assert.equal((await ok(other,history)).rows.length,0)
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("EST1A05"))).id
+ const order=(await act(manager,{kind:"repair",vehicle,title:"Troca de buchas",severity:"media",scheduled:"2026-12-01"})).id
+ await rejectSupply({kind:"reserve",order,item,depot,qty:3},403,buyer)
+ await sendSupply({kind:"reserve",order,item,depot,qty:3},clerk)
+ await sendSupply({kind:"release",order,item,depot,qty:1},clerk)
+ await sendSupply({kind:"reserve",order,item,depot,qty:1},clerk)
+ await rejectSupply({kind:"consume",order,...data},403,clerk)
+ const used=await sendSupply({kind:"consume",order,...data})
+ const path=supplyPath+"/reversals",cmd={entry,reason:"Devolução da compra",mutationId:id()}
+ await fail(manager,path,409,"POST",cmd)
+ await fail(clerk,path,403,"POST",cmd)
+ const race=await Promise.all([1,2].map(()=>request(manager,path,"POST",{...cmd,entry:used.id,mutationId:id()})))
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
+ const os=(await board()).orders.find((x:any)=>x.id===order)
+ assert.equal(os.cost,0)
+ assert.equal(os.lines.length,2)
+ await ok(manager,path,"POST",cmd)
+ await ok(manager,path,"POST",cmd)
+ assert.equal((await ok(manager,supplyPath)).purchases.find((x:any)=>x.id===p.id).received,0)
+ assert.equal((await ok(manager,history)).rows.reduce((n:number,e:any)=>n+e.cents*e.qty,0),0)
+})
+test("Combustível · concorrência, compensação exata e escopo",async()=>{
+ const f=(await ok(manager,supplyPath)).fills.find((x:any)=>x.state==="conciliado")
+ const path=supplyPath+"/reversals",cmd={entry:f.id,fuel:true,reason:"Documento incorreto",mutationId:id()}
+ await fail(other,path,404,"POST",cmd)
+ await fail(finance,path,403,"POST",cmd)
+ const race=await Promise.all([cmd,{...cmd,mutationId:id()}].map(x=>request(manager,path,"POST",x)))
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
+ assert.deepEqual((await admin.query("select cents,ml from fuel_reversals where original=$1",[f.id])).rows,[{cents:-f.cents,ml:-f.ml}])
+ assert.equal((await ok(manager,supplyPath)).fills.find((x:any)=>x.id===f.id).state,"estornado")
+})
+test("Alertas · worker sem sessão, roteamento, exclusão mútua e recuperação de falha",async()=>{
+ const {signalSweep}=await import("../packages/db/signals")
+ const path="frota/signals",m=(await ok(manager,"me")).actor
+ const route={action:"route",code:"stock",destination:m,mutationId:id()}
+ await fail(manager,path,403,"POST",route)
+ await fail(owner,path,422,"POST",{...route,destination:(await ok(other,"me")).actor})
+ await ok(owner,path,"POST",route)
+ await Promise.all([signalSweep(),signalSweep()])
+ const active=async()=> (await admin.query("select distinct actor from bi_inbox where code='stock' and resolved is null and branch=(select branch from memberships where actor=$1 and active limit 1)",[m])).rows
+ assert.deepEqual(await active(),[{actor:m}])
+ assert.equal((await admin.query("select count(*)::int n from audit where action='intelligence.sweep' and actor=$1",[m])).rows[0].n,1)
+ const r=(await ok(manager,path)).rules
+ await admin.query("update bi_rules set config='{}' where actor=$1",[m])
+ await admin.query("update bi_jobs set due=now() where actor=$1",[m])
+ await signalSweep()
+ await signalSweep()
+ assert.equal((await admin.query("select failures from bi_jobs where actor=$1",[m])).rows[0].failures,1)
+ await admin.query("update bi_rules set config=$2 where actor=$1",[m,r])
+ await ok(owner,path,"POST",{...route,destination:"admin",mutationId:id()})
+ await admin.query("update bi_jobs set due=now()")
+ await signalSweep()
+ assert.equal((await ok(manager,path)).job.failures,0)
+ assert.deepEqual(await active(),[{actor:(await ok(owner,"me")).actor}])
+})

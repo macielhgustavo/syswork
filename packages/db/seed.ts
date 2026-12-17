@@ -56,6 +56,8 @@ async function seedFleet(owner: Client, password: string) {
       ["borracheiro", "borracheiro", "Caio Nunes"],
       ["financeiro", "financeiro", "Lia Matos"],
       ["motorista", "motorista", "Davi Rocha"],
+      ["comprador","compras","Compras Demo"],
+      ["almoxarife","deposito","Depósito Demo"],
       ["tecnico_frota","manutencao","Sara Freitas"],
     ]) {
       const actor = (
