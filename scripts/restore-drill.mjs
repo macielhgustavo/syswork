@@ -68,6 +68,7 @@ async function fingerprint(db) {
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
+    "bi_inbox","bi_rules",
     "fuel_logs","materials","depots","vendors","purchases","stock_entries",
     "tire_inspections",
     "odometer_readings",
@@ -75,7 +76,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "sessions"
+      table === "bi_rules" ? "tenant,branch,actor" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"

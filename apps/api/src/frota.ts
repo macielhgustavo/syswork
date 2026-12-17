@@ -846,7 +846,7 @@ export class Frota {
       requireThat(tire, 404, "Pneu não encontrado.");
       const lives = (
         await db.query(
-          "select l.life,l.approved cost_cents,l.unverified,l.cost_cents legacy,l.km,l.tread,r.name retreader,l.started_at,l.ended_at from fleet_life_totals l left join retreaders r on r.id=l.retreader where l.tire=$1 order by l.life",
+          "select l.life,(select b.eligible from bi_lives b where b.tire=l.tire and b.life=l.life) reconciled,l.approved cost_cents,l.unverified,l.cost_cents legacy,l.km,l.tread,r.name retreader,l.started_at,l.ended_at from fleet_life_totals l left join retreaders r on r.id=l.retreader where l.tire=$1 order by l.life",
           [id],
         )
       ).rows;
@@ -863,7 +863,7 @@ export class Frota {
         lives: result.byLife.map((l, i) => {
           if (!showCosts) return { life: l.life, km: l.km };
           const { unverified, legacy } = lives[i];
-          return { ...l, unverified, legacy,
+          return { ...l, unverified, legacy, reconciled:lives[i].reconciled,
             cpk: unverified || (tire.km_incomplete && l.life === tire.life) ? null : l.cpk };
         }),
         movements: (

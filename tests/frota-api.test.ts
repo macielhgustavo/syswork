@@ -728,6 +728,10 @@ test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revoga�
   await fail(second, "switch", 403, "POST", { member: foreign.member });
   const vehicle = await ok(second, "frota/vehicles", "POST", newVehicle("FIL1A02"));
   const tire = await mk(second, "FILIAL-DESTINO");
+  const report4="frota/intelligence?report=fleet"+period4()
+  assert.deepEqual((await ok(owner,report4+"&unit="+target.branch)).rows.map((r:any)=>r[0]),["FIL1A02"])
+  assert.equal((await ok(owner,report4+"&group=unit")).rows.length,2)
+  await fail(manager,report4+"&unit="+target.branch,403)
   await fail(second, "frota/tires/" + original.id, 404);
   await fail(second, "frota/vehicles/" + originalVehicle.id, 404);
   for (const session of [owner, manager, tireman, finance, other]) {
@@ -758,6 +762,7 @@ test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revoga�
   }), {code:"23503"});
   await admin.query("update memberships set active=false where id=$1",[member]);
   await fail(second, "frota/tires",401);
+  await fail(owner,report4+"&unit="+target.branch,403)
   await fail(owner,"switch",403,"POST",{member});
 });
 
@@ -1135,6 +1140,13 @@ test("Abastecimento: escala, reenvio, anexo privado, sequência financeira e hod
  const bad=await sendSupply({...f,mutationId:id(),km:99990,observedAt:new Date().toISOString(),receipt:"235"},driver)
  await rejectSupply({...review,id:bad.id,state:"aprovado"},409)
  await sendSupply({...review,id:bad.id,state:"rejeitado"})
+ for(const [index,delta] of [0,100,300].entries()){
+ const next=await sendSupply({...f,mutationId:id(),observedAt:new Date().toISOString(),receipt:"BI"+index,km:100020+delta,ml:index===1?20000:80000,full:index!==1},driver)
+ await sendSupply({...review,id:next.id,state:"aprovado"})
+ }
+ const fuel=await ok(finance,"frota/intelligence?report=fuel&vehicle="+vehicle+period4())
+ assert.equal(fuel.rows.length,1)
+ assert.deepEqual(fuel.rows[0].slice(2,6),[300,100,1000,3])
 })
 test("Consumo considera parciais e exclui intervalos incompletos, pendentes e regressões",async()=>{
  const {intervals}=await import("../packages/contracts/supplies")
@@ -1142,4 +1154,65 @@ test("Consumo considera parciais e exclui intervalos incompletos, pendentes e re
  const rows=intervals([f(4,false),f(2,false),f(3),f(1)])
  assert.deepEqual(rows.map(x=>[x.km,x.ml,x.cents]),[[200,20000,10000]])
  for(const middle of [f(2,false,"pendente"),{...f(2,false),km:100}])assert.equal(intervals([f(1),middle,f(3)]).length,0)
+})
+
+const period4=()=>{const day=new Date().toISOString().slice(0,10);return "&from="+new Date(Date.now()-30*86400000).toISOString().slice(0,10)+"&to="+day}
+test("BI · escopo da filial, relatórios e formatos protegidos",async()=>{
+ const path="frota/intelligence?report="
+ for(const report of ["fleet","costs","fuel","maintenance","checks","stock","tires","cpk","allocation","readings","suppliers"]){
+ const r=await ok(manager,path+report+period4())
+ for(const row of r.rows)assert.equal(row.length,r.columns.length)
+ }
+ for(const who of [tireman,driver,shop])await fail(who,path+"fleet"+period4(),403)
+ await fail(finance,path+"checks"+period4(),403)
+ await fail(manager,path+"fleet"+period4()+"&unit="+(await ok(other,"me")).branch,403)
+ await fail(manager,path+"fleet"+period4()+"&vehicle="+id(),404)
+ await fail(manager,path+"cpk"+period4()+"&group=plate",422)
+ for(const fmt of ["pdf","xlsx"]){
+ const url="frota/intelligence/"+fmt+"?report=readings"+period4()
+ await fail(driver,url,403)
+ const r=await request(manager,url)
+ assert.equal(r.status,200)
+ const bytes=Buffer.from(await r.arrayBuffer())
+ assert.equal(bytes.subarray(0,2).toString(),fmt==="pdf"?"%P":"PK")
+ }
+})
+test("BI · aprovação tardia, maiores restos e dois veículos históricos",async()=>{
+ const t=await ok(manager,"frota/tires","POST",newTire("BI-CENT",10001))
+ let version=t.version
+ for(const plate of ["BIX4A10","BIX4A11"]){
+ const v=await ok(manager,"frota/vehicles","POST",newVehicle(plate))
+ for(const cmd of [move(version,"montagem",{vehicle:v.id,position:"1E",odometerKm:100000}),move(version+1,"retirada",{odometerKm:101000})]){
+ version=(await ok(manager,movementPath(t.id),"POST",cmd)).version
+ }}
+ await ok(manager,movementPath(t.id),"POST",move(version,"descarte",{reason:"fim da vida"}))
+ const shares=async()=> (await ok(manager,"frota/intelligence?report=allocation"+period4())).rows.filter((r:any)=>r[1]==="BI-CENT")
+ assert.equal((await shares()).length,0)
+ await approve(t.id)
+ const items=await shares()
+ assert.deepEqual(items.map((r:any)=>r[0]).sort(),["BIX4A10","BIX4A11"])
+ assert.deepEqual(items.map((r:any)=>Math.round(r[6]*100)).sort(),[5000,5001])
+ const byFire=await ok(manager,"frota/intelligence?report=cpk&group=fire"+period4())
+ assert.equal(byFire.rows.find((r:any)=>r[0]==="BI-CENT")[7],0.05001)
+ assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=allocation"+period4())),/BI-CENT/)
+})
+test("BI · alertas pessoais, reprocessamento simultâneo e leitura",async()=>{
+ const path="frota/signals", evaluate={action:"evaluate",mutationId:id()}
+ await fail(driver,path,403)
+ await fail(finance,path,403)
+ const post=(c:any)=>ok(manager,path,"POST",c)
+ const [first,replay]=await Promise.all([post(evaluate),post(evaluate)])
+ assert.deepEqual(first,replay)
+ const results=await Promise.all([post({...evaluate,mutationId:id()}),post({...evaluate,mutationId:id()})])
+ assert.ok(results.every(x=>x.changed===0))
+ const list=await ok(manager,path)
+ assert.ok(list.unread>0)
+ const read={action:"read",mutationId:id(),id:list.rows[0].id}
+ await fail(other,path,404,"POST",read)
+ await fail(owner,path,404,"POST",read)
+ await post(read);await post(read)
+ assert.equal((await ok(manager,path)).unread,list.unread-1)
+ await post({action:"configure",rules:{...list.rules,muted:["cost","groove"]},mutationId:id()})
+ assert.ok((await ok(manager,path+"?history=1")).rows.length)
+ assert.equal((await ok(other,path)).rows.length,0)
 })

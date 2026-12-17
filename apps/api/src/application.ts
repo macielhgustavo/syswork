@@ -1,3 +1,5 @@
+import {Intelligence} from "./intelligence";
+import {Signals} from "./signals";
 import {SuppliesController} from "./supplies";
 import {OperationsController} from "./operations";
 import "reflect-metadata";
@@ -42,6 +44,7 @@ import { Fault } from "./security";
     Frota,
     OperationsController,
     SuppliesController,
+    Intelligence,Signals,
   ],
 })
 class Api {}
