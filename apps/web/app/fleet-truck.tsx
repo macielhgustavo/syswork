@@ -1,326 +1,738 @@
 "use client";
-import { axleLayouts } from "../../../packages/domain/frota";
-import { Cpk, distance, type Tire, type VehicleMap } from "./fleet-shared";
-import { arrange, axleYs, CX, TH, TW, WIDTH } from "./fleet-geometry";
+import { useEffect, useRef, useState } from "react";
+import {
+  Crosshair,
+  Plus,
+  Minus,
+  Maximize2,
+  Minimize2,
+  ArrowLeftRight,
+  ArrowUp,
+  ScanLine,
+  RotateCcw,
+} from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { axleLayouts, formatCpk } from "../../../packages/domain/frota";
+import {
+  arrange,
+  WIDTH,
+  CX,
+  TH,
+  TW,
+  chassis,
+  paints,
+  tread,
+} from "../../../packages/domain/vehicle-art";
+import { can } from "../../../packages/domain";
+import { useWork, useRead } from "../lib/context";
+import {
+  Action,
+  Km,
+  Cpk,
+  distance,
+  eventName,
+  dateTime,
+  type Tire,
+  type VehicleMap,
+} from "./fleet-shared";
+import type { Detail } from "./fleet-tire";
 
 type Slot = VehicleMap["positions"][number];
-
-const levelName: Record<string, string> = {
+const labels: Record<string, string> = {
   ok: "Regular",
   atencao: "Atenção",
   critico: "Crítico",
+  none: "Sem leitura",
+  free: "Livre",
 };
-const axleName = {
-  direcional: "Direcional",
-  tracao: "Tração",
-  livre: "Livre",
-} as const;
-const mm = (tenths: number) =>
-  (tenths / 10).toFixed(1).replace(".", ",") + " mm";
-
-function Chassis({ layout, last }: { layout: string; last: number }) {
-  const spec = axleLayouts[layout];
-  const rail = (x: number, y2: number) => (
-    <line x1={x} y1={106} x2={x} y2={y2} strokeWidth={3} />
-  );
-  const tail = last + 54;
-  const ys = axleYs(layout);
-  const lines = spec.axles.map((axle, i) => {
-    const y = ys[i];
-    return (
-      <g key={i}>
-        <line x1={CX - 48} y1={y} x2={CX + 48} y2={y} strokeWidth={4} />
-        {axle.kind === "tracao" && (
-          <ellipse cx={CX} cy={y} rx={16} ry={10} strokeWidth={2} />
-        )}
-      </g>
-    );
-  });
-  if (spec.vehicle === "carreta")
-    return (
-      <>
-        <rect
-          x={CX - 50}
-          y={8}
-          width={100}
-          height={tail - 8}
-          rx={6}
-          strokeWidth={2.5}
-        />
-        <line x1={CX - 18} y1={8} x2={CX - 18} y2={tail} strokeWidth={3} />
-        <line x1={CX + 18} y1={8} x2={CX + 18} y2={tail} strokeWidth={3} />
-        <circle cx={CX} cy={38} r={10} strokeWidth={2} />
-        <rect
-          x={CX - 40}
-          y={110}
-          width={10}
-          height={26}
-          rx={3}
-          strokeWidth={2}
-        />
-        <rect
-          x={CX + 30}
-          y={110}
-          width={10}
-          height={26}
-          rx={3}
-          strokeWidth={2}
-        />
-        {lines}
-      </>
-    );
+const modes = [
+  "Condição geral",
+  "Sulcos",
+  "Pressão",
+  "Quilometragem",
+  "CPK",
+  "Criticidade",
+  "Movimentações",
+];
+const mm = (n: number | null) =>
+  n == null ? "—" : (n / 10).toFixed(1).replace(".", ",") + " mm";
+const state = (t: Tire | null) => (t ? (t.level ?? "none") : "free");
+const metric = (t: Tire | null, m: string) => {
+  if (!t) return "Livre";
+  switch (m) {
+    case "Sulcos":
+      return mm(t.min_groove);
+    case "Pressão":
+      return t.pressure_psi == null ? "—" : t.pressure_psi + " psi";
+    case "Quilometragem":
+      return t.km_incomplete ? "Incompleta" : distance(t.km);
+    case "CPK":
+      return t.cpk == null ? "—" : formatCpk(t.cpk);
+    case "Criticidade":
+      return labels[state(t)];
+    case "Movimentações":
+      return t.movement_count == null ? "—" : t.movement_count + " mov.";
+    default:
+      return t.fire_number;
+  }
+};
+function Reading({ t }: { t: Tire }) {
+  const { me } = useWork();
+  const { data, error } = useRead<Detail>("frota/tires/" + t.id);
+  if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
+  const ins = data.inspections
+    .filter((i) => i.life === t.life)
+    .sort(
+      (a, b) =>
+        Date.parse(b.observed_at ?? b.at) - Date.parse(a.observed_at ?? a.at),
+    )[0];
+  const grooves = ins
+    ? [ins.groove_ext, ins.groove_center, ins.groove_int]
+    : [];
+  const scale = Math.max(100, ...grooves);
   return (
     <>
-      <rect
-        x={CX - 62}
-        y={8}
-        width={124}
-        height={98}
-        rx={26}
-        strokeWidth={2.5}
-      />
-      <path d={`M${CX - 46} 36 Q${CX} 22 ${CX + 46} 36`} strokeWidth={2} />
-      <rect
-        x={CX - 46}
-        y={58}
-        width={92}
-        height={34}
-        rx={10}
-        strokeWidth={1.5}
-      />
-      {rail(CX - 18, tail)}
-      {rail(CX + 18, tail)}
-      <rect x={CX - 44} y={122} width={88} height={64} rx={8} strokeWidth={2} />
-      <rect x={CX - 14} y={204} width={28} height={44} rx={6} strokeWidth={2} />
-      <rect x={CX + 24} y={150} width={24} height={52} rx={6} strokeWidth={2} />
-      <line x1={CX} y1={248} x2={CX} y2={280} strokeWidth={2} />
-      {spec.vehicle === "truck" && (
-        <rect
-          x={CX - 40}
-          y={300}
-          width={80}
-          height={Math.max(60, last - 300 + 34)}
-          rx={5}
-          strokeWidth={1.5}
-          strokeDasharray="5 4"
-        />
-      )}
-      {lines}
-    </>
-  );
-}
-
-export function TruckMap({
-  layout,
-  positions,
-  selected,
-  onSelect,
-}: {
-  layout: string;
-  positions: Slot[];
-  selected: string | null;
-  onSelect: (code: string) => void;
-}) {
-  const spec = axleLayouts[layout];
-  if (!spec) return null;
-  const { spots, ys, last, spareTop, height } = arrange(layout, positions);
-  const spares = positions.filter((p) => !p.axle);
-  return (
-    <svg
-      className="truckMap"
-      viewBox={`0 0 ${WIDTH} ${height}`}
-      role="group"
-      aria-label="Mapa de eixos, visto de cima. A frente do veículo fica no alto."
-    >
-      <g className="chassis">
-        <Chassis layout={layout} last={last} />
-      </g>
-      {spec.axles.map((axle, i) => (
-        <text key={i} className="axleName" x={4} y={ys[i] - 2}>
-          <tspan>Eixo {i + 1}</tspan>
-          <tspan x={4} dy={11}>
-            {axleName[axle.kind]}
-          </tspan>
-        </text>
-      ))}
-      {spares.length > 0 && (
-        <text
-          className="axleName"
-          x={spots.get(spares[0].code)!.x - 8}
-          y={spareTop + TH / 2 + 3}
-          textAnchor="end"
+      <div className="rubberCut">
+        <svg
+          viewBox="0 0 320 108"
+          role="img"
+          aria-label="Corte transversal do pneu, profundidade em milímetros"
         >
-          Reserva
-        </text>
-      )}
-      {positions.map((p) => {
-        const { x, y } = spots.get(p.code)!;
-        const t = p.tire;
-        const on = selected === p.code;
-        const name = t
-          ? `Posição ${p.code}, pneu ${t.fire_number}${t.level ? ", " + levelName[t.level] : ""}`
-          : `Posição ${p.code}, livre`;
-        return (
-          <g
-            key={p.code}
-            className={
-              "slot " +
-              (t ? (t.level ?? "") : "vacant") +
-              (on ? " selected" : "")
-            }
-            role="button"
-            tabIndex={0}
-            aria-pressed={on}
-            aria-label={name}
-            onClick={() => onSelect(p.code)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onSelect(p.code);
-              }
-            }}
-          >
-            {on && (
-              <rect
-                className="ring"
-                x={x - 5}
-                y={y - 5}
-                width={TW + 10}
-                height={TH + 10}
-                rx={10}
-              />
-            )}
-            <rect
-              className="tireBody"
-              x={x}
-              y={y}
-              width={TW}
-              height={TH}
-              rx={7}
+          <defs>
+            <linearGradient id="compound" x2="0%" y2="100%">
+              <stop stopColor="#425772" />
+              <stop offset="1" stopColor="#0a1829" />
+            </linearGradient>
+          </defs>
+          <path
+            fill="url(#compound)"
+            d="M10 105L12 64Q14 30 44 30H276Q306 30 308 64L310 105H288Q284 87 261 86H59Q36 87 32 105Z"
+          />
+          {Array.from({ length: 10 }, (_, i) => (
+            <path
+              key={i}
+              stroke="#71849b"
+              fill="none"
+              d={`M${15 + i * 30} 78l14 -6 12 6`}
             />
-            <text className="code" x={x + TW / 2} y={y - 6} textAnchor="middle">
-              {p.code}
-            </text>
-            <text
-              className="fire"
-              transform={`translate(${x + TW / 2 + 4} ${y + TH / 2}) rotate(-90)`}
-              textAnchor="middle"
-              {...(t && t.fire_number.length > 8
-                ? {
-                    textLength: TH - 8,
-                    lengthAdjust: "spacingAndGlyphs" as const,
-                  }
-                : {})}
-            >
-              {t ? t.fire_number : "Livre"}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-// Ilustração do pneu visto de frente. A cor do anel segue a situação do sulco.
-export function TireArt({ level }: { level: string | null }) {
-  return (
-    <svg
-      className={"tireArt " + (level ?? "")}
-      viewBox="0 0 120 120"
-      role="img"
-      aria-label="Ilustração de pneu"
-    >
-      <circle className="rubber" cx={60} cy={60} r={57} />
-      <circle className="treadBlocks" cx={60} cy={60} r={51} />
-      <circle className="sidewall" cx={60} cy={60} r={38} />
-      <circle className="rim" cx={60} cy={60} r={25} />
-      {[0, 72, 144, 216, 288].map((a) => (
-        <circle
-          key={a}
-          className="lug"
-          cx={60 + 14 * Math.sin((a * Math.PI) / 180)}
-          cy={60 - 14 * Math.cos((a * Math.PI) / 180)}
-          r={3.2}
-        />
-      ))}
-      <circle className="hub" cx={60} cy={60} r={6} />
-    </svg>
-  );
-}
-
-export function SlotDetail({
-  slot,
-  canMove,
-}: {
-  slot: Slot | undefined;
-  canMove: boolean;
-}) {
-  if (!slot)
-    return (
-      <>
-        <TireArt level={null} />
-        <p>Selecione um pneu no mapa para ver quem é e como está.</p>
-      </>
-    );
-  const t: Tire | null = slot.tire;
-  if (!t)
-    return (
-      <>
-        <TireArt level={null} />
-        <strong className="fireNumber">Posição {slot.code}</strong>
-        <p>Posição livre, sem pneu montado.</p>
-        {canMove && (
-          <a className="button primary" href="#/pneus">
-            Escolher pneu para montar
-          </a>
-        )}
-      </>
-    );
-  return (
-    <>
-      <TireArt level={t.level} />
-      <div className="selectedHead">
-        <small>Posição {slot.code}</small>
-        {t.level && (
-          <span className={"tireLevel " + t.level}>{levelName[t.level]}</span>
+          ))}
+          <path
+            d="M20 96Q24 82 57 82H263Q296 82 300 96"
+            stroke="#80accb"
+            fill="none"
+            strokeWidth="2"
+          />
+          {grooves.map((g, i) => {
+            const x = 74 + i * 86,
+              h = (39 * g) / scale;
+            return (
+              <g key={i}>
+                <path
+                  d={`M${x - 10} 29l4 ${h}h12l4 -${h}`}
+                  fill="var(--bg)"
+                  stroke="var(--bg)"
+                />
+                <path
+                  d={`M${x} 28v${h}m-5 0h10`}
+                  stroke={g === t.min_groove ? "var(--tone)" : "var(--primary)"}
+                  strokeWidth={2}
+                />
+                <text
+                  x={x}
+                  y={18}
+                  textAnchor="middle"
+                  fontSize={14}
+                  fill="var(--text)"
+                >
+                  {mm(g)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+        {ins ? (
+          <div className="flex justify-around text-xs text-subtle">
+            <span>Externo</span>
+            <span>Central</span>
+            <span>Interno</span>
+          </div>
+        ) : (
+          <p>Sem aferição nesta vida</p>
         )}
       </div>
-      <strong className="fireNumber">{t.fire_number}</strong>
-      <dl className="facts">
-        <div>
-          <dt>Pneu</dt>
-          <dd>
-            {t.brand} · {t.model}
-          </dd>
-        </div>
-        <div>
-          <dt>Medida</dt>
-          <dd>{t.size}</dd>
-        </div>
-        <div>
-          <dt>Vida</dt>
-          <dd>{t.life === 0 ? "Nova" : t.life + "ª recapagem"}</dd>
-        </div>
-        <div>
-          <dt>Sulco mínimo</dt>
-          <dd>{t.min_groove === null ? "Sem aferição" : mm(t.min_groove)}</dd>
-        </div>
-        <div>
-          <dt>Pressão</dt>
-          <dd>{t.pressure_psi === null ? "—" : t.pressure_psi + " psi"}</dd>
-        </div>
-        <div>
-          <dt>Rodagem</dt>
-          <dd>
-            {distance(t.km)}
-            {t.km_incomplete ? " (incompleta)" : ""}
-          </dd>
-        </div>
-      </dl>
-      <Cpk tire={t} />
-      <a className="button" href={"#/pneus/" + t.id}>
-        Abrir pneu
-      </a>
+      <details>
+        <summary>Aferições recentes · {data.inspections.length}</summary>
+        {data.inspections.map((i) => (
+          <p key={i.id}>
+            {dateTime(i.observed_at ?? i.at, me.timezone)} · {i.position}
+            <br />
+            {[i.groove_ext, i.groove_center, i.groove_int]
+              .map(mm)
+              .join(" / ")}{" "}
+            · {i.pressure_psi} psi
+          </p>
+        ))}
+      </details>
+      <details>
+        <summary>Movimentações recentes · {data.movements.length}</summary>
+        {data.movements.map((i) => (
+          <p key={i.id}>
+            {eventName(i.type)} · {dateTime(i.at, me.timezone)}
+            <br />
+            {i.from_position ?? "—"} → {i.to_position ?? "—"}
+          </p>
+        ))}
+      </details>
     </>
+  );
+}
+function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
+  const t = p.tire;
+  return (
+    <div className={"diag " + state(t)}>
+      <div className="flex items-center justify-between">
+        <b>Posição {p.code}</b>
+        <span className="levelTag">{labels[state(t)]}</span>
+      </div>
+      {t ? (
+        <>
+          <strong className="serial">{t.fire_number}</strong>
+          <p>
+            {t.brand} · {t.model} · {t.size}
+          </p>
+          <div className="readout">
+            {[
+              ["Vida", t.life === 0 ? "Nova" : t.life + "ª recap."],
+              ["Sulco mínimo", mm(t.min_groove)],
+              ["Pressão", metric(t, "Pressão")],
+              ["Rodagem", metric(t, "Quilometragem")],
+            ].map(([k, v]) => (
+              <div key={k}>
+                <small>{k}</small>
+                <b>{v}</b>
+              </div>
+            ))}
+          </div>
+          <Cpk tire={t} />
+          <Reading key={t.id} t={t} />
+          <div className="flex flex-wrap gap-2">
+            <a className="button primary" href={"#/pneus/" + t.id}>
+              Abrir pneu
+            </a>
+            {move && (
+              <button onClick={move}>
+                <ArrowLeftRight size={16} />
+                Rodízio
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p>Posição livre, sem pneu montado.</p>
+      )}
+    </div>
+  );
+}
+export function TruckMap({ data }: { data: VehicleMap }) {
+  const { vehicle: v, positions } = data,
+    { me, online } = useWork();
+  const layout = v.axle_layout,
+    spec = axleLayouts[layout],
+    { spots, height, ys } = arrange(layout, positions);
+  const [mode, setMode] = useState(modes[0]),
+    [code, pick] = useState(
+      positions.find((p) => p.tire?.level === "critico")?.code ??
+        positions[0].code,
+    );
+  const [expanded, expand] = useState(false),
+    [zoom, scale] = useState(1),
+    [pan, offset] = useState({ x: 0, y: 0 }),
+    [hover, tip] = useState<Slot>(),
+    [origin, start] = useState<string>();
+  const board = useRef<HTMLDivElement>(null),
+    drag = useRef<{ x: number; y: number } | undefined>(undefined),
+    reduce = useReducedMotion();
+  const selected = positions.find((p) => p.code === code) ?? positions[0],
+    from = positions.find((p) => p.code === origin);
+  const active = from?.tire,
+    target = selected.tire;
+  const canMove = can(me.role, "tire_move");
+  const reset = () => {
+    scale(1);
+    offset({ x: 0, y: 0 });
+  };
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        expand(false);
+        start(undefined);
+        reset();
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  const choose = (p: Slot) => {
+    pick(p.code);
+    tip(undefined);
+  };
+  const changeZoom = (n: number) => {
+    if (n <= 1) reset();
+    else scale(Math.min(3, n));
+  };
+  const occupant = (t: Tire) => ({
+    id: t.id,
+    baseVersion: t.version,
+    position: t.position,
+  });
+  const a = from && spots.get(from.code)!,
+    b = spots.get(selected.code)!;
+  const point = (k: string) => {
+    const s = spots.get(k)!;
+    return [s.x + TW / 2, s.y + TH / 2];
+  };
+  return (
+    <div
+      className={"instrument " + (expanded ? "expanded" : "")}
+      data-skin="alloy"
+    >
+      <div className="panel mapPlot">
+        <div className="plotHead">
+          <h2>
+            <ScanLine size={18} /> Mapa de eixos
+          </h2>
+          <select
+            aria-label="Modo de diagnóstico"
+            value={mode}
+            onChange={(e) => setMode(e.target.value)}
+          >
+            {modes
+              .filter(
+                (m) =>
+                  m !== "CPK" ||
+                  (can(me.role, "fleet_cost_view") &&
+                    online &&
+                    positions.some((p) => p.tire?.cpk !== undefined)),
+              )
+              .map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+          </select>
+          <button
+            className="icon"
+            aria-label={expanded ? "Recolher mapa" : "Expandir mapa"}
+            onClick={() => {
+              expand(!expanded);
+              reset();
+            }}
+          >
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        </div>
+        <div
+          ref={board}
+          className="chartWell"
+          style={{
+            touchAction: zoom > 1 ? "none" : "pan-y",
+            cursor: zoom > 1 ? "grab" : "default",
+          }}
+          onPointerDown={(e) => {
+            if (zoom <= 1 || (e.target as Element).closest(".slot,button"))
+              return;
+            drag.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!drag.current) return;
+            const dx = (e.currentTarget.clientWidth * (zoom - 1)) / 2,
+              dy = (e.currentTarget.clientHeight * (zoom - 1)) / 2;
+            offset({
+              x: Math.min(dx, Math.max(-dx, e.clientX - drag.current.x)),
+              y: Math.min(dy, Math.max(-dy, e.clientY - drag.current.y)),
+            });
+          }}
+          onLostPointerCapture={() => (drag.current = undefined)}
+          onPointerUp={() => (drag.current = undefined)}
+        >
+          <div className="north">
+            <ArrowUp size={15} /> Frente
+          </div>
+          <motion.svg
+            key={layout}
+            className="blueprint"
+            viewBox={`0 0 ${WIDTH} ${height}`}
+            role="group"
+            aria-label={spec.label + " em vista superior"}
+            animate={{ x: pan.x, y: pan.y, scale: zoom, opacity: 1 }}
+            initial={reduce ? false : { opacity: 0 }}
+            transition={{ duration: reduce || drag.current ? 0 : 0.2 }}
+          >
+            <defs dangerouslySetInnerHTML={{ __html: paints }} />
+            <g
+              className="frame"
+              dangerouslySetInnerHTML={{ __html: chassis(layout) }}
+            />
+            {ys.map((y, i) => (
+              <g
+                key={i}
+                className="axleId"
+                transform={`translate(300 ${y + 37})`}
+              >
+                <rect x={-33} y={-9} width={66} height={17} rx={4} />
+                <text textAnchor="middle" y={3}>
+                  {i + 1} ·{" "}
+                  {
+                    { direcional: "Dir.", tracao: "Tração", livre: "Livre" }[
+                      spec.axles[i].kind
+                    ]
+                  }
+                </text>
+              </g>
+            ))}
+            {positions.map((p, i) => {
+              const s = spots.get(p.code)!,
+                x = s.x + TW / 2,
+                y = s.y + TH / 2,
+                left = x < CX,
+                inner = p.code.endsWith("I"),
+                X = left ? 110 : 490,
+                Y =
+                  y +
+                  (p.axle && spec.axles[p.axle - 1].dual
+                    ? inner
+                      ? 26
+                      : -26
+                    : 0);
+              const on = p.code === selected.code || origin === p.code,
+                text = metric(p.tire, mode);
+              return (
+                <g
+                  className={"tireGroup " + state(p.tire) + (on ? " on" : "")}
+                  key={p.code}
+                  onClick={() => choose(p)}
+                  onPointerEnter={() => tip(p)}
+                  onPointerLeave={() => tip(undefined)}
+                >
+                  <g
+                    className="slot"
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={on}
+                    aria-label={`Posição ${p.code}, ${p.tire?.fire_number ?? "livre"}, ${text}`}
+                    onKeyDown={(e) => {
+                      if (["Enter", " "].includes(e.key)) {
+                        e.preventDefault();
+                        choose(p);
+                      }
+                      if (e.key.startsWith("Arrow")) {
+                        e.preventDefault();
+                        const dir = ["ArrowRight", "ArrowDown"].includes(e.key)
+                          ? 1
+                          : -1;
+                        const j =
+                          (i + dir + positions.length) % positions.length;
+                        board.current
+                          ?.querySelectorAll<SVGGElement>(".slot")
+                          [j].focus();
+                        choose(positions[j]);
+                      }
+                    }}
+                  >
+                    <title>
+                      {p.code} ·{" "}
+                      {p.tire
+                        ? p.tire.fire_number + " · " + mm(p.tire.min_groove)
+                        : "Livre"}
+                    </title>
+                    <g transform={`translate(${s.x} ${s.y})`}>
+                      <rect
+                        className="halo"
+                        x={-4}
+                        y={-4}
+                        width={TW + 8}
+                        height={TH + 8}
+                        rx={10}
+                      />
+                      <g
+                        className="rubber"
+                        opacity={p.tire ? 1 : 0.2}
+                        dangerouslySetInnerHTML={{ __html: tread }}
+                      />
+                      <rect
+                        x={4}
+                        y={TH / 2 - 3}
+                        width={TW - 8}
+                        height={6}
+                        rx={3}
+                        fill="var(--tone)"
+                        stroke="#071628"
+                      />
+                      <rect
+                        width={TW}
+                        height={TH}
+                        rx={7}
+                        fill="transparent"
+                        stroke="var(--tone)"
+                        strokeDasharray={p.tire ? undefined : "4 3"}
+                      />
+                    </g>
+                  </g>
+                  <path
+                    pointerEvents="none"
+                    d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
+                    stroke="var(--tone)"
+                    opacity={inner ? 0.6 : 1}
+                    strokeWidth="1.5"
+                    fill="none"
+                  />
+                  <g
+                    className="leader"
+                    transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
+                  >
+                    <rect x={-50} y={-22} rx={8} width={100} height={44} />
+                    <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
+                    <text x={-25} y={-4}>
+                      {p.code}
+                      {!p.axle ? " · Reserva" : ""}
+                    </text>
+                    <motion.text
+                      key={mode}
+                      initial={reduce ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      x={-40}
+                      y={14}
+                      fontSize={text.length > 11 ? 11 : 13}
+                    >
+                      {text}
+                    </motion.text>
+                  </g>
+                </g>
+              );
+            })}
+            {a && from && from !== selected && (
+              <g pointerEvents="none">
+                <path
+                  d={`M${point(from.code).join(" ")} Q300 ${Math.min(a.y, b.y) - 55} ${point(code).join(" ")}`}
+                  fill="none"
+                  stroke="var(--primary)"
+                  strokeWidth={4}
+                  strokeDasharray="7 5"
+                  className="routeLine"
+                />
+                <circle
+                  cx={b.x + 18}
+                  cy={b.y + 45}
+                  r={8}
+                  fill="var(--primary)"
+                  stroke="white"
+                  strokeWidth={2}
+                />
+              </g>
+            )}
+          </motion.svg>
+          <div className="zoomRack">
+            {[
+              [Minus, "Reduzir", () => changeZoom(zoom - 0.25)],
+              [Plus, "Ampliar", () => changeZoom(zoom + 0.25)],
+              [Crosshair, "Centralizar", reset],
+            ].map(([I, l, fn]: any) => (
+              <button
+                key={l}
+                title={l}
+                aria-label={l}
+                className="icon"
+                onClick={fn}
+              >
+                <I size={16} />
+              </button>
+            ))}
+            <small>{Math.round(zoom * 100)}%</small>
+          </div>
+          {hover?.tire && (
+            <div className="probe">
+              {hover.tire.fire_number} · {mm(hover.tire.min_groove)} ·{" "}
+              {metric(hover.tire, "Pressão")}
+            </div>
+          )}
+        </div>
+        <div className="pickSummary">
+          <b>
+            {selected.code} · {target?.fire_number ?? "Livre"}
+          </b>{" "}
+          {origin ? "Destino do rodízio" : metric(target, "Sulcos")}{" "}
+          <button
+            onClick={() =>
+              document
+                .getElementById("slotDetail")
+                ?.scrollIntoView({ block: "start" })
+            }
+          >
+            Detalhes ↓
+          </button>
+        </div>
+        <div className="keyRow">
+          {Object.entries(labels).map(([key, l]) => (
+            <span key={key} className={key}>
+              <i />
+              {l} {positions.filter((p) => state(p.tire) === key).length}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="desk">
+        <section className="panel" id="slotDetail" aria-live="polite">
+          <h2>Pneu selecionado</h2>
+          {active && from ? (
+            <>
+              <div className="flex justify-between items-center">
+                <b>Rodízio · {origin}</b>
+                <button
+                  onClick={() => {
+                    start(undefined);
+                    pick(from.code);
+                  }}
+                >
+                  <RotateCcw size={15} /> Cancelar
+                </button>
+              </div>
+              <p>{active.fire_number} · Selecione o destino no mapa.</p>
+              {selected !== from && (
+                <Action
+                  label="Confirmar rodízio"
+                  build={(f) => {
+                    const odometerKm = Number(f.get("km"));
+                    return target
+                      ? {
+                          path: "frota/vehicles/" + v.id + "/tire-swaps",
+                          body: {
+                            first: occupant(active),
+                            second: occupant(target),
+                            odometerKm,
+                          },
+                        }
+                      : {
+                          path: "frota/tires/" + active.id + "/movements",
+                          body: {
+                            type: "rodizio",
+                            vehicle: v.id,
+                            baseVersion: active.version,
+                            position: code,
+                            odometerKm,
+                          },
+                        };
+                  }}
+                >
+                  <div className="preview">
+                    {active.fire_number} · {origin} → {code}
+                    <br />
+                    {target
+                      ? target.fire_number + " · " + code + " → " + origin
+                      : "Destino livre"}
+                  </div>
+                  <Km
+                    initial={v.odometer_km ?? undefined}
+                    label="Hodômetro do rodízio (km)"
+                  />
+                </Action>
+              )}
+            </>
+          ) : (
+            <Diagnostic
+              p={selected}
+              move={
+                canMove && online && target
+                  ? () => start(selected.code)
+                  : undefined
+              }
+            />
+          )}
+        </section>
+        <section className="panel">
+          <h2>Hodômetro · {distance(v.odometer_km)}</h2>
+          {canMove && (
+            <Action
+              reading
+              label="Registrar KM"
+              build={(d) => ({
+                path: "frota/readings",
+                body: { target: v.id, kind: "km", km: Number(d.get("km")) },
+              })}
+            >
+              <Km label="Nova leitura (km)" />
+            </Action>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Unit({ unit }: { unit: VehicleMap }) {
+  const layout = unit.vehicle.axle_layout,
+    { height, spots } = arrange(layout, unit.positions);
+  const tires = unit.positions
+    .map((p) => {
+      const xy = spots.get(p.code)!;
+      return `<g transform="translate(${xy.x} ${xy.y})" opacity="${p.tire ? 1 : 0.17}">${tread}</g>`;
+    })
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}"><defs>${paints}</defs>${chassis(layout)}${tires}</svg>`;
+  return (
+    <a className="pairUnit" href={"#/painel/" + unit.vehicle.id}>
+      <img
+        width="220"
+        height={(height * 220) / WIDTH}
+        src={"data:image/svg+xml," + encodeURIComponent(svg)}
+        alt={axleLayouts[layout].label}
+      />
+      <b>{unit.vehicle.plate}</b>
+      <small>{unit.positions.filter((p) => p.tire).length} montados</small>
+    </a>
+  );
+}
+function Pair({ current, id }: { current: VehicleMap; id: string }) {
+  const { data, error } = useRead<VehicleMap>("frota/vehicles/" + id);
+  if (!data) return <p role="status">{error ?? "Consultando conjunto…"}</p>;
+  return (
+    <div className="pair">
+      {(current.vehicle.axle_layout.startsWith("carreta")
+        ? [data, current]
+        : [current, data]
+      ).map((d) => (
+        <Unit key={d.vehicle.id} unit={d} />
+      ))}
+    </div>
+  );
+}
+export function Composition({ data }: { data: VehicleMap }) {
+  const { data: vehicles } = useRead<{ rows: VehicleMap["vehicle"][] }>(
+    "frota/vehicles",
+  );
+  const [id, set] = useState("");
+  const type = axleLayouts[data.vehicle.axle_layout].vehicle;
+  if (type === "truck") return null;
+  const others = vehicles?.rows.filter(
+    (v) =>
+      v.active &&
+      axleLayouts[v.axle_layout].vehicle ===
+        (type === "cavalo" ? "carreta" : "cavalo"),
+  );
+  if (!others?.length) return null;
+  return (
+    <details className="panel composition">
+      <summary>Visualizar composição</summary>
+      <label>
+        Simular conjunto sem alterar vínculos
+        <select value={id} onChange={(e) => set(e.target.value)}>
+          <option value="">Escolha a outra placa</option>
+          {others.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.plate} · {axleLayouts[v.axle_layout].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {id && <Pair current={data} id={id} />}
+    </details>
   );
 }

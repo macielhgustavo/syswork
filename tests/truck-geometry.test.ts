@@ -58,3 +58,16 @@ test("mapa de eixos: esquerda e direita são espelhadas em torno do centro", () 
     }
   }
 });
+
+test("cada conjunto tem um diferencial por tração, posições completas e folga entre eixos", async()=>{
+ const {chassis,axleYs}=await import("../packages/domain/vehicle-art");
+ for(const [layout,spec] of Object.entries(axleLayouts)){
+   const ys=axleYs(layout);
+   assert.equal(ys.length,spec.axles.length);
+   assert.ok(ys.every((y,i)=>!i||y-ys[i-1]>TH));
+   const xml=chassis(layout);
+   assert.doesNotMatch(xml,/NaN|undefined|<script/);
+   assert.equal(xml.match(/r="24"/g)?.length??0,spec.axles.filter(a=>a.kind==="tracao").length);
+   for(const [i,axle] of spec.axles.entries())assert.equal(positionsOf(layout,2).filter(p=>p.axle===i+1).length,axle.dual?4:2);
+ }
+});
