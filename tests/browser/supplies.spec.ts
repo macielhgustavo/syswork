@@ -8,7 +8,11 @@ async function login(page: Page, role = "gestor") {
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Central de operações" }),
+    page.getByRole("heading", {
+      name: ["compras", "deposito"].includes(role)
+        ? "Compras"
+        : "Central de operações",
+    }),
   ).toBeVisible();
 }
 test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
@@ -63,7 +67,13 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
     .include(".blueprint")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
-  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  expect(
+    axe.violations.map((v) => [
+      v.id,
+      v.nodes[0].html,
+      v.nodes[0].failureSummary,
+    ]),
+  ).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".blueprint")).toBeVisible();
   expect(
@@ -131,6 +141,13 @@ test("Paleta e suprimentos · depósito, item, aprovação e recebimento parcial
   await expect(page.locator(".supplies article")).toContainText(
     "2 disponíveis",
   );
+  await page.getByText("Movimentações e custos").click();
+  await page.getByText("Estornar recebimento").click();
+  await page.getByLabel("Motivo do estorno").fill("Devolução ao fornecedor");
+  await click("Confirmar estorno integral");
+  await expect(page.locator(".supplies article")).toContainText(
+    "0 disponíveis",
+  );
 });
 
 test("Combustível · registro, aprovação e conciliação na escala", async ({
@@ -185,6 +202,10 @@ test("Combustível · registro, aprovação e conciliação na escala", async ({
   await expect(
     page.getByText("0 intervalos entre tanques cheios"),
   ).toBeVisible();
+  await page.getByText("Estornar abastecimento").click();
+  await page.getByLabel("Motivo do estorno").fill("Valor da nota incorreto");
+  await button("Confirmar estorno integral");
+  await expect(page.getByText("estornado", { exact: true })).toBeVisible();
 });
 
 test("Central e mapa · leitura por placa, navegação recolhida e alvo móvel", async ({
@@ -212,4 +233,76 @@ test("Central e mapa · leitura por placa, navegação recolhida e alvo móvel",
   await expect(
     page.locator(".slot[aria-pressed=true]").first(),
   ).toHaveAccessibleName(/Posição 1E/);
+});
+
+test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Intelligence" })
+    .click();
+  await expect(page.locator(".biData table")).toContainText("RTA1B23");
+  await page
+    .getByRole("combobox", { name: "Comparar por" })
+    .selectOption("layout");
+  await expect(page.locator(".biData table")).toContainText("cavalo_6x2");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("combobox", { name: "Análise", exact: true })
+    .selectOption("readings");
+  await expect(page.locator(".biData table")).toContainText("TX-0105");
+  await expect(page.locator(".biData tr:first-child th").first()).toHaveCSS(
+    "min-width",
+    "110px",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  const axe = await new AxeBuilder({ page })
+    .include(".bi")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    axe.violations.map((v) => [
+      v.id,
+      v.nodes[0].html,
+      v.nodes[0].failureSummary,
+    ]),
+  ).toEqual([]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "XLSX" }).click();
+  expect((await download).suggestedFilename()).toContain("readings");
+  await page.goto("/#/alertas");
+  await page.getByRole("button", { name: "Marcar como lido" }).first().click();
+  await expect(page.getByText("Lido", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Minhas regras" }).click();
+  await expect(page.getByText("Condições de aviso pessoal")).toBeVisible();
+});
+
+test("Separação de compras e depósito na navegação", async ({
+  page,
+  browser,
+}) => {
+  await login(page, "compras");
+  await expect(
+    page.getByRole("heading", { name: "Nova solicitação" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abastecimentos" })).toHaveCount(
+    0,
+  );
+  const clerk = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
+  await login(clerk, "deposito");
+  await expect(
+    clerk.getByRole("heading", { name: "Nova solicitação" }),
+  ).toHaveCount(0);
+  await clerk.goto("/#/estoque");
+  await expect(
+    clerk.getByRole("combobox", { name: "Movimento" }).locator("option"),
+  ).toHaveCount(2);
+  await expect(clerk.getByLabel("Valor unitário (R$)")).toHaveCount(0);
+  await clerk.close();
 });

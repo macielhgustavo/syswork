@@ -76,6 +76,56 @@ const metric = (t: Tire | null, m: string) => {
       return t.fire_number;
   }
 };
+function History({ data, t }: { data: Detail; t: Tire }) {
+  const { me } = useWork();
+  const rows = data.inspections
+    .filter((i) => i.life === t.life)
+    .sort(
+      (a, b) =>
+        Date.parse(b.observed_at ?? b.at) - Date.parse(a.observed_at ?? a.at),
+    )
+    .slice(0, 5);
+  const depths = rows.map((x) =>
+    Math.min(x.groove_ext, x.groove_center, x.groove_int),
+  );
+  const last = rows[0];
+  const reviewed = data.lives.filter((l) => l.cpk != null && l.reconciled);
+  return (
+    <section className="tireTrend" aria-label="Evolução de sulco por posição">
+      {last &&
+        Math.max(last.groove_ext, last.groove_center, last.groove_int) -
+          depths[0] >=
+          20 && (
+          <b>Diferença de pelo menos 2 mm. Repita a aferição transversal.</b>
+        )}
+      {rows.length > 1 && (
+        <>
+          <strong>Sulco mínimo · mais recente primeiro</strong>
+          {rows.map((x, i) => (
+            <div
+              key={x.id}
+              title={dateTime(x.observed_at ?? x.at, me.timezone)}
+            >
+              <span>{x.position ?? "—"}</span>
+              <i
+                style={{
+                  width: (100 * depths[i]) / Math.max(1, ...depths) + "%",
+                }}
+              />
+              <span>{mm(depths[i])}</span>
+            </div>
+          ))}
+        </>
+      )}
+      {can(me.role, "fleet_cost_view") &&
+        reviewed.map((l) => (
+          <span key={l.life}>
+            Vida {l.life} · CPK aprovado {formatCpk(l.cpk!)}
+          </span>
+        ))}
+    </section>
+  );
+}
 function Reading({ t }: { t: Tire }) {
   const { me } = useWork();
   const { data, error } = useRead<Detail>("frota/tires/" + t.id);
@@ -169,6 +219,7 @@ function Reading({ t }: { t: Tire }) {
           <p>Sem aferição nesta vida</p>
         )}
       </div>
+      <History data={data} t={t} />
       <details>
         <summary>Aferições recentes · {data.inspections.length}</summary>
         {data.inspections.map((i) => (

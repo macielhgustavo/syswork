@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Req, Param } from "@nestjs/common";
+import { reversal } from "../../../packages/intelligence/contracts";
+import { Controller, Get, Post, Body, Req, Param, Query } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
 import { supply, type Supply } from "../../../packages/contracts/supplies";
@@ -11,8 +12,11 @@ function access(a: Actor, kind = "view") {
   requireThat(
     a.segment === "transportadora" &&
       (manage(a) ||
+        (a.role === "comprador" && ["view", "buy", "vendor"].includes(kind)) ||
+        (a.role === "almoxarife" &&
+          ["view", "receive", "reserve", "release"].includes(kind)) ||
         (a.role === "financeiro" &&
-          ["view", "approve", "reviewFuel"].includes(kind)) ||
+          ["view", "proof", "approve", "reviewFuel"].includes(kind)) ||
         (kind === "fuel" && a.role === "motorista")),
     403,
     "Sem acesso a esta operação.",
@@ -165,10 +169,17 @@ async function execute(db: Db, a: Actor, c: Supply) {
   }
   const work = "order" in c ? (c.order ?? null) : null;
   requireThat(c.kind !== "consume" || work, 422, "Informe a ordem da reserva.");
+  if (work)
+    await db.query(
+      "select pg_advisory_xact_lock(hashtextextended($1::uuid::text,7))",
+      [work],
+    );
   const order = work
     ? await one(
         db,
-        "select status,lines from maintenance_orders where id=$1 for update",
+        a.role === "almoxarife"
+          ? "select status from maintenance_orders where id=$1"
+          : "select status,lines from maintenance_orders where id=$1 for update",
         [work],
       )
     : null;
@@ -239,6 +250,140 @@ async function execute(db: Db, a: Actor, c: Supply) {
 }
 @Controller("frota/supplies")
 export class SuppliesController {
+  @Post("reversals") reverse(@Req() req: Request, @Body() body: unknown) {
+    const c = reversal.parse(body);
+    return scoped(req, async (db, a) => {
+      access(a, "reverse");
+      return once(db, a, c.mutationId, "suprimentos.estorno", c, async () => {
+        if (c.fuel) {
+          const f = await one(
+            db,
+            "select * from fuel_logs where id=$1 for update",
+            [c.entry],
+          );
+          requireThat(
+            f.state === "conciliado",
+            409,
+            "Apenas abastecimentos conciliados podem ser estornados.",
+          );
+          await db.query(
+            "select pg_advisory_xact_lock(hashtextextended($1,1))",
+            [f.vehicle],
+          );
+          const { id } = await one(
+            db,
+            "insert into fuel_reversals(original,cents,ml,reason) values($1,$2,$3,$4) returning id",
+            [f.id, -f.cents, -f.ml, c.reason],
+          );
+          await db.query("update fuel_logs set state='estornado' where id=$1", [
+            f.id,
+          ]);
+          await audit(db, a, "suprimentos.estorno", id, {
+            original: f.id,
+            cents: -f.cents,
+            ml: -f.ml,
+            reason: c.reason,
+          });
+          return { id };
+        }
+        const e = await one(db, "select * from stock_entries where id=$1", [
+          c.entry,
+        ]);
+        requireThat(
+          ["in", "out", "consume", "receive"].includes(e.kind) && e.cents,
+          409,
+          "Para reservas, use a liberação.",
+        );
+        if (e.purchase)
+          await one(db, "select id from purchases where id=$1 for update", [
+            e.purchase,
+          ]);
+        await db.query(
+          "select pg_advisory_xact_lock(hashtextextended($1::uuid::text,2))",
+          [e.item],
+        );
+        const previous = await db.query(
+          "select 1 from stock_reversals where original=$1 or correction=$1",
+          [e.id],
+        );
+        requireThat(
+          !previous.rowCount,
+          409,
+          "O lançamento já participa de um estorno.",
+        );
+        const balance = await one(
+          db,
+          "select sum(qty-held)>=$3 as sufficient from stock_entries where item=$1 and depot=$2",
+          [e.item, e.depot, e.qty],
+        );
+        requireThat(
+          balance.sufficient,
+          409,
+          "O estorno comprometeria o saldo disponível.",
+        );
+        const { id } = await one(
+          db,
+          "insert into stock_entries(item,depot,kind,qty,held,cents) values($1,$2,$3,$4,0,$5) returning id",
+          [e.item, e.depot, e.qty > 0 ? "out" : "in", -e.qty, e.cents],
+        );
+        if (e.purchase)
+          await one(
+            db,
+            "update purchases set received=received-$2 where id=$1 and received>=$2 returning id",
+            [e.purchase, e.qty],
+          );
+        if (e.work) {
+          const order = await one(
+            db,
+            "select lines from maintenance_orders where id=$1 for update",
+            [e.work],
+          );
+          const line = order.lines.find(
+            (x: { entry: string }) => x.entry === e.id,
+          );
+          requireThat(
+            line && line.qty === -e.qty && line.cents === e.cents,
+            409,
+            "Custo da ordem divergente.",
+          );
+          await db.query(
+            "update maintenance_orders set lines=lines||$2::jsonb,cost=cost+$3,version=version+1 where id=$1",
+            [
+              e.work,
+              JSON.stringify([
+                {
+                  type: "peca",
+                  name: "Estorno · " + line.name,
+                  entry: id,
+                  original: e.id,
+                  qty: e.qty,
+                  cents: e.cents,
+                },
+              ]),
+              e.qty * e.cents,
+            ],
+          );
+          await audit(db, a, "operacao.estorno", e.work, {
+            original: e.id,
+            correction: id,
+            delta: e.qty * e.cents,
+            reason: c.reason,
+          });
+        }
+        await db.query(
+          "insert into stock_reversals(original,correction,reason) values($1,$2,$3)",
+          [e.id, id, c.reason],
+        );
+        await audit(db, a, "suprimentos.estorno", id, {
+          original: e.id,
+          qty: -e.qty,
+          cents: e.cents,
+          reason: c.reason,
+        });
+        return { id };
+      });
+    });
+  }
   @Post() post(@Req() req: Request, @Body() body: unknown) {
     const c = supply.parse(body);
     return scoped(req, async (db, a) => {
@@ -250,7 +395,7 @@ export class SuppliesController {
   }
   @Get("proof/:id") proof(@Req() req: Request, @Param("id") id: string) {
     return scoped(req, async (db, a) => {
-      access(a);
+      access(a, "proof");
       const r = await one(
         db,
         "select photo from fuel_logs where id=$1 and photo is not null",
@@ -260,15 +405,37 @@ export class SuppliesController {
       return { data: r.photo.toString("base64") };
     });
   }
+  @Get("entries") entries(@Req() req: Request, @Query() raw: unknown) {
+    const { item, depot, page } = z
+      .strictObject({
+        item: z.uuid(),
+        depot: z.uuid(),
+        page: z.coerce.number().int().min(0).max(10000),
+      })
+      .parse(raw);
+    return scoped(req, async (db, a) => {
+      access(a);
+      const { rows } = await db.query(
+        `select e.id,e.kind,e.work,e.purchase,e.qty,e.held,${a.role === "almoxarife" ? "null" : "e.cents"} as cents,e.at,r.correction,u.original,coalesce(r.reason,u.reason) reason
+      from stock_entries e left join stock_reversals r on r.original=e.id left join stock_reversals u on u.correction=e.id
+      where e.item=$1 and e.depot=$2 order by e.at desc,e.id desc limit 26 offset $3`,
+        [item, depot, page * 25],
+      );
+      return { rows: rows.slice(0, 25), more: rows.length > 25 };
+    });
+  }
   @Get() get(@Req() req: Request) {
     return scoped(req, async (db, a) => {
       access(a);
       const rows = async (sql: string) => (await db.query(sql)).rows;
       return {
-        fills: await rows(
-          `select f.id,f.vehicle,f.plate,f.shift,f.observed,f.km,f.ml,f.cents,f.supplier,f.receipt,f.state,f.full_tank as "full",f.photo is not null proof,s.driver_name
-        from fuel_logs f left join fleet_shifts s on s.id=f.shift order by f.observed desc`,
-        ),
+        fills:
+          !manage(a) && a.role !== "financeiro"
+            ? []
+            : await rows(
+                `select f.id,f.vehicle,f.plate,f.shift,f.observed,f.km,f.ml,f.cents,f.supplier,f.receipt,f.state,f.full_tank as "full",f.photo is not null proof,s.driver_name,r.reason
+        from fuel_logs f left join fuel_reversals r on r.original=f.id left join fleet_shifts s on s.id=f.shift order by f.observed desc,f.id desc`,
+              ),
         shifts: manage(a)
           ? await rows(
               "select id,vehicle,plate,driver_name from fleet_shifts where ended is null",
@@ -279,17 +446,22 @@ export class SuppliesController {
         materials: await rows(
           "select id,name,category,minimum from materials order by name",
         ),
-        orders: await rows(
-          "select id,plate,title,status from maintenance_orders order by at desc",
-        ),
+        orders:
+          a.role === "comprador"
+            ? []
+            : await rows(
+                "select id,plate,title,status from maintenance_orders order by at desc",
+              ),
         balances: await rows(
           `select m.id item,d.id depot,coalesce(sum(e.qty),0)::float8 qty,coalesce(sum(e.held),0)::float8 held,m.minimum from materials m cross join depots d left join stock_entries e on e.item=m.id and e.depot=d.id group by m.id,d.id order by m.name,d.name`,
         ),
         purchases: await rows(
-          "select id,item,depot,vendor,qty,received,approved,cents,at,author=current_setting('app.actor')::uuid as mine from purchases order by at desc",
+          `select id,item,depot,vendor,qty,received,approved,${a.role === "almoxarife" ? "null" : "cents"} as cents,at,author=current_setting('app.actor')::uuid as mine from purchases ${a.role === "almoxarife" ? "where approved" : ""} order by at desc,id`,
         ),
         entries: await rows(
-          "select id,item,depot,kind,work,purchase,qty,held,cents,at from stock_entries order by at desc",
+          `select e.id,e.item,e.depot,e.kind,e.work,e.purchase,e.qty,e.held,${a.role === "almoxarife" ? "null" : "e.cents"} as cents,e.at,
+ r.correction,undo.original,coalesce(r.reason,undo.reason) reason from stock_entries e
+ left join stock_reversals r on r.original=e.id left join stock_reversals undo on undo.correction=e.id order by e.at desc,e.id desc limit 25`,
         ),
       };
     });

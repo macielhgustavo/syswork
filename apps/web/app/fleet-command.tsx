@@ -1,3 +1,4 @@
+import { SignalCount } from "./signals";
 import AxleProfile from "./axle-profile";
 import { PieChart, Pie } from "recharts";
 import { SupplyPulse } from "./supplies";
@@ -89,7 +90,7 @@ export default function Command() {
             {f && (
               <div>
                 <span>CPK dos pneus</span>
-                <strong>{formatCpk(f.cpk)}</strong>
+                <strong>{f.approved ? formatCpk(f.cpk) : "—"}</strong>
                 <small>
                   {f.eligible} de {d.tires} com km válidos · só custos aprovados
                 </small>
@@ -154,6 +155,9 @@ export default function Command() {
                   Custos aguardando decisão <strong>{f.pending}</strong>
                   <ChevronRight size={16} />
                 </a>
+              )}
+              {["admin", "gestor_frota"].includes(me.role) && (
+                <SignalCount key={me.member} />
               )}
             </section>
           </div>{" "}

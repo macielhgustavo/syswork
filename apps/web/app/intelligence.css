@@ -1,0 +1,330 @@
+.bi {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text);
+}
+.bi h1 {
+  font-size: clamp(23px, 3vw, 31px);
+  letter-spacing: -0.04em;
+  margin: 6px 0;
+}
+.bi h2 {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+  margin: 4px 0;
+}
+.bi .panel {
+  padding: 20px;
+  min-width: 0;
+}
+.biSplit,
+.biCriteria,
+.biNotice,
+.biLevel,
+.biCatalog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.biSplit {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bi button,
+.bi select,
+.bi input:not([type="checkbox"]) {
+  min-height: 38px;
+  font-size: 13px;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+}
+.bi button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+}
+.bi button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--soft);
+  border-color: var(--primary);
+}
+.bi button:focus-visible,
+.biScroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.bi .biFilters,
+.biCatalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
+  gap: 12px;
+}
+.bi .biFilters label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bi .biFilters :is(input, select) {
+  width: 100%;
+}
+.bi .biFilters:has(label:nth-child(6)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.biCatalog {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+.biCatalog button {
+  justify-content: flex-start;
+}
+.biCatalog input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+}
+.biRules {
+  display: grid;
+  gap: 16px;
+}
+.biRules button {
+  justify-self: start;
+}
+.biStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 18px 0;
+  gap: 16px;
+}
+.biStats div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+}
+.biStats strong {
+  font-variant-numeric: tabular-nums;
+  display: block;
+  font-size: clamp(18px, 2.2vw, 25px);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.025em;
+}
+.biStats span,
+.biSplit span,
+.bi small,
+.biCriteria,
+.biQuiet,
+.biRules p,
+.biNotice > span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.biChart {
+  font-size: 11px;
+  margin-left: -12px;
+  min-width: 0;
+}
+.biChart .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+}
+.biChart .recharts-tooltip-item {
+  color: var(--text) !important;
+}
+.biCriteria {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin: 14px 0 0;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.biCriteria svg {
+  flex: none;
+  margin-top: 2px;
+}
+.biScroll {
+  overflow: auto;
+  margin: 14px -20px;
+  border-block: 1px solid var(--line);
+}
+.biScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.biScroll :is(td, th) {
+  text-align: right;
+  padding: 13px 16px;
+}
+.biScroll th {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--bg);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.biScroll tr > *:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--panel, #fff);
+  font-weight: 600;
+  max-width: 230px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.biScroll tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+.biScroll tbody tr:hover td {
+  background: var(--soft);
+}
+.biQuiet {
+  text-align: center;
+  padding: 24px;
+}
+.biNotice {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.biNotice div {
+  flex: 1;
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
+.biNotice small {
+  display: block;
+  margin-top: 4px;
+}
+.biNotice a {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.biNotice a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.biLevel {
+  min-width: 86px;
+  gap: 6px;
+  font-weight: 600;
+}
+.biNotice .level1 {
+  color: var(--critical);
+}
+.biNotice .level2 {
+  color: var(--warning);
+}
+.tireTrend {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tireTrend div {
+  display: grid;
+  grid-template-columns: 32px 1fr 60px;
+  align-items: center;
+  gap: 6px;
+}
+.tireTrend i {
+  background: var(--primary);
+  height: 6px;
+  border-radius: 3px;
+}
+.tireTrend b {
+  color: var(--warning);
+}
+@media (max-width: 1150px) {
+  .bi .biFilters:has(label:nth-child(6)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .bi .panel {
+    padding: 14px;
+  }
+  .bi .biFilters,
+  .bi .biFilters:has(label:nth-child(6)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .biScroll {
+    margin-inline: -14px;
+  }
+  .biStats {
+    gap: 6px;
+  }
+  .biStats div + div {
+    padding-left: 8px;
+  }
+  .biStats span {
+    font-size: 11px;
+  }
+  .biScroll tr > *:first-child {
+    max-width: 120px;
+  }
+  .biNotice {
+    gap: 8px;
+  }
+  .biNotice button {
+    font-size: 12px;
+  }
+  .biSplit select {
+    width: 100%;
+  }
+  .bi .biFilters input {
+    padding: 5px;
+  }
+  .bi .biFilters select {
+    padding-left: 6px;
+  }
+  .bi .biFilters label {
+    font-size: 11px;
+  }
+}
+.biScroll tr > *:first-child {
+  min-width: 110px;
+  overflow-wrap: break-word;
+}
+.bi .biCatalog label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bi .biCatalog label:has(input:checked) {
+  background: var(--soft);
+  border-color: transparent;
+}
+@media (max-width: 700px) {
+  .bi .biFilters:has(label:nth-child(6)) label:has(.biReport),
+  .bi .biFilters label:has(.biReport) {
+    grid-column: 1/-1;
+  }
+  .biNotice .biLevel {
+    min-width: 0;
+  }
+  .biNotice button {
+    margin-left: auto;
+  }
+  .biScroll tr > *:first-child {
+    padding-inline: 10px;
+  }
+}

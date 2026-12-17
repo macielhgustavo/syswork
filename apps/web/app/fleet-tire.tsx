@@ -36,6 +36,7 @@ export type Detail = {
     cpk?: number | null;
     legacy?: number;
     unverified?: boolean;
+    reconciled?: boolean;
   }[];
   movements: {
     id: string;

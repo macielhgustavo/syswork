@@ -1,5 +1,17 @@
 # Matriz de implementação
 
+## Bloco 04 · aceite parcial
+
+| Área | Evidência | Pendente |
+|---|---|---|
+| Intelligence | 11 análises exportáveis, filtros, consulta entre filiais autorizadas, série de despesas e coortes de pneus | Custos totais de propriedade, ajuste por rota e carga, comparações externas e dados representativos de produção |
+| Rateio | Fechamento da vida por km comprovados, decisão tardia e maiores restos testados | Estornos de decisões de pneus e atribuição por posição sem hodômetro |
+| Alertas | Worker com retentativas, regras pessoais e roteamento entre gestores ou administradores da filial | Agendador permanente da prévia, falhas exclusivamente locais e links individuais em módulos sem rota |
+| Suprimentos | Perfis comprador e almoxarife, estornos integrais de recebimentos, materiais, avulsos e combustível conciliado | Aceite operacional dos perfis e revisão dos critérios de período |
+| Operação | Ensaio com quatro leitores concorrentes e paginação de análises, movimentos de estoque e alertas | Retenção aprovada, paginação de históricos legados, carga mista, testes físicos e tecnologia assistiva |
+
+[Fechamento, carga e retenção proposta](adr/008-fechamento-operacional.md) · [ADR 007](adr/007-intelligence.md) · [Capturas e desempenho](images/bloco-04/README.md)
+
 ## Bloco 03 · escopo em validação
 
 | Área | Evidência | Em aberto |
@@ -8,7 +20,7 @@
 | Mapa | Seis chassis, 0 a 2 estepes, sete modos autorizados na web, composição visual, seleção, prévia e confirmação | Aceite físico de toque e desempenho no Android |
 | Abastecimento | Escala, anexo de campo privado, recibo, fila protegida, decisões, validação de km, cálculo entre cheios | Classificação avançada de anomalias, integração fiscal e bancária |
 | Estoque e compras | Livro por depósito, mínimo, reserva, consumo em manutenção, solicitação, segundo aprovador e entregas parciais | Estorno formal, custeio contábil e perfis exclusivos |
-| Homologação | Ambiente local isolado, verificação de quatro perfis e ensaio de restauração no CI | Ensaios físicos dos blocos 02 e 03, sem publicação externa |
+| Homologação | Ambiente local isolado, verificação de quatro perfis e ensaio de restauração no CI | Ensaios físicos dos blocos 02 e 03. Prévia web em homologação |
 
 [Arquitetura](adr/006-mapas-suprimentos.md) · [Galeria](images/bloco-03/README.md) · [Roteiro](runbooks/homologacao-bloco-03.md)
 

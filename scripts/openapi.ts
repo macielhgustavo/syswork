@@ -1,3 +1,4 @@
+import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -68,7 +69,7 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
     parameters.push({
       name,
       in: "query",
-      required: ["until", "sig"].includes(name),
+      required: ["until", "sig"].includes(name) || (path.startsWith("/frota/intelligence") && ["from","to","report"].includes(name)),
       schema:
         name === "days"
           ? { type: "integer", enum: [7, 30, 90] }
@@ -361,6 +362,13 @@ endpoint("post", "/frota/catalog/{kind}", "Acrescentar item ao catálogo comum (
   params: fleetKinds,
   response: recordId,
 });
+const biQuery=["from","to","report","unit","vehicle","category","group","page"];
+endpoint("get","/frota/intelligence","Inteligência da frota por período e filial",{query:biQuery,response:z.looseObject({columns:z.array(s),rows:z.array(z.array(z.union([s,z.number(),z.null()]))),total:int})});
+endpoint("get","/frota/intelligence/{format}","Exportar PDF ou XLSX",{params:{format:["pdf","xlsx"]},query:biQuery,binary:"application/octet-stream"});
+endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],response:z.looseObject({unread:int})});
+endpoint("post","/frota/signals","Avaliar regras, configurar ou marcar leitura",{request:notify,response:z.looseObject({})});
+endpoint("post","/frota/supplies/reversals","Estornar combustível, recebimento ou material com compensação integral",{request:reversal,response:obj({id})});
+endpoint("get","/frota/supplies/entries","Histórico por material e depósito",{response:z.looseObject({rows:z.array(z.looseObject({id}))})});
 endpoint("get","/frota/supplies","Saldos, pedidos e abastecimentos da filial",{response:z.looseObject({fills:z.array(z.looseObject({id}))})});
 endpoint("post","/frota/supplies","Comando de abastecimento, estoque e compras",{request:supply,response:z.looseObject({id})});
 endpoint("get","/frota/supplies/proof/{id}","Comprovante privado",{response:obj({data:s})});

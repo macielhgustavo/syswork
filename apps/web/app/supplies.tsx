@@ -7,7 +7,7 @@ import { Action } from "./fleet-shared";
 const path = "frota/supplies";
 type Ref = { id: string; name: string };
 type Location = { item: string; depot: string; qty: number };
-type LogFill = Fill & { driver_name?: string };
+type LogFill = Fill & { reason?: string; driver_name?: string };
 type Board = {
   shifts: { id: string; vehicle: string; plate: string; driver_name: string }[];
   orders: { id: string; plate: string; title: string; status: string }[];
@@ -28,6 +28,9 @@ type Board = {
   entries: (Location & {
     id: string;
     kind: string;
+    original?: string;
+    correction?: string;
+    reason?: string;
     work: string | null;
     purchase: string | null;
     held: number;
@@ -215,7 +218,8 @@ function Refuel({ d }: { d: Board }) {
   );
 }
 function StockForm({ d, buy }: { d: Board; buy: boolean }) {
-  const [kind, set] = useState("in");
+  const warehouse = useWork().me.role === "almoxarife";
+  const [kind, set] = useState(warehouse ? "reserve" : "in");
   const work = ["reserve", "consume", "release"].includes(kind);
   return (
     <>
@@ -224,7 +228,11 @@ function StockForm({ d, buy }: { d: Board; buy: boolean }) {
           Movimento
           <select value={kind} onChange={(e) => set(e.target.value)}>
             {Object.entries(event)
-              .filter(([k]) => k !== "receive")
+              .filter(([k]) =>
+                warehouse
+                  ? ["reserve", "release"].includes(k)
+                  : k !== "receive",
+              )
               .map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -268,6 +276,7 @@ function StockForm({ d, buy }: { d: Board; buy: boolean }) {
 }
 function Log({ f, warning }: { f: LogFill; warning: boolean }) {
   const [show, set] = useState(false);
+  const { me } = useWork();
   return (
     <article>
       <header>
@@ -276,6 +285,29 @@ function Log({ f, warning }: { f: LogFill; warning: boolean }) {
         </b>
         <span>{f.state}</span>
       </header>
+      {f.reason && <small>Estorno integral · {f.reason}</small>}
+      {f.state === "conciliado" &&
+        ["admin", "gestor_frota"].includes(me.role) && (
+          <details>
+            <summary>Estornar abastecimento</summary>
+            <Action
+              label="Confirmar estorno integral"
+              build={(form) => ({
+                path: path + "/reversals",
+                body: { fuel: true, entry: f.id, reason: form.get("reason") },
+              })}
+            >
+              <p>
+                O estorno compensará {money(f.cents)} e interromperá o intervalo
+                de consumo.
+              </p>
+              <label>
+                Motivo do estorno
+                <input required minLength={5} maxLength={300} name="reason" />
+              </label>
+            </Action>
+          </details>
+        )}
       <p>
         {date(f.observed)} · {num(f.km)} km · {f.full ? "Cheio" : "Parcial"}
       </p>
@@ -322,7 +354,9 @@ export default function Supplies({ section }: { section: string }) {
     [text, set] = useState("");
   const fuel = section === "abastecimentos",
     buy = section === "compras",
-    admin = me.role !== "financeiro";
+    admin = ["gestor_frota", "admin"].includes(me.role),
+    buyer = me.role === "comprador",
+    warehouse = me.role === "almoxarife";
   if (error)
     return (
       <p role="alert">
@@ -355,7 +389,7 @@ export default function Supplies({ section }: { section: string }) {
                 (g) =>
                   g.vehicle === f.vehicle &&
                   g.id !== f.id &&
-                  g.state !== "rejeitado" &&
+                  !["rejeitado", "estornado"].includes(g.state) &&
                   (Date.parse(g.observed) - Date.parse(f.observed)) *
                     (g.km - f.km) <=
                     0,
@@ -379,8 +413,8 @@ export default function Supplies({ section }: { section: string }) {
                 </span>
               </header>
               <p>
-                {find(d.vendors, p.vendor)} · {date(p.at)} ·{" "}
-                {money(p.qty * p.cents)}
+                {find(d.vendors, p.vendor)} · {date(p.at)}{" "}
+                {p.cents != null && " · " + money(p.qty * p.cents)}
               </p>
               <progress
                 aria-label="Recebimento"
@@ -388,7 +422,7 @@ export default function Supplies({ section }: { section: string }) {
                 max={p.qty}
               />{" "}
               {p.received} de {p.qty}
-              {!p.approved && p.mine ? (
+              {!p.approved && (p.mine || buyer) ? (
                 <p>Aguardando aprovação de outro responsável.</p>
               ) : !p.approved ? (
                 <Send
@@ -396,7 +430,7 @@ export default function Supplies({ section }: { section: string }) {
                   label="Aprovar compra"
                 />
               ) : (
-                admin &&
+                (admin || warehouse) &&
                 p.qty > p.received && (
                   <Send
                     body={(v) => ({ kind: "receive", id: p.id, qty: +v.qty })}
@@ -431,26 +465,7 @@ export default function Supplies({ section }: { section: string }) {
               {b.qty - b.held < b.minimum && (
                 <a href="#/compras">Abaixo do mínimo · abrir compras</a>
               )}
-              <details>
-                <summary>Movimentações e custos</summary>
-                {d.entries
-                  .filter((e) => e.item === b.item && e.depot === b.depot)
-                  .map((e) => {
-                    const o = d.orders.find((o) => o.id === e.work);
-                    return (
-                      <p key={e.id}>
-                        {date(e.at)} · {event[e.kind]} ·{" "}
-                        {Math.abs(e.qty || e.held)} un.{" "}
-                        {e.cents && "× " + money(e.cents)}{" "}
-                        {o && (
-                          <a href={"#/manutencao/" + o.id}>
-                            {o.plate} · {o.title}
-                          </a>
-                        )}
-                      </p>
-                    );
-                  })}
-              </details>
+              <History b={b} d={d} admin={admin} />
             </article>
           ));
   return (
@@ -469,7 +484,7 @@ export default function Supplies({ section }: { section: string }) {
           onChange={(e) => set(e.target.value)}
         />
       </div>
-      <Stats d={d} />
+      {!buyer && !warehouse && <Stats d={d} />}
       <div className="supplies">
         <section className="panel">
           <h2>
@@ -494,7 +509,7 @@ export default function Supplies({ section }: { section: string }) {
           )}
         </section>
         <div className="supplyTools">
-          {admin && (
+          {(admin || (buy && buyer) || (!buy && warehouse)) && (
             <section className="panel">
               <h2>
                 {fuel
@@ -529,7 +544,7 @@ export default function Supplies({ section }: { section: string }) {
                 ))}
             </section>
           ) : (
-            admin && (
+            (admin || (buy && buyer)) && (
               <section className="panel">
                 <h2>{buy ? "Fornecedores" : "Cadastros"}</h2>
                 {buy ? (
@@ -572,5 +587,103 @@ export default function Supplies({ section }: { section: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function History({ b, d, admin }: { b: Location; d: Board; admin: boolean }) {
+  const [visible, open] = useState(false);
+  return (
+    <details onToggle={(e) => open(e.currentTarget.open)}>
+      <summary>Movimentações e custos</summary>
+      {visible && <Entries b={b} d={d} admin={admin} />}
+    </details>
+  );
+}
+function Entries({ b, d, admin }: { b: Location; d: Board; admin: boolean }) {
+  const canOpenMaintenance = useWork().me.role !== "almoxarife";
+  const [page, go] = useState(0);
+  const { data, error } = useRead<{ rows: Board["entries"]; more: boolean }>(
+    path + "/entries?item=" + b.item + "&depot=" + b.depot + "&page=" + page,
+  );
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {!data && !error && <p role="status">Consultando histórico…</p>}
+      {data?.rows.length === 0 && <p>Sem movimentos nesta página.</p>}
+      {data?.rows.map((e) => {
+        const o = d.orders.find((o) => o.id === e.work);
+        return (
+          <div key={e.id}>
+            <p>
+              {date(e.at)} · {event[e.kind]} · {Math.abs(e.qty || e.held)} un.{" "}
+              {e.cents && "× " + money(e.cents)}{" "}
+              {o &&
+                (canOpenMaintenance ? (
+                  <a href={"#/manutencao/" + o.id}>
+                    {o.plate} · {o.title}
+                  </a>
+                ) : (
+                  <span>
+                    {o.plate} · {o.title}
+                  </span>
+                ))}
+            </p>
+            {e.reason ? (
+              <small>
+                {e.original ? "Estorno" : "Estornado"} · {e.reason}
+              </small>
+            ) : (
+              admin &&
+              ["in", "out", "receive", "consume"].includes(e.kind) && (
+                <details>
+                  <summary>
+                    {e.purchase
+                      ? "Estornar recebimento"
+                      : e.work
+                        ? "Estornar material da ordem"
+                        : "Estornar lançamento avulso"}
+                  </summary>
+                  <Action
+                    label="Confirmar estorno integral"
+                    build={(f) => ({
+                      path: path + "/reversals",
+                      body: {
+                        entry: e.id,
+                        reason: f.get("reason"),
+                      },
+                    })}
+                  >
+                    <p>
+                      O saldo disponível mudará em {-e.qty} un. O histórico
+                      original será mantido.
+                    </p>
+                    <label>
+                      Motivo do estorno
+                      <input
+                        name="reason"
+                        required
+                        minLength={5}
+                        maxLength={300}
+                      />
+                    </label>
+                  </Action>
+                </details>
+              )
+            )}
+          </div>
+        );
+      })}
+      {(page > 0 || data?.more) && (
+        <nav aria-label="Páginas de movimentos">
+          <button disabled={!page} onClick={() => go(page - 1)}>
+            Anterior
+          </button>{" "}
+          {page + 1}{" "}
+          <button disabled={!data?.more} onClick={() => go(page + 1)}>
+            Próxima
+          </button>
+        </nav>
+      )}
+    </>
   );
 }
