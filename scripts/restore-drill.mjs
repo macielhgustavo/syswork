@@ -31,6 +31,7 @@ const connect = async (name) => {
 async function fingerprint(db) {
   const out = {};
   for (const table of [
+    "platform_users","platform_codes","platform_sessions","platform_plans","subscriptions","platform_events","support_grants","recovery_keys","fleet_usage","catalog_requests",
     "organizations",
     "branches",
     "accounts",
@@ -234,6 +235,16 @@ try {
     insert into stock_entries(tenant,branch,author,item,depot,purchase,kind,qty,held,cents)
     select $1,$2,$4,item,depot,id,'receive',received,0,cents from purchase`,
     [tenant,branch,vehicle,actor,bytes]);
+    // Apenas no clone descartável. A identidade interna permanece bloqueada.
+    await source.query(`with staff as (
+      insert into platform_users(email,password,active) values('restore@test.example','disabled',false) returning id
+    ), tier as (
+      insert into platform_plans(name,version,capacity,trial_days,intelligence)
+      values('Restauração',1,1000000,7,true) returning id
+    ), sub as (
+      insert into subscriptions(tenant,plan,status) select $1,id,'ativa' from tier returning id
+    ) insert into platform_events(id,owner_id,tenant,kind,detail,fingerprint,result)
+      select gen_random_uuid(),staff.id,$1,'restore','{}','fixture',jsonb_build_object('contract',sub.id) from staff,sub`,[tenant]);
     original = await fingerprint(source);
   } finally {
     await source.end();

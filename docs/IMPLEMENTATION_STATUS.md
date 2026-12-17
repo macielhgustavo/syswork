@@ -1,5 +1,12 @@
 # Matriz de implementação
 
+## Bloco 5.1 · em validação
+
+- Console interno em /plataforma, versões de planos, convite do responsável, contratos simulados, uso consolidado, moderação e eventos administrativos.
+- Primeiros passos e Minha segurança na transportadora. Controle transacional de faixa, convites de uso único, revogação, chave de recuperação e suporte temporário limitado a contadores.
+- Aceite pendente de operação do proprietário, revisão de segurança, recuperação sem chave e política de acesso offline. Sem cobrança real ou benchmarking externo.
+- [ADR 009](adr/009-plataforma.md) · [Capturas da aplicação](images/bloco-05-1/README.md)
+
 ## Bloco 04 · aceite parcial
 
 | Área | Evidência | Pendente |

@@ -714,17 +714,8 @@ export class Frota {
     const kind = z.enum(f.catalogKinds).parse(key);
     return fleet(req, "fleet_admin", async (db, a) => {
       const v: any = f.catalogEntry[kind].parse(raw);
-      const row = (
-        kind === "models"
-          ? await db.query(
-              "insert into tire_models(brand,name) values($1,$2) returning id",
-              [v.brand, v.name],
-            )
-          : await db.query(
-              `insert into ${{ brands: "tire_brands", sizes: "tire_sizes", retreaders: "retreaders" }[kind]}(name) values($1) returning id`,
-              [v.name],
-            )
-      ).rows[0];
+      if(kind==="models") requireThat((await db.query("select id from tire_brands where id=$1 union all select id from catalog_requests where kind='brands' and state='pendente' and id=$1",[v.brand])).rowCount,422,"Marca indisponível.");
+      const row=(await db.query("insert into catalog_requests(tenant,kind,name,brand) values($1,$2,$3,$4) returning id",[a.tenant,kind,v.name,v.brand])).rows[0];
       await audit(db, a, "catalogo." + kind, row.id, { name: v.name });
       return { id: row.id as string };
     });

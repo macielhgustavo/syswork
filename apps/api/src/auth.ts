@@ -55,9 +55,10 @@ export class Auth {
       "E-mail ou senha inválidos.",
     );
     return transaction(async (db) => {
+      requireThat((await db.query("select 1 from accounts where id=$1 and active and password=$2 for share",[user.id,user.password])).rowCount,401,"Entre novamente.");
       const member = (
         await db.query(
-          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and b.active order by m.id limit 1 for share of m",
+          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
           [user.id],
         )
       ).rows[0];
@@ -75,12 +76,13 @@ export class Auth {
   @Get("me") async me(@Req() req: Request) {
     return scoped(req, async (db, a) => ({
       ...a,
+      intelligence: (await db.query("select p.intelligence from subscriptions s join platform_plans p on p.id=s.plan where s.tenant=$1",[a.tenant])).rows[0]?.intelligence??true,
       demo: process.env.APP_MODE === "demo",
       // A foto em base64 e o envelope JSON precisam caber em 4,5 MB na Vercel.
       photoLimitMiB: process.env.VERCEL === "1" ? 3 : 4,
       memberships: (
         await db.query(
-          "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.actor=$1 and m.active and o.active and b.active order by o.name,b.name",
+          "select m.id,o.name org,b.name unit from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.actor=$1 and m.active and o.active and eligible(o.id) and b.active order by o.name,b.name",
           [a.actor],
         )
       ).rows,
@@ -102,7 +104,7 @@ export class Auth {
     const { member } = z.strictObject({ member: c.uuid }).parse(raw);
     return scoped(req, async (db, a) => {
       const m = await db.query(
-        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.id=$1 and m.actor=$2 and m.active and b.active and o.active for share of m",
+        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.id=$1 and m.actor=$2 and m.active and b.active and o.active and eligible(o.id) for share of m,o,b",
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
@@ -138,6 +140,7 @@ export class Auth {
     await rate("invite/" + req.ip, 60);
     return transaction(async (db) => {
       await setScope(db, v);
+      requireThat((await db.query("select 1 from branches b join organizations o on o.id=b.tenant where b.tenant=$1 and b.id=$2 and o.active and b.active and eligible(o.id) for share of b,o",[v.tenant,v.branch])).rowCount,403,"Convite indisponível.");
       const invite = (
         await db.query(
           "select * from invitations where token_hash=$1 and redeemed_at is null and expires_at>now() for update",
@@ -147,7 +150,7 @@ export class Auth {
       requireThat(invite, 403, "Convite inválido ou expirado.");
       let u = (
         await db.query(
-          "select id,password,active from accounts where email=$1",
+          "select id,password,active from accounts where email=$1 for share",
           [invite.email],
         )
       ).rows[0];

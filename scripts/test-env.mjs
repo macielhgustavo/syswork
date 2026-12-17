@@ -35,6 +35,7 @@ const env = {
   DATABASE_URL: address(process.env.DATABASE_URL),
   APP_MODE: "demo",
   DEMO_PASSWORD: randomUUID(),
+  TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
   API_PORT: String(apiPort),
   API_URL: "http://127.0.0.1:" + apiPort + "/api/v1/",
@@ -78,6 +79,11 @@ try {
   created = true;
   await run(binOf("tsx", "tsx"), ["packages/db/migrate.ts"]);
   await run(binOf("tsx", "tsx"), ["packages/db/seed.ts"]);
+  const fixtures=new pg.Client({connectionString:env.DATABASE_ADMIN_URL});
+  await fixtures.connect()
+  try{
+    await fixtures.query("with op as (insert into platform_users(email,password) select 'owner@test.example',password from accounts where email='admin@rotaazul.example' returning id) insert into platform_codes(owner_id,digest) select id,encode(sha256($1::bytea),'hex') from op",[env.TEST_OPERATOR_CODE])
+  }finally{await fixtures.end()}
   if (mode === "vercel") {
     Object.assign(env, {
       VERCEL: "1",

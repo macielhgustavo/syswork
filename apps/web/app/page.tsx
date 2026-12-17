@@ -280,38 +280,48 @@ export default function Page() {
   const fleet = me.segment === "transportadora";
   const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
-    fleet
-      ? ["comprador", "almoxarife"].includes(me.role)
-        ? ["estoque", "compras"].includes(s)
-        : s === "motoristas" || s === "alertas"
-          ? can(me.role, "fleet_admin")
-          : s === "inspecoes"
-            ? can(me.role, "fleet_admin") || me.role === "motorista"
-            : s === "manutencao"
-              ? can(me.role, "fleet_admin") ||
-                ["tecnico_frota", "financeiro"].includes(me.role)
-              : s === "members"
-                ? can(me.role, "team")
-                : [
-                      "intelligence",
-                      "relatorios",
-                      "custos",
-                      "abastecimentos",
-                      "estoque",
-                      "compras",
-                    ].includes(s)
-                  ? can(me.role, "fleet_cost_view")
-                  : s === "sync"
-                    ? can(me.role, "inspect")
-                    : ["painel", "veiculos", "pneus"].includes(s) &&
-                      can(me.role, "fleet_view")
-      : (s !== "reports" || can(me.role, "export")) &&
-        (s !== "settings" || can(me.role, "team")) &&
-        !(["integrations", "audit"].includes(s) && !can(me.role, "manage")) &&
-        !(
-          me.role === "tecnico" &&
-          ["customers", "vehicles", "members"].includes(s)
-        );
+    fleet && s === "seguranca"
+      ? true
+      : fleet && s === "ativacao"
+        ? me.role === "admin"
+        : fleet &&
+            me.intelligence === false &&
+            ["intelligence", "relatorios"].includes(s)
+          ? false
+          : fleet
+            ? ["comprador", "almoxarife"].includes(me.role)
+              ? ["estoque", "compras"].includes(s)
+              : s === "motoristas" || s === "alertas"
+                ? can(me.role, "fleet_admin")
+                : s === "inspecoes"
+                  ? can(me.role, "fleet_admin") || me.role === "motorista"
+                  : s === "manutencao"
+                    ? can(me.role, "fleet_admin") ||
+                      ["tecnico_frota", "financeiro"].includes(me.role)
+                    : s === "members"
+                      ? can(me.role, "team")
+                      : [
+                            "intelligence",
+                            "relatorios",
+                            "custos",
+                            "abastecimentos",
+                            "estoque",
+                            "compras",
+                          ].includes(s)
+                        ? can(me.role, "fleet_cost_view")
+                        : s === "sync"
+                          ? can(me.role, "inspect")
+                          : ["painel", "veiculos", "pneus"].includes(s) &&
+                            can(me.role, "fleet_view")
+            : (s !== "reports" || can(me.role, "export")) &&
+              (s !== "settings" || can(me.role, "team")) &&
+              !(
+                ["integrations", "audit"].includes(s) && !can(me.role, "manage")
+              ) &&
+              !(
+                me.role === "tecnico" &&
+                ["customers", "vehicles", "members"].includes(s)
+              );
   const title =
     fleet && section === "painel" && id
       ? "Mapa de eixos"

@@ -31,7 +31,7 @@ export async function preventiveSweep() {
   const units =
     await pool.query(`select distinct on (m.tenant,m.branch) m.tenant,m.branch,m.actor,o.timezone from memberships m
  join accounts u on u.id=m.actor and u.active join branches b on b.id=m.branch and b.active
- join organizations o on o.id=m.tenant and o.active and o.segment='transportadora'
+ join organizations o on o.id=m.tenant and o.active and o.segment='transportadora' and eligible(o.id)
  where m.active and m.role in ('admin','gestor_frota') order by m.tenant,m.branch,m.id`);
   for (const unit of units.rows)
     await transaction(async (db) => {

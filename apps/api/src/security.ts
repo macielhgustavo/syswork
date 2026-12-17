@@ -69,8 +69,8 @@ export function clearCookie(res: Response) {
 export async function issueSession(db: Db, member: string, res: Response) {
   const raw = randomBytes(32).toString("hex");
   await db.query(
-    "insert into sessions(token,member,expires_at) values($1,$2,now()+interval '8 hours')",
-    [digest(raw), member],
+    "insert into sessions(token,member,expires_at,device) values($1,$2,now()+interval '8 hours',$3)",
+    [digest(raw), member, (res.req.get("user-agent")||"Não identificado").slice(0,140)],
   );
   res.cookie("sw_session", raw, { ...cookieOptions(), maxAge: 8 * 3600000 });
 }
@@ -83,7 +83,7 @@ export async function scoped<T>(
       await db.query<Actor>(
         `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,s.expires_at
  from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
- where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active for share of m`,
+ where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
         [sessionHash(req)],
       )
     ).rows[0];

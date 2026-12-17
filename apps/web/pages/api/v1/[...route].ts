@@ -20,6 +20,7 @@ let cached: ReturnType<typeof initialize> | undefined;
 function proxy(req: NextApiRequest, res: NextApiResponse) {
   const headers: Record<string, string> = {};
   for (const key of [
+    "user-agent",
     "cookie",
     "origin",
     "content-type",

@@ -43,7 +43,7 @@ export async function signalSweep(until = Infinity) {
   const members = await pool.query(
     `select m.id,m.actor,m.tenant,m.branch,o.timezone from memberships m
  join accounts u on u.id=m.actor and u.active join branches b on b.id=m.branch and b.active and b.tenant=m.tenant
- join organizations o on o.id=m.tenant and o.active and o.segment='transportadora'
+ join organizations o on o.id=m.tenant and o.active and o.segment='transportadora' and eligible(o.id)
  where m.active and m.role in ('admin','gestor_frota') order by m.id::text<=$1,m.id`,
     [cursor],
   );
