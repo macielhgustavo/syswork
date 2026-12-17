@@ -1,5 +1,17 @@
 # Matriz de implementação
 
+## Bloco 03 · escopo em validação
+
+| Área | Evidência | Em aberto |
+|---|---|---|
+| Sistema visual | Tokens, diálogo, busca por teclado, gráfico de distribuição, lista ordenável de pneus, login, navegação | Migração integral das telas legadas e validação completa com tecnologia assistiva |
+| Mapa | Seis chassis, 0 a 2 estepes, sete modos autorizados na web, composição visual, seleção, prévia e confirmação | Aceite físico de toque e desempenho no Android |
+| Abastecimento | Escala, anexo de campo privado, recibo, fila protegida, decisões, validação de km, cálculo entre cheios | Classificação avançada de anomalias, integração fiscal e bancária |
+| Estoque e compras | Livro por depósito, mínimo, reserva, consumo em manutenção, solicitação, segundo aprovador e entregas parciais | Estorno formal, custeio contábil e perfis exclusivos |
+| Homologação | Ambiente local isolado, verificação de quatro perfis e ensaio de restauração no CI | Ensaios físicos dos blocos 02 e 03, sem publicação externa |
+
+[Arquitetura](adr/006-mapas-suprimentos.md) · [Galeria](images/bloco-03/README.md) · [Roteiro](runbooks/homologacao-bloco-03.md)
+
 ## Bloco 02 · aceite aberto
 
 | Área | Evidência | Falta validar |
