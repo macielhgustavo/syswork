@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {Scanner} from "../Scanner";
 import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
 import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
@@ -76,6 +77,7 @@ export function TiresScreen({ navigation }: { navigation: Nav }) {
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           <Title>Pneus</Title>
+          <Scanner open={(id,fireNumber)=>navigation.navigate("TireDetail",{id,fireNumber})}/>
           <Field
             label="Buscar por número de fogo"
             value={query}

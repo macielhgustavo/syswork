@@ -56,7 +56,7 @@ async function legacy(k: string) {
 let tail = Promise.resolve();
 async function publish(entries: [string, string][]) {
   const db = await database();
-  const sealed = [];
+  const sealed: { id: string; bytes: string }[] = [];
   for (const [id, v] of entries) {
     const encrypted = await aesEncryptAsync(
       new TextEncoder().encode(JSON.stringify([id, v])),

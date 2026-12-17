@@ -293,6 +293,7 @@ export const api = {
         .rows ?? []
     );
   },
+  identify: (id: string) => request<TireDetail>(`/frota/tires/${id}`),
   tire: (id: string) => cached<TireDetail>(`/frota/tires/${id}`),
   conflicts: async () =>
     (await request<{ rows: Row[] }>("/frota/conflicts")).rows ?? [],

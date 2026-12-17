@@ -1,4 +1,5 @@
 "use client";
+import {TireLabel} from "./tire-label";
 import { useState } from "react";
 import { brl, can } from "../../../packages/domain";
 import {
@@ -109,6 +110,7 @@ function TireProfile({ data }: { data: Detail }) {
             )}
           </p>
         </div>
+        <TireLabel id={t.id} fire={t.fire_number}/>
         <button
           disabled={!online}
           onClick={() => {

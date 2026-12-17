@@ -5,6 +5,7 @@ const {
 const fs = require("node:fs/promises");
 const path = require("node:path");
 module.exports = ({ config }) => {
+  config.plugins.push(["expo-camera",{recordAudioAndroid:false,cameraPermission:"Leia etiquetas de pneus e registre evidências."}],["expo-splash-screen",{image:"./assets/splash.png",imageWidth:152,backgroundColor:"#0B1C31"}]);
   config.plugins.push([
     "expo-image-picker",
     {
