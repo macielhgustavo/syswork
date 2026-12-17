@@ -1,8 +1,14 @@
+import { fuel } from "../../../packages/contracts/supplies";
 import { check, type Check } from "../../../packages/contracts/operations";
 import { reading } from "../../../packages/contracts/frota";
 export type QueueItem = {
   mutationId: string;
-  kind: "km" | "afericao" | "check";
+  kind: "km" | "afericao" | "check" | "fuel";
+  ml?: number;
+  cents?: number;
+  supplier?: string;
+  receipt?: string;
+  full?: boolean;
   shift?: string;
   template?: string;
   answers?: Check["answers"];
@@ -42,7 +48,11 @@ function payload(item: QueueItem) {
     (lastError !== undefined && typeof lastError !== "string")
   )
     throw Error("Fila inválida.");
-  return body.kind === "check" ? check.parse(body) : reading.parse(body);
+  return body.kind === "fuel"
+    ? fuel.parse(body)
+    : body.kind === "check"
+      ? check.parse(body)
+      : reading.parse(body);
 }
 
 function decode(raw: string, member: string): QueueItem[] {
@@ -138,8 +148,11 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         if (
           !receipt?.id ||
           !(
-            (item.kind === "check" && receipt.state === "registrada") ||
-            (item.kind !== "check" && receipt.state === "conflito") ||
+            ((item.kind === "fuel" || item.kind === "check") &&
+              receipt.state === "registrada") ||
+            (item.kind !== "fuel" &&
+              item.kind !== "check" &&
+              receipt.state === "conflito") ||
             (receipt.state === "registrada" && receipt.id === item.target)
           )
         )
@@ -181,6 +194,18 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
       };
       payload(entry);
       return change(m, (items) => {
+        if (
+          entry.kind === "fuel" &&
+          items.some(
+            (i) =>
+              i.kind === "fuel" &&
+              i.supplier?.trim().toLowerCase() ===
+                entry.supplier?.trim().toLowerCase() &&
+              i.receipt?.trim().toLowerCase() ===
+                entry.receipt?.trim().toLowerCase(),
+          )
+        )
+          throw Error("Comprovante já está na fila.");
         if (
           entry.kind === "check" &&
           items.some(
