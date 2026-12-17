@@ -47,6 +47,8 @@ jobs:
                   p.write_text(patched)
                   print("Patched", p)
           PY
+      - name: Use current React Native JNI signature for SVG
+        run: node apps/mobile/svg-jni.mjs
       - uses: gradle/actions/setup-gradle@v4
       - name: Build release APK
         run: |
