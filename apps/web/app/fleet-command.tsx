@@ -1,4 +1,5 @@
-import {OperationsPulse} from "./operations";
+import { PieChart, Pie } from "recharts";
+import { OperationsPulse } from "./operations";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { z } from "zod";
 import type { summary } from "../../../packages/contracts/frota";
@@ -11,16 +12,37 @@ const money = (n: number) =>
 function Bars({ rows }: { rows: [string, number][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return (
-    <div className="distribution">
-      {rows.map(([label, n]) => (
-        <div key={label}>
-          <span>{label}</span>
-          <span aria-hidden="true">
-            <i style={{ width: (n / max) * 100 + "%" }} />
-          </span>
-          <b>{n}</b>
+    <div className="inventoryViz">
+      {max > 0 && (
+        <div aria-hidden="true">
+          <PieChart width={144} height={144}>
+            <Pie
+              data={rows.map(([name, value], i) => ({
+                name,
+                value,
+                fill: ["#1677dc", "#29ac94", "#e4a333", "#8797ac"][i],
+              }))}
+              dataKey="value"
+              innerRadius={48}
+              outerRadius={68}
+              paddingAngle={2}
+              stroke="none"
+              isAnimationActive={false}
+            />
+          </PieChart>
         </div>
-      ))}
+      )}
+      <div className="distribution">
+        {rows.map(([label, n]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <span aria-hidden="true">
+              <i style={{ width: (n / max) * 100 + "%" }} />
+            </span>
+            <b>{n}</b>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -88,7 +110,9 @@ export default function Command() {
               <small>Montados abaixo de 1,6 mm</small>
             </div>
           </section>
-          {["admin","gestor_frota","financeiro"].includes(me.role)&&<OperationsPulse/>}
+          {["admin", "gestor_frota", "financeiro"].includes(me.role) && (
+            <OperationsPulse />
+          )}
           {!d.vehicles && !d.tires && (
             <p>
               Filial sem cadastros. Acesse Veículos ou Pneus para começar com um

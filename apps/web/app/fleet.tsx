@@ -1,8 +1,19 @@
 "use client";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type SortingState,
+} from "@tanstack/react-table";
 import Command from "./fleet-command";
 import OperationsPage from "./operations";
-import { LayoutDashboard, Wrench, ContactRound, ClipboardCheck } from "lucide-react";
-import { useState } from "react";
+import {
+  LayoutDashboard,
+  Wrench,
+  ContactRound,
+  ClipboardCheck,
+} from "lucide-react";
+import { useState, useMemo } from "react";
 import {
   Truck,
   CircleDot,
@@ -42,9 +53,9 @@ export const fleetGroups = [
     items: [
       ["painel", "Central", LayoutDashboard],
       ["veiculos", "Veículos", Truck],
-      ["motoristas","Motoristas",ContactRound],
-      ["inspecoes","Inspeções",ClipboardCheck],
-      ["manutencao","Manutenção",Wrench],
+      ["motoristas", "Motoristas", ContactRound],
+      ["inspecoes", "Inspeções", ClipboardCheck],
+      ["manutencao", "Manutenção", Wrench],
       ["pneus", "Pneus", CircleDot],
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
@@ -62,7 +73,11 @@ export default function Fleet({
 }) {
   return (
     <div className="fleet">
-      {["inspecoes","motoristas","manutencao"].includes(section)?<OperationsPage section={section} id={id}/>:section === "painel" && !id ? <Command /> : section === "members" ? (
+      {["inspecoes", "motoristas", "manutencao"].includes(section) ? (
+        <OperationsPage section={section} id={id} />
+      ) : section === "painel" && !id ? (
+        <Command />
+      ) : section === "members" ? (
         <>
           <Registry kind="members" />
           <section className="panel formPanel">
@@ -254,7 +269,8 @@ function MapView({ id }: { id: string }) {
           </a>
         )}
       </div>
-      <TruckMap data={data}/><Composition data={data}/>
+      <TruckMap data={data} />
+      <Composition data={data} />
     </>
   );
 }
@@ -305,35 +321,7 @@ function Inventory() {
         ) : !data ? (
           <Busy />
         ) : data.rows.length ? (
-          data.rows.map((t) => (
-            <a key={t.id} href={"#/pneus/" + t.id} className="tireRow">
-              <span>
-                <strong>{t.fire_number}</strong>
-                <small>
-                  {t.brand} · {t.model}
-                </small>
-              </span>
-              <span>
-                {tireStatuses[t.status]}
-                <small>{t.plate ? t.plate + " · " + t.position : t.size}</small>
-              </span>
-              <span>
-                {t.km_incomplete ? "KM incompleto" : distance(t.km)}
-                <small>
-                  <Cpk tire={t} />
-                </small>
-              </span>
-              <span className={"tireLevel " + (t.level ?? "")}>
-                {t.min_groove === null
-                  ? "Sem aferição"
-                  : (t.min_groove / 10).toFixed(1) +
-                    " mm · " +
-                    { critico: "Crítico", atencao: "Atenção", ok: "Regular" }[
-                      t.level ?? ""
-                    ]}
-              </span>
-            </a>
-          ))
+          <TireTable rows={data.rows} />
         ) : (
           <Empty>Nenhum pneu encontrado nesta filial.</Empty>
         )}
@@ -453,5 +441,92 @@ function NewTire() {
         ))}
       </details>
     </section>
+  );
+}
+
+const columns = [
+  { accessorKey: "fire_number", header: "Nº de fogo" },
+  { accessorKey: "status", header: "Situação" },
+  { accessorKey: "km", header: "Rodagem" },
+  { accessorKey: "min_groove", header: "Sulco" },
+];
+function TireTable({ rows }: { rows: Tire[] }) {
+  const [sorting, onSortingChange] = useState<SortingState>([]),
+    [risk, set] = useState("");
+  const data = useMemo(
+    () => rows.filter((t) => !risk || (t.level ?? "none") === risk),
+    [rows, risk],
+  );
+  const table = useReactTable({
+    data,
+    autoResetPageIndex: false,
+    columns,
+    state: { sorting },
+    onSortingChange,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <b>{table.getRowModel().rows.length} pneus</b>
+        <select
+          aria-label="Condição do pneu"
+          className="riskFilter"
+          value={risk}
+          onChange={(e) => set(e.target.value)}
+        >
+          <option value="">Todas as condições</option>
+          <option value="critico">Crítico</option>
+          <option value="atencao">Atenção</option>
+          <option value="ok">Regular</option>
+          <option value="none">Sem aferição</option>
+        </select>
+      </div>
+      <div className="sortBar">
+        {table.getFlatHeaders().map((h) => (
+          <button key={h.id} onClick={h.column.getToggleSortingHandler()}>
+            {String(h.column.columnDef.header)}{" "}
+            {h.column.getIsSorted() === "asc"
+              ? "↑"
+              : h.column.getIsSorted() === "desc"
+                ? "↓"
+                : "↕"}
+          </button>
+        ))}
+      </div>
+      {table.getRowModel().rows.map(({ original: t }) => (
+        <a key={t.id} href={"#/pneus/" + t.id} className="tireRow">
+          <span>
+            <strong>{t.fire_number}</strong>
+            <small>
+              {t.brand} · {t.model}
+            </small>
+          </span>
+          <span>
+            {tireStatuses[t.status]}
+            <small>{t.plate ? t.plate + " · " + t.position : t.size}</small>
+          </span>
+          <span>
+            {t.km_incomplete ? "KM incompleto" : distance(t.km)}
+            <small>
+              <Cpk tire={t} />
+            </small>
+          </span>
+          <span className={"tireLevel " + (t.level ?? "")}>
+            {t.min_groove === null
+              ? "Sem aferição"
+              : (t.min_groove / 10).toFixed(1) +
+                " mm · " +
+                { critico: "Crítico", atencao: "Atenção", ok: "Regular" }[
+                  t.level ?? ""
+                ]}
+          </span>
+        </a>
+      ))}
+      {!table.getRowModel().rows.length && (
+        <Empty>Sem pneus nessa condição para a busca atual.</Empty>
+      )}
+    </>
   );
 }
