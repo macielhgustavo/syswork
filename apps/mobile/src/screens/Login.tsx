@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_URL, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { Button, ErrorBox, Field, Muted } from "../components";
-import { PatioIcon } from "../PatioIcon";
+
 import { colors, font } from "../theme";
 
 const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
@@ -32,7 +32,7 @@ export function LoginScreen() {
           ? "E-mail ou senha incorretos."
           : e instanceof ApiError && e.status === 0
             ? localPreview
-              ? "Este APK precisa da API de homologação local. Conecte o aparelho ao ambiente de testes e tente novamente."
+              ? "API local inacessível. Verifique o servidor e a conexão USB com adb reverse tcp:3000 tcp:3000."
               : "O app não conseguiu acessar o servidor. Tente de novo em instantes."
             : e instanceof ApiError ? e.message
             : "Não foi possível entrar. Tente de novo.",
@@ -50,8 +50,7 @@ export function LoginScreen() {
     >
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <View style={styles.hero}>
-        <View style={styles.heroIcon}><PatioIcon name="vehicle" color="#A6D7FF" size={25} /></View>
-        <Text style={styles.logo}>syswork.</Text>
+        <View style={{flexDirection:"row",alignItems:"center"}}><Image source={require("../../assets/splash.png")} style={{width:82,height:82,marginLeft:-22}} accessible={false}/><Text style={styles.logo}>Syswork</Text></View>
         <Text style={styles.tagline}>Operação de pátio e gestão de pneus</Text>
         {localPreview && <Text style={styles.preview}>HOMOLOGAÇÃO LOCAL</Text>}
       </View>

@@ -54,6 +54,7 @@ type TireParams = {
 const TireStack = createNativeStackNavigator<TireParams>();
 
 const stackOptions = {
+  animation:"slide_from_right" as const,
   headerStyle: { backgroundColor: colors.petrol },
   headerTintColor: "#fff",
   headerTitleStyle: { fontFamily: font.bold },

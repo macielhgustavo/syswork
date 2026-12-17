@@ -50,7 +50,7 @@ function FieldAction({ action, onPress }: { action: Action; onPress: () => void 
 
 export function HomeScreen({ navigation }: BottomTabScreenProps<PatioTabs, "Inicio">) {
   const { me, queue, queueError, syncing, lastSyncNote } = useAuth();
-  const { data, error, loading, reload } = useLoad(api.summary);
+  const { updated,data, error, loading, reload } = useLoad(api.summary);
 
   if (!me) return null;
   const canInspect = can(me.role, "inspect");
@@ -61,7 +61,7 @@ export function HomeScreen({ navigation }: BottomTabScreenProps<PatioTabs, "Inic
     else navigation.navigate("Campo");
   };
   const actions: Action[] = [
-    { label: canInspect ? "Aferir pneu" : "Consultar pneus", hint: "Buscar por número de fogo", icon: "tire", route: "Pneus" },
+    { label: canInspect ? "Aferir pneu" : "Consultar pneus", hint: "Ler QR ou buscar por número de fogo", icon: "tire", route: "Pneus" },
     { label: canRecordKm ? "Registrar hodômetro" : "Consultar veículos", hint: "Buscar placa e abrir a ficha do veículo", icon: "vehicle", route: "Veiculos" },
   ];
   if (me.role === "admin" || me.role === "gestor_frota")
@@ -86,6 +86,7 @@ export function HomeScreen({ navigation }: BottomTabScreenProps<PatioTabs, "Inic
         </View>
         <Text accessibilityRole="header" style={styles.heading}>Operação no pátio</Text>
         <Text style={styles.unit}>{me.org} · {me.unit}</Text>
+        {updated&&<Text style={styles.unit}>Resumo atualizado às {updated.toLocaleTimeString("pt-BR")}</Text>}
         {canInspect && (
           <Pressable
             onPress={() => navigation.navigate("Sincronizar")}
