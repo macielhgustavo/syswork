@@ -1,3 +1,4 @@
+import {staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
@@ -99,7 +100,7 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
   const entry: any = {
     summary,
     operationId: method + "_" + path.replace(/[^a-z0-9]+/gi, "_"),
-    security: o.public ? [] : [{ session: [] }],
+    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] }],
     parameters,
     responses: {
       [method === "post" ? "201" : "200"]: {
@@ -366,6 +367,17 @@ const biQuery=["from","to","report","unit","vehicle","category","group","page"];
 endpoint("get","/frota/intelligence","Inteligência da frota por período e filial",{query:biQuery,response:z.looseObject({columns:z.array(s),rows:z.array(z.array(z.union([s,z.number(),z.null()]))),total:int})});
 endpoint("get","/frota/intelligence/{format}","Exportar PDF ou XLSX",{params:{format:["pdf","xlsx"]},query:biQuery,binary:"application/octet-stream"});
 endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],response:z.looseObject({unread:int})});
+endpoint("post","/platform/login","Acesso da equipe interna",{public:true,request:staffLogin,response:z.looseObject({})});
+endpoint("get","/platform","Contratos e fila de moderação",{query:["page"],response:z.looseObject({})});
+endpoint("post","/platform","Comando administrativo auditado",{request:control,response:z.looseObject({})});
+endpoint("post","/platform/logout","Encerrar sessão interna",{response:z.looseObject({})});
+endpoint("get","/platform/invitations/{tenant}/{branch}","Convites iniciais",{response:z.array(z.looseObject({}))});
+endpoint("get","/activation","Implantação da filial",{response:z.looseObject({})});
+endpoint("post","/activation","Importações, parâmetros e suporte",{request:setup,response:z.looseObject({})});
+endpoint("get","/activation/devices","Sessões pessoais",{response:z.array(z.looseObject({}))});
+endpoint("post","/activation/revoke","Revogar sessão",{request:obj({id}),response:z.looseObject({})});
+endpoint("post","/activation/key","Emitir chave de recuperação",{request:obj({password:s}),response:z.looseObject({})});
+endpoint("post","/activation/recover","Recuperação de conta",{public:true,request:recovery,response:z.looseObject({})});
 endpoint("post","/frota/signals","Avaliar regras, configurar ou marcar leitura",{request:notify,response:z.looseObject({})});
 endpoint("post","/frota/supplies/reversals","Estornar combustível, recebimento ou material com compensação integral",{request:reversal,response:obj({id})});
 endpoint("get","/frota/supplies/entries","Histórico por material e depósito",{response:z.looseObject({rows:z.array(z.looseObject({id}))})});
@@ -430,6 +442,7 @@ const doc = {
   servers: [{ url: "/api/v1" }],
   components: {
     securitySchemes: {
+      controlSession:{type:"apiKey",in:"cookie",name:"sw_control"},
       session: { type: "apiKey", in: "cookie", name: "sw_session" },
     },
     schemas: components,

@@ -1,3 +1,4 @@
+import { Platform, Activation } from "./platform";
 import {Intelligence} from "./intelligence";
 import {Signals} from "./signals";
 import {SuppliesController} from "./supplies";
@@ -30,7 +31,7 @@ import { Frota } from "./frota";
 import { Fault } from "./security";
 @Module({
   controllers: [
-    Auth,
+    Auth, Platform, Activation,
     Catalog,
     Orders,
     Reports,
@@ -70,6 +71,8 @@ class Errors implements ExceptionFilter {
       code = "HTTP";
       message =
         status === 404 ? "Rota não encontrada." : "Solicitação inválida.";
+    } else if ((e as { code?: string }).code === "P0051") {
+      status=409; code="FAIXA"; message="Limite de veículos ativos atingido ou assinatura indisponível.";
     } else if ((e as { code?: string }).code === "23505") {
       status = 409;
       code = "DUPLICADO";

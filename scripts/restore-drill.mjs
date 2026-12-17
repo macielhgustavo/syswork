@@ -31,6 +31,7 @@ const connect = async (name) => {
 async function fingerprint(db) {
   const out = {};
   for (const table of [
+    "platform_users","platform_codes","platform_sessions","platform_plans","subscriptions","platform_events","support_grants","recovery_keys","fleet_usage","catalog_requests",
     "organizations",
     "branches",
     "accounts",

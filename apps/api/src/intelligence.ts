@@ -25,6 +25,7 @@ export async function analyse(
     "Exclusivo para transportadoras.",
   );
   permit(a, "fleet_cost_view");
+  requireThat(!(await db.query("select from subscriptions s join platform_plans p on p.id=s.plan where s.tenant=$1 and not p.intelligence",[a.tenant])).rowCount,403,"Intelligence indisponível neste plano.");
   const plan = queryFor(f);
   const units = (
     await db.query(
