@@ -1,3 +1,4 @@
+import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
@@ -360,6 +361,9 @@ endpoint("post", "/frota/catalog/{kind}", "Acrescentar item ao catálogo comum (
   params: fleetKinds,
   response: recordId,
 });
+endpoint("get","/frota/supplies","Saldos, pedidos e abastecimentos da filial",{response:z.looseObject({fills:z.array(z.looseObject({id}))})});
+endpoint("post","/frota/supplies","Comando de abastecimento, estoque e compras",{request:supply,response:z.looseObject({id})});
+endpoint("get","/frota/supplies/proof/{id}","Comprovante privado",{response:obj({data:s})});
 endpoint("get","/frota/operations","Painel operacional autorizado por função e filial",{response:z.looseObject({today:s,orders:z.array(z.looseObject({id}))})});
 endpoint("post","/frota/operations","Comando idempotente de escala, inspeção ou manutenção",{request:command,response:z.looseObject({id})});
 endpoint("get","/frota/operations/photo/{id}","Evidência privada da inspeção",{response:obj({data:s})});

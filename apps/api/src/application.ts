@@ -1,3 +1,4 @@
+import {SuppliesController} from "./supplies";
 import {OperationsController} from "./operations";
 import "reflect-metadata";
 import { requireRestrictedRole } from "../../../packages/db";
@@ -40,6 +41,7 @@ import { Fault } from "./security";
     Alerts,
     Frota,
     OperationsController,
+    SuppliesController,
   ],
 })
 class Api {}

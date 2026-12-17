@@ -1070,3 +1070,75 @@ test("Escala: CNH, edição concorrente, bloqueios independentes e isolamento da
  await fail(tireman,operationsPath,403);
  assert.deepEqual((await ok(tech,"resources")).services,[]);
 });
+
+const supplyPath="frota/supplies"
+const sendSupply=(data:object,cookie=manager)=>ok(cookie,supplyPath,"POST",{mutationId:id(),...data})
+const rejectSupply=(data:object,status:number,cookie=manager)=>fail(cookie,supplyPath,status,"POST",{mutationId:id(),...data})
+test("Suprimentos: recebimento parcial concorrente, saldo, reserva, baixa na OS e escopo",async()=>{
+ const depot=(await sendSupply({kind:"depot",name:"Sul"})).id
+ const item=(await sendSupply({kind:"item",name:"Filtro",category:"peca",minimum:3})).id
+ const vendor=(await sendSupply({kind:"vendor",name:"Peças"})).id
+ const data={item,depot,qty:4,cents:1234}
+ const buy={kind:"buy",vendor,...data}
+ await rejectSupply(buy,403,finance)
+ await rejectSupply(buy,404,other)
+ for(const role of [driver,shop,tireman])await fail(role,supplyPath,403)
+ const p=await sendSupply(buy)
+ const receipt={kind:"receive",id:p.id,qty:2}
+ await rejectSupply(receipt,409)
+ await sendSupply({kind:"approve",id:p.id},finance)
+ const key=id()
+ const replay=await Promise.all([1,2].map(()=>sendSupply({...receipt,mutationId:key})))
+ assert.deepEqual(replay[0],replay[1])
+ async function race(cmd:object){
+ const r=await Promise.all([1,2].map(()=>request(manager,supplyPath,"POST",{mutationId:id(),...cmd})))
+ assert.deepEqual(r.map(x=>x.status).sort(),[201,409])
+ }
+ await race(receipt)
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("SUP1A05"))).id
+ const order=(await act(manager,{kind:"repair",vehicle,title:"Filtro",severity:"media",scheduled:"2026-12-01"})).id
+ await sendSupply({kind:"reserve",order,item,depot,qty:2})
+ await race({...data,kind:"out",qty:2})
+ await rejectSupply({...data,kind:"consume",order,qty:3},409)
+ await race({...data,kind:"consume",order,qty:2})
+ const view=await ok(finance,supplyPath)
+ assert.equal(view.balances[0].qty,0)
+ assert.equal(view.balances[0].held,0)
+ assert.equal(view.purchases[0].received,4)
+ assert.equal(view.entries.length,5)
+ assert.equal((await board()).orders.find((x:any)=>x.id===order).cost,2468)
+ assert.equal((await ok(other,supplyPath)).entries.length,0)
+})
+test("Abastecimento: escala, reenvio, anexo privado, sequência financeira e hodômetro",async()=>{
+ const person=(await board()).drivers.find((x:any)=>x.name==="Condutor demo")
+ const operator=(await ok(driver,"me")).actor
+ const vehicle=(await ok(manager,"frota/vehicles","POST",newVehicle("SUP1A06"))).id
+ await act(manager,{kind:"driver",operator,license:"00123456789",category:"E",name:person.name,expires:"2099-05-01",availability:"disponivel",id:person.id,version:person.version})
+ const shift=(await act(manager,{kind:"assign",driver:person.id,vehicle})).id
+ const sharp=(await import("sharp")).default
+ const photo=(await sharp({create:{width:8,height:8,channels:3,background:"white"}}).png().toBuffer()).toString("base64")
+ const f={mutationId:id(),kind:"fuel",target:vehicle,shift,observedAt:new Date().toISOString(),km:100010,cents:50000,ml:100000,receipt:"234",supplier:"Posto",full:true,photo}
+ await rejectSupply({...f,target:id()},422,driver)
+ const [r,replay]=await Promise.all([sendSupply(f,driver),sendSupply(f,driver)])
+ assert.deepEqual(r,replay)
+ await rejectSupply({...f,mutationId:id()},409,driver)
+ const path=supplyPath+"/proof/"+r.id
+ assert.ok((await ok(finance,path)).data)
+ await fail(other,path,404)
+ await fail(driver,path,403)
+ const review={kind:"reviewFuel",id:r.id,state:"conciliado"}
+ await rejectSupply(review,409)
+ await rejectSupply(review,403,driver)
+ await sendSupply({...review,state:"aprovado"})
+ await sendSupply(review,finance)
+ const bad=await sendSupply({...f,mutationId:id(),km:99990,observedAt:new Date().toISOString(),receipt:"235"},driver)
+ await rejectSupply({...review,id:bad.id,state:"aprovado"},409)
+ await sendSupply({...review,id:bad.id,state:"rejeitado"})
+})
+test("Consumo considera parciais e exclui intervalos incompletos, pendentes e regressões",async()=>{
+ const {intervals}=await import("../packages/contracts/supplies")
+ const f=(n:number,full=true,state="conciliado")=>({id:id(),vehicle:"A",plate:"A",observed:new Date(n*1000).toISOString(),km:n*100,ml:10000,cents:5000,full,state,receipt:"1",supplier:"A",proof:false})
+ const rows=intervals([f(4,false),f(2,false),f(3),f(1)])
+ assert.deepEqual(rows.map(x=>[x.km,x.ml,x.cents]),[[200,20000,10000]])
+ for(const middle of [f(2,false,"pendente"),{...f(2,false),km:100}])assert.equal(intervals([f(1),middle,f(3)]).length,0)
+})
