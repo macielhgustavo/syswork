@@ -694,3 +694,48 @@ aside .navGroup a.active svg {
     }
   }
 }
+.supplies {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
+  gap: 20px;
+  align-items: start;
+}
+.supplies .supplyTools {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.supplies article {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.supplies article header,
+.supplies .decisions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.supplies article header {
+  justify-content: space-between;
+}
+.supplies article header span {
+  color: var(--primary);
+  font-weight: 600;
+}
+.supplies article progress {
+  accent-color: var(--primary);
+  width: 55%;
+}
+.supplies article p {
+  margin: 8px 0;
+}
+.supplies .fleetAction {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .supplies {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,4 +1,5 @@
 import { PieChart, Pie } from "recharts";
+import { SupplyPulse } from "./supplies";
 import { OperationsPulse } from "./operations";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { z } from "zod";
@@ -111,7 +112,11 @@ export default function Command() {
             </div>
           </section>
           {["admin", "gestor_frota", "financeiro"].includes(me.role) && (
-            <OperationsPulse />
+            <>
+              {" "}
+              <OperationsPulse />
+              {online && <SupplyPulse />}
+            </>
           )}
           {!d.vehicles && !d.tires && (
             <p>

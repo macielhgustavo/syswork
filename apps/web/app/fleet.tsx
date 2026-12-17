@@ -1,4 +1,6 @@
 "use client";
+import Supplies from "./supplies";
+import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
 import {
   getCoreRowModel,
   getSortedRowModel,
@@ -56,6 +58,9 @@ export const fleetGroups = [
       ["motoristas", "Motoristas", ContactRound],
       ["inspecoes", "Inspeções", ClipboardCheck],
       ["manutencao", "Manutenção", Wrench],
+      ["abastecimentos", "Abastecimentos", Fuel],
+      ["estoque", "Estoque", Warehouse],
+      ["compras", "Compras", ShoppingCart],
       ["pneus", "Pneus", CircleDot],
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
@@ -73,7 +78,9 @@ export default function Fleet({
 }) {
   return (
     <div className="fleet">
-      {["inspecoes", "motoristas", "manutencao"].includes(section) ? (
+      {["abastecimentos", "estoque", "compras"].includes(section) ? (
+        <Supplies key={section} section={section} />
+      ) : ["inspecoes", "motoristas", "manutencao"].includes(section) ? (
         <OperationsPage section={section} id={id} />
       ) : section === "painel" && !id ? (
         <Command />

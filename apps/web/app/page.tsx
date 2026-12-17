@@ -288,7 +288,7 @@ export default function Page() {
               ["tecnico_frota", "financeiro"].includes(me.role)
             : s === "members"
               ? can(me.role, "team")
-              : s === "custos"
+              : ["custos", "abastecimentos", "estoque", "compras"].includes(s)
                 ? can(me.role, "fleet_cost_view")
                 : s === "sync"
                   ? can(me.role, "inspect")
