@@ -117,6 +117,7 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await op.locator(".slot").filter({ hasText: "PIL-A" }).focus();
   await op.keyboard.press("Enter");
   await expect(detail).toContainText("PIL-A");
+  await expect(op.getByLabel("Modo de diagnóstico").locator("option").filter({hasText:"CPK"})).toHaveCount(0);
   await expect(detail).not.toContainText(/CPK|R\$/);
   await op.getByLabel("Nova leitura (km)").fill("20000");
   await click(op, "Registrar KM");
