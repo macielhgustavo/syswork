@@ -22,6 +22,8 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
   for (const key of [
     "user-agent",
     "cookie",
+    "authorization",
+    "x-syswork-native",
     "origin",
     "content-type",
     "x-syswork-request",

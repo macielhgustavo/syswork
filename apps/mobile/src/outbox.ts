@@ -30,6 +30,7 @@ export type QueueItem = {
 };
 
 type Store = {
+  commit?(entries: [string, string][]): Promise<void>;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
 };
@@ -123,6 +124,14 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
       const k = key(member);
       const raw = JSON.stringify({ member, items: update(items) });
       const result = decode(raw, member);
+      if (store.commit) {
+        await store.commit([
+          [k + "." + next, raw],
+          [k + "." + next + ".copy", raw],
+          [k, next],
+        ]);
+        return result;
+      }
       if (slot === null && !items.length) await store.setItem(k, "[]");
       await store.setItem(k + "." + next, raw);
       await store.setItem(k + "." + next + ".copy", raw);

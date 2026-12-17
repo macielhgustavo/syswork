@@ -16,6 +16,7 @@ import {
   forget,
   onInvalidSession,
   verify,
+  revalidate,
   restoreSession,
 } from "./api";
 import { flushQueue, loadQueue, type QueueItem } from "./queue";
@@ -144,25 +145,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     const timer = setInterval(check, 15000);
     const app = AppState.addEventListener("change", (state) => {
-      if (state === "active") check();
+      if (state === "active") {
+        check();
+        refresh();
+      }
     });
-    const unsub = NetInfo.addEventListener((state) => {
+    const refresh = () => {
       const previous = meRef.current;
-      if (!state.isConnected || !previous) return;
+      if (!previous || AppState.currentState !== "active") return;
       void transition(async () => {
         if (previous !== meRef.current) return;
         try {
-          const fresh = await verify();
+          const fresh = await revalidate();
           if (previous !== meRef.current) return;
           if (fresh.role !== previous.role || !previous.memberships.length)
             await activate(fresh);
+          else if (fresh.expires_at !== previous.expires_at) {
+            meRef.current = fresh;
+            setMe(fresh);
+          }
           void syncNow();
         } catch (e) {
           if (e instanceof ApiError && [401, 403].includes(e.status)) expire();
         }
       });
+    };
+    const retry = setInterval(refresh, 120000);
+    const unsub = NetInfo.addEventListener((state) => {
+      if (state.isConnected) refresh();
     });
     return () => {
+      clearInterval(retry);
       unsub();
       app.remove();
       clearInterval(timer);
