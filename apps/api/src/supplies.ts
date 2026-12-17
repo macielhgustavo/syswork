@@ -70,6 +70,19 @@ async function execute(db: Db, a: Actor, c: Supply) {
       await db.query("select pg_advisory_xact_lock(hashtextextended($1,1))", [
         f.vehicle,
       ]);
+      await one(db, "select id from vehicles where id=$1 for share", [
+        f.vehicle,
+      ]);
+      const conflict = await db.query(
+        `select 1 from odometer_readings where vehicle=$1 and
+      ((coalesce(observed_at,at)<=$2 and km>$3) or (coalesce(observed_at,at)>=$2 and km<$3)) limit 1`,
+        [f.vehicle, f.observed, f.km],
+      );
+      requireThat(
+        !conflict.rowCount,
+        409,
+        "Quilometragem incompatível com o hodômetro do veículo.",
+      );
       const invalid = await db.query(
         `select id from fuel_logs where vehicle=$1 and id<>$2 and state in ('aprovado','conciliado') and ((observed<=$3 and km>=$4) or (observed>=$3 and km<=$4)) limit 1`,
         [f.vehicle, f.id, f.observed, f.km],
@@ -105,10 +118,14 @@ async function execute(db: Db, a: Actor, c: Supply) {
   }
   if (c.kind === "approve") {
     const r = await db.query(
-      "update purchases set approved=true where id=$1 and not approved returning id",
-      [c.id],
+      "update purchases set approved=true where id=$1 and not approved and author<>$2 returning id",
+      [c.id, a.actor],
     );
-    requireThat(r.rowCount, 409, "Solicitação indisponível ou aprovada.");
+    requireThat(
+      r.rowCount,
+      409,
+      "A solicitação precisa estar pendente e ter outro autor.",
+    );
     return done(c.id);
   }
   if (!("qty" in c)) throw Error("Comando desconhecido");
@@ -249,7 +266,8 @@ export class SuppliesController {
       const rows = async (sql: string) => (await db.query(sql)).rows;
       return {
         fills: await rows(
-          `select id,vehicle,plate,shift,observed,km,ml,cents,supplier,receipt,state,full_tank as "full",photo is not null proof from fuel_logs order by observed desc`,
+          `select f.id,f.vehicle,f.plate,f.shift,f.observed,f.km,f.ml,f.cents,f.supplier,f.receipt,f.state,f.full_tank as "full",f.photo is not null proof,s.driver_name
+        from fuel_logs f left join fleet_shifts s on s.id=f.shift order by f.observed desc`,
         ),
         shifts: manage(a)
           ? await rows(
@@ -268,7 +286,7 @@ export class SuppliesController {
           `select m.id item,d.id depot,coalesce(sum(e.qty),0)::float8 qty,coalesce(sum(e.held),0)::float8 held,m.minimum from materials m cross join depots d left join stock_entries e on e.item=m.id and e.depot=d.id group by m.id,d.id order by m.name,d.name`,
         ),
         purchases: await rows(
-          "select id,item,depot,vendor,qty,received,approved,cents,at from purchases order by at desc",
+          "select id,item,depot,vendor,qty,received,approved,cents,at,author=current_setting('app.actor')::uuid as mine from purchases order by at desc",
         ),
         entries: await rows(
           "select id,item,depot,kind,work,purchase,qty,held,cents,at from stock_entries order by at desc",

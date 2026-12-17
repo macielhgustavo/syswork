@@ -1086,6 +1086,7 @@ test("Suprimentos: recebimento parcial concorrente, saldo, reserva, baixa na OS 
  const p=await sendSupply(buy)
  const receipt={kind:"receive",id:p.id,qty:2}
  await rejectSupply(receipt,409)
+ await rejectSupply({kind:"approve",id:p.id},409)
  await sendSupply({kind:"approve",id:p.id},finance)
  const key=id()
  const replay=await Promise.all([1,2].map(()=>sendSupply({...receipt,mutationId:key})))
