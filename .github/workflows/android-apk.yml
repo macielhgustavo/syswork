@@ -1,7 +1,7 @@
 name: Android APK de teste
 on:
   pull_request:
-    branches: ["integration/bloco-05-1"]
+    branches: ["integration/bloco-05-1", "integration/bloco-05-3"]
     paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   push:
     branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
@@ -12,7 +12,11 @@ permissions:
   actions: read
 jobs:
   entradas:
-    if: github.event_name != 'pull_request' || (github.head_ref == 'integration/bloco-05-2' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+        ((github.base_ref == 'integration/bloco-05-1' && github.head_ref == 'integration/bloco-05-2') ||
+         (github.base_ref == 'integration/bloco-05-3' && github.head_ref == 'integration/bloco-05-4')))
     runs-on: ubuntu-latest
     outputs:
       origem: ${{ steps.reuse.outputs.origem }}
@@ -47,7 +51,7 @@ jobs:
     timeout-minutes: 45
     env:
       CI: "true"
-      EXPO_PUBLIC_API_URL: ${{ ((github.head_ref || github.ref_name) == 'integration/bloco-05-2' || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
+      EXPO_PUBLIC_API_URL: ${{ (contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4"]'), github.head_ref || github.ref_name) || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,17 +103,18 @@ jobs:
         run: |
           mkdir -p artifacts
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk artifacts/syswork-preview.apk
+      - name: Verificar manifesto e endereço de homologação
+        if: contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4"]'), github.head_ref || github.ref_name)
+        run: |
+          test "$EXPO_PUBLIC_API_URL" = 'http://127.0.0.1:3000/api/v1'
+          grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
+          unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
+          grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
       - uses: actions/upload-artifact@v4
         with:
           name: syswork-preview-apk
           path: artifacts/syswork-preview.apk
           if-no-files-found: error
-      - name: Verificar manifesto e endereço de homologação
-        if: (github.head_ref || github.ref_name) == 'integration/bloco-05-2'
-        run: |
-          grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
-          unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
-          grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
       - name: Preparar comparação visual com as telas do Bloco 5.1
         if: github.head_ref == 'integration/bloco-05-2'
         run: |
@@ -126,7 +131,10 @@ jobs:
           retention-days: 1
   emulador:
     needs: [entradas, apk]
-    if: always() && !cancelled() && github.head_ref == 'integration/bloco-05-2' && needs.entradas.result == 'success' && (needs.apk.result == 'success' || needs.entradas.outputs.origem != '')
+    if: >-
+      always() && !cancelled() && needs.entradas.result == 'success' &&
+      (github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4') &&
+      (needs.apk.result == 'success' || needs.entradas.outputs.origem != '')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -186,7 +194,9 @@ jobs:
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
           adb reverse tcp:3000 tcp:3101
           curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:3101/api/v1/health
-          for version in depois antes; do
+          versions=(depois)
+          if [[ "$GITHUB_HEAD_REF" == 'integration/bloco-05-2' ]]; then versions+=(antes); fi
+          for version in "${versions[@]}"; do
             apk=syswork-preview
             if [ "$version" = antes ]; then apk=comparacao; fi
             signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
