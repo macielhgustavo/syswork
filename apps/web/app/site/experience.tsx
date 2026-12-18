@@ -134,7 +134,15 @@ function Hero() {
           </a>
         </div>
       </div>
-      <a className="sw-sensor" href={"#" + anchors[n]} aria-label={actions[n]}>
+      <a
+        className="sw-sensor"
+        href={"#" + anchors[n]}
+        aria-label={
+          n === 0
+            ? "1D · Atenção, 4,2 mm, 99 psi. Dados sintéticos. Ver diagnóstico"
+            : actions[n]
+        }
+      >
         {n === 0 ? (
           <>
             <span>

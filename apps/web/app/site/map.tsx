@@ -163,14 +163,7 @@ export function DemoMap() {
           Escolha uma posição no mapa para conferir o desgaste e a pressão da
           última aferição.
         </p>
-        <motion.div
-          key={layout + index}
-          initial={false}
-          animate={{ opacity: 1 }}
-          className="sw-read"
-          aria-live="polite"
-          aria-atomic="true"
-        >
+        <motion.div className="sw-read" aria-live="polite" aria-atomic="true">
           <div>
             <strong>
               {current.axle ? "Eixo " + current.axle : "Estepe"} ·{" "}

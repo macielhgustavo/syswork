@@ -1,0 +1,111 @@
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { positionsOf, axleLayouts } from "../../packages/domain/frota";
+async function check(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect
+    .soft(
+      violations.map((v) => [
+        v.id,
+        v.nodes.slice(0, 3).map((n) => [n.target, n.failureSummary]),
+      ]),
+    )
+    .toEqual([]);
+}
+test("Site · seis geometrias, navegação pública, teclado e acessibilidade", async ({
+  page,
+}) => {
+  test.setTimeout(95000);
+  const calls: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/")) calls.push(req.url());
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/site");
+  await expect(page.locator("meta[name=robots]")).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Cada quilômetro",
+  );
+  await expect(page.locator(".sw-sensor")).toContainText("4,2 mm");
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 860 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(
+        [...document.images].map((i) => {
+          i.loading = "eager";
+          return i.decode();
+        }),
+      );
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    if (process.env.CAPTURE_DOCS)
+      await page.screenshot({
+        path: "captures/site-" + width + ".png",
+        fullPage: true,
+      });
+    if (width === 1440 || width === 390) await check(page);
+  }
+  await page.getByRole("button", { name: "Abrir menu" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Abrir menu" })).toBeFocused();
+  await page.getByRole("link", { name: "Explorar plataforma" }).click();
+  for (const layout of Object.keys(axleLayouts)) {
+    await page.getByLabel("Configuração").selectOption(layout);
+    await expect(page.locator(".sw-drawing button")).toHaveCount(
+      positionsOf(layout, 1).length,
+    );
+    await page.locator(".sw-drawing button").last().press("Enter");
+    await expect(page.locator(".sw-read")).toContainText("Estepe");
+  }
+  await page.getByLabel("Configuração").selectOption("cavalo_6x2");
+  await page.getByRole("button", { name: /2DI/ }).click();
+  await expect(page.locator(".sw-read")).toContainText("Crítico");
+  expect(calls).toEqual([]);
+  console.log(
+    "site métricas",
+    await page.evaluate(() => ({
+      navigation: performance
+        .getEntriesByType("navigation")
+        .map((e) => Math.round(e.duration)),
+      bytes: performance
+        .getEntriesByType("resource")
+        .reduce((s, r) => s + (r as PerformanceResourceTiming).transferSize, 0),
+    })),
+  );
+});
+test("Site · consentimento, indisponibilidade e confirmação", async ({
+  page,
+}) => {
+  await page.goto("/site/contato");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await check(page);
+  if (process.env.CAPTURE_DOCS)
+    await page.screenshot({ path: "captures/contato.png", fullPage: true });
+  await page.getByLabel("Nome", { exact: true }).fill("Contato Teste");
+  await page.getByLabel("E-mail profissional").fill("site@test.example");
+  await page.getByLabel("Transportadora", { exact: true }).fill("Testes Site");
+  await page.getByLabel("Veículos na frota").selectOption("11–50");
+  const submit = page.getByRole("button", { name: "Enviar solicitação" });
+  await submit.click();
+  await expect(page.getByRole("checkbox")).toBeFocused();
+  await page.getByRole("checkbox").check();
+  await page.route(
+    "**/api/v1/platform/demonstrations",
+    (r) => r.fulfill({ status: 503, body: "" }),
+    { times: 1 },
+  );
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("confirmar");
+  await submit.click();
+  await expect(page.getByRole("status")).toContainText("Solicitação recebida");
+});

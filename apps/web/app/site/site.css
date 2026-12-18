@@ -53,7 +53,7 @@
   font-weight: 640;
 }
 .sw-site .brandmark {
-  background: transparent;
+  background: #061627;
   position: relative;
   width: 32px;
   height: 40px;
@@ -64,7 +64,7 @@
   inset: 0;
   background: url(/syswork.webp) 51% 50% / 104px auto no-repeat;
   mix-blend-mode: screen;
-  filter: brightness(1.85);
+  filter: brightness(2);
 }
 .sw-skip {
   position: absolute;
@@ -286,7 +286,7 @@
 .sw-site .sw-sensor {
   position: absolute;
   right: var(--pad);
-  bottom: 15%;
+  bottom: 11%;
   display: grid;
   gap: 4px;
   padding: 15px 20px;
@@ -300,15 +300,15 @@
 .sw-sensor:after {
   position: absolute;
   content: "";
-  top: 25%;
+  top: 55%;
   right: 100%;
-  width: clamp(40px, 7vw, 150px);
+  width: clamp(32px, 4vw, 100px);
   height: 1px;
   background: white;
 }
 .sw-sensor:after {
-  top: calc(25% - 4px);
-  right: calc(100% + clamp(40px, 7vw, 150px));
+  top: calc(55% - 4px);
+  right: calc(100% + clamp(32px, 4vw, 100px));
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -709,14 +709,14 @@
     padding-top: 111px;
   }
   .sw-hero .sw-photo {
-    inset: 34% -23% 0 0;
+    inset: 42% -23% 0 0;
     background-position: 36% center;
   }
   .sw-hero:after {
     background: linear-gradient(
-      #061627 34%,
-      #061627ed 39%,
-      #0616270d 65%,
+      #061627 39%,
+      #061627ed 45%,
+      #0616270d 67%,
       #06162735 80%,
       #061627 100%
     );
@@ -737,10 +737,14 @@
     width: 16px;
   }
   .sw-actions {
-    gap: 16px;
+    gap: 14px;
     flex-wrap: wrap;
     margin-top: 23px;
     font-size: 14px;
+  }
+  .sw-actions a:not(.sw-cta) {
+    font-size: 13px;
+    gap: 3px;
   }
   .sw-actions a {
     justify-content: center;
@@ -748,7 +752,7 @@
   .sw-site .sw-cta {
     font-size: 14px;
     gap: 7px;
-    padding: 14px;
+    padding: 14px 12px;
   }
   .sw-track {
     bottom: 22px;
@@ -759,7 +763,7 @@
     min-width: 0;
   }
   .sw-site .sw-sensor {
-    bottom: 13%;
+    bottom: 10%;
     min-width: 150px;
     padding: 10px 14px;
   }
@@ -798,7 +802,29 @@
     font-size: 12px;
     min-height: 22px;
   }
-  .sw-diag,
+  .sw-diag {
+    display: contents;
+  }
+  .sw-diag .sw-kicker {
+    grid-row: 1;
+  }
+  .sw-diag h2 {
+    grid-row: 2;
+    margin: 0;
+  }
+  .sw-diag p {
+    grid-row: 3;
+  }
+  .sw-rig {
+    grid-row: 4;
+  }
+  .sw-read {
+    margin: 0;
+    padding-top: 15px;
+  }
+  .sw-lab {
+    gap: 16px;
+  }
   .sw-fleet > div {
     grid-row: 1;
   }
@@ -863,5 +889,80 @@
   .sw-site * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sw-slide0 .sw-photo {
+    background-position: 21% 51%;
+  }
+  .sw-intro .sw-kicker {
+    max-width: 43vw;
+  }
+  .sw-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+  }
+  .sw-slide0:after {
+    background:
+      linear-gradient(90deg, #061627 36%, #061627e0 45%, #06162710 76%),
+      linear-gradient(#061627db, transparent 45%, #061627ed);
+  }
+}
+@media (max-width: 760px) {
+  .sw-sensor:before,
+  .sw-sensor:after {
+    display: none;
+  }
+  .sw-site .sw-sensor {
+    border: 0;
+    left: var(--pad);
+    right: var(--pad);
+    display: flex;
+    background: #061627db;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sw-sensor small {
+    font-size: 11px;
+  }
+  .sw-sensor strong {
+    gap: 7px;
+    font-size: 14px;
+  }
+  .sw-sensor span {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .sw-drawing button {
+    min-height: 24px;
+  }
+  .sw-track button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 380px) {
+  .sw-sensor small {
+    max-width: 55px;
+    line-height: 1.1;
+  }
+  .sw-actions {
+    gap: 10px;
+  }
+  .sw-site .sw-cta {
+    padding: 13px 10px;
+  }
+  .sw-actions a:not(.sw-cta) {
+    min-height: 38px;
+  }
+  .sw-site .sw-sensor {
+    padding-inline: 10px;
+  }
+  .sw-intro h1 {
+    font-size: 10.6vw;
+  }
+  .sw-intro .sw-kicker {
+    font-size: 9px;
   }
 }
