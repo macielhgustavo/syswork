@@ -28,7 +28,7 @@ def ensure_foreground():
     raise AssertionError("O Android não manteve o aplicativo em primeiro plano")
 
 
-def find(label, field=None, tab=False):
+def find(label, field=None, tab=False, edit=False):
     for _ in range(8):
         time.sleep(1)
         try:
@@ -47,6 +47,8 @@ def find(label, field=None, tab=False):
         for node in root.iter("node"):
             if node.get("class") == "android.widget.EditText":
                 fields.append(node)
+            if edit and node.get("class") != "android.widget.EditText":
+                continue
             if field is None and (not tab or int(re.findall(r"\d+",node.get("bounds"))[1])>1650) and any(re.search(label, node.get(k, "")) for k in ("text", "content-desc")):
                 return node
         if field is not None and len(fields) > field:
@@ -136,3 +138,66 @@ if not before:
     adb("shell","input","swipe","500","1510","500","1130","650")
     find("Prévia de rodízio")
     capture("07-previa")
+
+
+def restart():
+    package = "br.com.syswork.homolog"
+    adb("shell", "am", "force-stop", package)
+    adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+    find("Operação no pátio")
+
+
+def count_readings():
+    # Somente o PostgreSQL descartável da execução. A fila vazia por si
+    # só não comprova que a leitura foi aplicada ao pneu correto.
+    sql = """select count(*) from tire_inspections i join tires t on t.id=i.tire
+             where t.fire_number='TX-0101' and i.groove_ext=70 and i.groove_center=60
+             and i.groove_int=70 and i.pressure_psi=103"""
+    return int(subprocess.check_output([
+        "docker", "compose", "exec", "-T", "db", "psql", "-U", "syswork_owner",
+        "-d", "syswork", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql
+    ], timeout=15))
+
+
+def check_recovery():
+    initial = count_readings()
+    restart()
+    tap(find("Aferir pneu"))
+    tap(find("TX-0101"))
+    tap(find("Nova aferição"))
+    find("Externo")
+    adb("reverse", "--remove", "tcp:3000")
+    try:
+        for label, value in [("Externo", "7"), ("Central", "6"), ("Interno", "7")]:
+            tap(find(label, edit=True))
+            adb("shell", "input", "text", value)
+        adb("shell", "input", "swipe", "520", "1750", "520", "450", "600")
+        tap(find(r"Pressão \(psi\)", edit=True))
+        adb("shell", "input", "text", "103")
+        tap(find("Salvar aferição"))
+        find("Aferição salva no aparelho")
+        capture("08-salva-local")
+        restart()
+        tap(find("1 registro na fila"))
+        find("Aferição pneu TX-0101")
+        capture("09-fila-recuperada")
+        if count_readings() != initial:
+            raise AssertionError("Leitura aplicada antes da reconexão")
+    finally:
+        adb("reverse", "tcp:3000", "tcp:3101")
+    tap(find("Sincronizar agora"))
+    find("Fila vazia")
+    capture("10-sincronizada")
+    restart()
+    find("Nenhum envio pendente")
+    if count_readings() != initial + 1:
+        raise AssertionError("Quantidade inesperada de aferições no PostgreSQL")
+    print("TX-0101 recuperado após encerramento e aplicado uma única vez")
+
+
+if not before:
+    try:
+        check_recovery()
+    except Exception:
+        capture("falha-recuperacao")
+        raise

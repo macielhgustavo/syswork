@@ -2,10 +2,10 @@ name: Android APK de teste
 on:
   pull_request:
     branches: ["integration/bloco-05-1"]
-    paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
+    paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   push:
     branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
-    paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
+    paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 permissions:
   contents: read
