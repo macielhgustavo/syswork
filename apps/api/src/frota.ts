@@ -653,12 +653,18 @@ export class Frota {
   }
 
   @Get("costs") async costs(@Req() req: Request) {
-    return fleet(req, "fleet_cost_view", async (db) => ({
-      rows: (await db.query(`select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
-        m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer
+    return fleet(req, "fleet_cost_view", async (db, a) => ({
+      rows: (await db.query(
+        `select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
+        m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
+        (m.actor<>$1 or not exists (select 1 from memberships o where o.tenant=m.tenant
+          and o.branch=m.branch and o.active and o.role in ('gestor_frota','financeiro')
+          and o.actor<>m.actor)) decidable
         from tire_movements m join tires t on t.id=m.tire join accounts u on u.id=m.actor
         left join tire_cost_decisions d on d.movement=m.id left join accounts r on r.id=d.actor
-        where m.cost_cents>0 order by (m.submitted_at is not null and d.id is null) desc,m.at desc`)).rows,
+        where m.cost_cents>0 order by (m.submitted_at is not null and d.id is null) desc,m.at desc`,
+        [a.actor],
+      )).rows,
     }));
   }
 
@@ -671,7 +677,7 @@ export class Frota {
       once(db, a, v.mutationId, "frota.custo", [id, v], async () => {
         // A vida serializa aprovações distintas inclusive após recapagem.
         const m = (await db.query(
-          `select m.tire,m.life,m.cost_cents,m.submitted_at from tire_movements m
+          `select m.tire,m.life,m.cost_cents,m.submitted_at,m.actor,m.tenant,m.branch from tire_movements m
            join tire_lives l on l.tire=m.tire and l.life=m.life
            where m.id=$1 and m.cost_cents>0 for update of l`, [id],
         )).rows[0];
@@ -679,6 +685,17 @@ export class Frota {
         requireThat(m.submitted_at, 409, "Reconcilie o histórico antes de decidir.");
         const previous = (await db.query("select decision from tire_cost_decisions where movement=$1", [id])).rows[0];
         requireThat(!previous, 409, "Este custo já tem uma decisão.", "CONFLITO");
+        if (m.actor === a.actor) {
+          // Só decide o próprio lançamento quando não há outro gestor ou financeiro ativo na filial.
+          const other = (await db.query(
+            `select 1 from memberships o where o.tenant=$1 and o.branch=$2 and o.active
+             and o.role in ('gestor_frota','financeiro') and o.actor<>$3 limit 1`,
+            [m.tenant, m.branch, a.actor],
+          )).rowCount;
+          requireThat(!other, 403,
+            "Quem registrou o custo não pode decidi-lo. Peça a outro gestor ou ao financeiro.",
+            "AUTOAPROVACAO");
+        }
         if (v.decision === "aprovado") {
           const life = (await db.query("select approved from fleet_life_totals where tire=$1 and life=$2", [m.tire,m.life])).rows[0];
           requireThat(life.approved + m.cost_cents <= MAX_LIFE_COST, 422, "Custo acumulado acima do limite.");

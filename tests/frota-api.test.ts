@@ -8,7 +8,7 @@ import { tireSwapResult } from "../packages/contracts/frota";
 
 const url = process.env.API_URL!,
   admin = new Client({ connectionString: process.env.DATABASE_ADMIN_URL });
-let owner = "", manager = "", tireman = "", driver = "", finance = "", other = "", shop = "";
+let owner = "", manager = "", tireman = "", driver = "", finance = "", other = "", otherFinance = "", shop = "";
 let model = "", size = "";
 
 async function request(cookie: string, path: string, method = "GET", body?: unknown) {
@@ -48,7 +48,9 @@ const move = (baseVersion: number, type: string, extra: Record<string, unknown> 
 });
 async function mk(cookie: string, fire: string) {
   const t = await ok(cookie, "frota/tires", "POST", newTire(fire));
-  if (cookie === manager || cookie === other) await approve(t.id, cookie);
+  // Quem registra não decide o próprio custo quando há outro aprovador na filial.
+  if (cookie === manager) await approve(t.id, finance);
+  if (cookie === other) await approve(t.id, otherFinance);
   return t;
 }
 async function approve(tire: string, reviewer = finance) {
@@ -68,6 +70,7 @@ before(async () => {
   driver = await login("motorista@rotaazul.example");
   finance = await login("financeiro@rotaazul.example");
   other = await login("gestor@cargasul.example");
+  otherFinance = await login("financeiro@cargasul.example");
   shop = await login("admin@aurora.example");
   const catalog = await ok(manager, "frota/catalog");
   model = catalog.models[0].id;
@@ -806,6 +809,40 @@ test("F1.2: custo pendente não entra no CPK, concorrência e replay decidem uma
   assert.equal((await detail(t.id)).tire.cpk,235000);
 });
 
+test("F1.2: quem registrou o custo não decide enquanto houver outro aprovador na filial", async () => {
+  const t = await ok(manager, "frota/tires", "POST", newTire("CUSTO-PROPRIO"));
+  const pending = (await detail(t.id)).movements[0];
+  assert.equal(pending.cost_state, "pendente");
+  const path = "frota/costs/" + pending.id + "/decision";
+  const body = { mutationId: id(), decision: "aprovado", note: "Aprovação própria" };
+  for (const decision of ["aprovado", "rejeitado"])
+    await fail(manager, path, 403, "POST", { ...body, mutationId: id(), decision }, "AUTOAPROVACAO");
+  assert.equal((await ok(manager, "frota/costs")).rows.find((x: any) => x.id === pending.id).decidable, false);
+  assert.equal((await ok(finance, "frota/costs")).rows.find((x: any) => x.id === pending.id).decidable, true);
+  assert.equal((await detail(t.id)).movements[0].cost_state, "pendente");
+  // A política RLS também recusa a decisão própria direto no banco, sem passar pela API.
+  const managerScope = await ok(manager, "me");
+  await assert.rejects(
+    transaction(async (db) => {
+      await setScope(db, managerScope);
+      await db.query("select set_config('app.actor',$1,true)", [managerScope.actor]);
+      await db.query(
+        "insert into tire_cost_decisions(movement,decision,note,actor) values($1,'aprovado','Direto no banco',$2)",
+        [pending.id, managerScope.actor],
+      );
+    }),
+    { code: "42501" },
+  );
+  assert.equal((await detail(t.id)).movements[0].cost_state, "pendente");
+  // Outro aprovador da mesma filial decide normalmente e o CPK passa a contar o custo.
+  await ok(finance, path, "POST", { mutationId: id(), decision: "aprovado", note: "Conferência da nota sintética" });
+  const approved = await detail(t.id);
+  assert.equal(approved.movements[0].cost_state, "aprovado");
+  assert.equal(approved.tire.cost, 220000);
+  // Repetir a tentativa própria depois da decisão continua sendo conflito, não autoaprovação.
+  await fail(manager, path, 409, "POST", { ...body, mutationId: id() }, "CONFLITO");
+});
+
 test("F1.2: uma decisão concorrente aparece por inteiro na carcaça, vida e histórico", async () => {
   const t = await ok(manager, "frota/tires", "POST", newTire("CUSTO-LEITURA"));
   const purchase = (await detail(t.id)).movements[0];
@@ -1329,6 +1366,20 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const staff=response.headers.get("set-cookie")!.split(";")[0]
  await fail("",path+"/login",401,"POST",auth)
  await fail(staff,"frota/vehicles",401)
+ const intake="platform/demonstrations";
+ const demo={contact:"Equipe",company:"Frota Demo",email:"demo@test.example",subject:"Demonstração",fleet:"11–50",consent:true,website:""};
+ await fail("",intake,401);
+ await fail(manager,intake,401);
+ await fail("",intake,422,"POST",{...demo,consent:false});
+ await fail("",intake,422,"POST",{...demo,website:"spam"});
+ await fail("",intake,422,"POST",{...demo,email:"inválido"});
+ await Promise.all(Array.from({length:5},()=>ok("",intake,"POST",demo)));
+ await fail("",intake,429,"POST",demo);
+ assert.equal((await pool.query("select * from demo_requests")).rowCount,0);
+ const leads=await ok(staff,intake);
+ assert.equal(leads.rows.length,1);
+ assert.equal(leads.rows[0].company,demo.company);
+ assert.equal((await ok(staff,path)).events[0].kind,"demoRead");
  const send=(input:object)=>ok(staff,path,"POST",{mutationId:id(),...input})
  const planData={kind:"plan",name:"Teste anual",capacity:2,days:10,monthly:null,intelligence:false,mutationId:id()}
  const [plan,replay]=await Promise.all([send(planData),send(planData)])

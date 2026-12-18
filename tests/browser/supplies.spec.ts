@@ -244,6 +244,10 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
     .getByRole("link", { name: "Intelligence" })
     .click();
   await expect(page.locator(".biData table")).toContainText("RTA1B23");
+  if (process.env.CAPTURE_DOCS) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: "captures/intelligence.png", animations: "disabled" });
+  }
   await page
     .getByRole("combobox", { name: "Comparar por" })
     .selectOption("layout");

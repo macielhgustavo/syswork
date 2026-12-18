@@ -11,6 +11,8 @@ import {
   SunMoon,
   ShieldCheck,
 } from "lucide-react";
+import { Requests } from "./requests";
+import { Inbox } from "lucide-react";
 import { Brand } from "../../../../packages/ui";
 import { api, message, ApiError } from "../../lib/model";
 import "./control.css";
@@ -65,8 +67,10 @@ const tabs = [
   ["Planos", Layers3],
   ["Catálogo", BookOpenCheck],
   ["Auditoria", History],
+  ["Comercial", Inbox],
 ] as const;
 const labels: Record<string, string> = {
+  demoRead: "Consulta comercial",
   avaliacao: "Avaliação",
   ativa: "Ativa",
   suspensa: "Suspensa",
@@ -422,6 +426,7 @@ export default function Control() {
         </div>
         {alerts}
         <fieldset disabled={busy} key={tab}>
+          {tab === 4 && <Requests />}
           {tab === 0 && (
             <>
               <div className="meter">

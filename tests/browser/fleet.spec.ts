@@ -249,7 +249,21 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   await expect(conflict.getByText(/Descartado · Refazer após/)).toBeVisible();
 
   await nav(manager, "Custos");
-  await decide(manager, "TX-0202", "Retorno da recapagem", "rejeitado");
+  const own = manager
+    .locator("article")
+    .filter({ hasText: "TX-0202" })
+    .filter({ hasText: "Retorno da recapagem" });
+  await expect(own).toContainText(
+    "Outro gestor ou o financeiro precisa decidir.",
+  );
+  await expect(
+    own.getByRole("button", { name: "Confirmar decisão" }),
+  ).toHaveCount(0);
+  const finance = await signIn(browser, "financeiro");
+  await nav(finance, "Custos");
+  await decide(finance, "TX-0202", "Retorno da recapagem", "rejeitado");
+  await finance.close();
+  await manager.reload();
   await click(manager, "Ver histórico");
   const rejected = manager
     .locator("article")

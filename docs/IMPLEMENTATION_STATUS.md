@@ -63,7 +63,7 @@ O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os c
 | Frente | Entrega da F1.2 em `main` | Limite de validação |
 |---|---|---|
 | Acesso | Sessão por vínculo ativo, seleção de unidade, revogação, RLS restritiva e chaves compostas de frota | PostgreSQL 17 e HTTP em duas filiais da mesma empresa e em outra empresa sintética |
-| Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição e legado sem comprovante |
+| Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK. Quem registrou o custo não decide enquanto houver outro gestor ou financeiro ativo na filial; com um único aprovador, a decisão própria continua permitida | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição, autoaprovação bloqueada na API e na política RLS, e legado sem comprovante |
 | Navegador | Equipe, filial, veículo, mapa, pneus, montagem, retirada, rodízio livre e atômico, aferição, KM, conserto, recapagem, custos e histórico | Chromium com cinco perfis e dados fictícios. O perfil motorista continua sem acesso à frota |
 | Sincronização | Fila por vínculo para aferições e KM, conflitos com justificativa e revisão exclusiva do gestor | Recarga, reconexão, hodômetro regressivo e versão antiga. Movimentações e decisões exigem rede |
 | Homologação | [Roteiro por perfil](runbooks/homologacao.md) e [evidência local](VERIFICACAO.md) | Pendentes teste em aparelho físico, política de custos e aceite da transportadora |
@@ -149,3 +149,7 @@ A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implement
 | Cliente nativo | IN_PROGRESS. Typecheck do workspace e export Android Hermes. Workflow Android APK de teste na integração | Aceite em Android e iOS e API de homologação compatível pendentes |
 | Aceite de release | BLOCKED para produção. Exigir CI, restauração e aceite da transportadora | Conferir Actions do SHA da PR. Sem deploy ou merge neste bloco |
 | Módulos futuros | TODO. [Contratos e critérios](EVOLUCAO-FROTAS.md) e [ADR 004](adr/004-central-e-coleta.md) | Aguardar autorização de escopo |
+
+## Bloco 5.3 · Revisão visual e comercial
+
+Consulte [site, fontes, limites e roteiro de teste](SITE-5-3.md). Acesso em /site e /site/contato. A homologação física do aplicativo continua pendente.
