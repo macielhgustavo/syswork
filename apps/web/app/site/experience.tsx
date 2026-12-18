@@ -1,6 +1,7 @@
 "use client";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import {
+  Maximize2,
   ArrowRight,
   ArrowUpRight,
   ArrowDown,
@@ -50,6 +51,7 @@ const slides = [
     "Leve a ficha do pneu até a equipe de campo e registre as aferições mesmo sem sinal.",
   ],
 ];
+const offlinePreview = process.env.NEXT_PUBLIC_LOCAL_REVIEW === "1";
 function Navigation({ contact = false }: { contact?: boolean }) {
   const [open, toggle] = useState(false);
   useEffect(() => {
@@ -101,7 +103,7 @@ function Navigation({ contact = false }: { contact?: boolean }) {
     </header>
   );
 }
-function Hero() {
+function Hero({ resetMap }: { resetMap: () => void }) {
   const [n, show] = useState(0),
     reduce = useReducedMotion();
   const { scrollY } = useScroll(),
@@ -121,7 +123,7 @@ function Hero() {
           Inteligência operacional para transportadoras
         </div>
         <h1 key={n}>
-          <span>{slides[n][0]}</span>
+          <span>{slides[n][0]} </span>
           <span>{slides[n][1]}</span>
         </h1>
         <p>{slides[n][2]}</p>
@@ -136,6 +138,7 @@ function Hero() {
       </div>
       <a
         className="sw-sensor"
+        onClick={n === 0 ? resetMap : undefined}
         href={"#" + anchors[n]}
         aria-label={
           n === 0
@@ -170,7 +173,62 @@ function Hero() {
     </section>
   );
 }
+function IntelligenceView() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <figure>
+      <button
+        className="sw-expand"
+        aria-label="Ampliar Syswork Intelligence"
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <img
+          src="/site/intelligence.webp"
+          width="1440"
+          height="1196"
+          loading="lazy"
+          alt="Intelligence comparando a quilometragem por veículo"
+        />
+        <span>
+          <Maximize2 size={16} /> Ampliar
+        </span>
+      </button>
+      <figcaption>Ambiente de demonstração · dados sintéticos</figcaption>
+      <dialog
+        ref={dialog}
+        aria-label="Syswork Intelligence ampliado"
+        className="sw-view"
+      >
+        <div>
+          <strong>Intelligence · dados sintéticos</strong>
+          <button
+            type="button"
+            aria-label="Fechar imagem"
+            onClick={() => dialog.current?.close()}
+          >
+            <X />
+          </button>
+        </div>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Detalhe da tela, role para explorar"
+        >
+          <img
+            src="/site/intelligence.webp"
+            width="1440"
+            height="1196"
+            loading="lazy"
+            alt="Comparativo de quilometragem e dados da frota por veículo"
+          />
+        </div>
+      </dialog>
+    </figure>
+  );
+}
 export function Landing() {
+  const [reset, change] = useState(0);
   return (
     <MotionConfig reducedMotion="user">
       <div className="sw-site">
@@ -179,7 +237,7 @@ export function Landing() {
         </a>
         <Navigation />
         <main>
-          <Hero />
+          <Hero resetMap={() => change((v) => v + 1)} />
           <section className="sw-sol" id="solucoes">
             <div className="sw-kicker">Soluções</div>
             <div>
@@ -203,7 +261,7 @@ export function Landing() {
             </div>
           </section>
           <section id="pneus" aria-label="Inteligência de pneus">
-            <DemoMap />
+            <DemoMap key={reset} />
           </section>
           <section id="intelligence" className="sw-story sw-ink">
             <div>
@@ -222,18 +280,7 @@ export function Landing() {
                 Pedir uma demonstração <ArrowRight />
               </a>
             </div>
-            <figure>
-              <img
-                src="/site/intelligence.webp"
-                width="1440"
-                height="1196"
-                loading="lazy"
-                alt="Intelligence comparando a quilometragem por veículo"
-              />
-              <figcaption>
-                Ambiente de demonstração · dados sintéticos
-              </figcaption>
-            </figure>
+            <IntelligenceView />
           </section>
           <section className="sw-story sw-fleet" id="frota">
             <figure>
@@ -304,7 +351,7 @@ export function Landing() {
               <div className="sw-kicker">
                 <LockKeyhole size={16} /> Segurança e tecnologia
               </div>
-              <h2>O acesso acompanha a responsabilidade.</h2>
+              <h2>Acesso por função e filial.</h2>
             </div>
             <div>
               <p>
@@ -350,7 +397,7 @@ export function Contact() {
     e.preventDefault();
     if (busy) return;
     const fields = Object.fromEntries(new FormData(e.currentTarget));
-    if (location.protocol === "file:") {
+    if (offlinePreview || location.protocol === "file:") {
       set(
         "Esta cópia local não envia dados. Use o formulário no site conectado à API.",
       );
@@ -417,6 +464,7 @@ export function Contact() {
           </div>
         ) : (
           <form className="sw-form" onSubmit={submit}>
+            {offlinePreview && <strong>Prévia local · envio desativado</strong>}
             <label>
               Assunto
               <select name="subject">
@@ -478,7 +526,7 @@ export function Contact() {
               atender a esta solicitação.
             </label>
             {state && <div role="alert">{state}</div>}
-            <button className="sw-cta" disabled={busy}>
+            <button className="sw-cta" disabled={busy || offlinePreview}>
               {busy ? "Enviando…" : "Enviar solicitação"} <ArrowRight />
             </button>
           </form>

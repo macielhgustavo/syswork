@@ -70,6 +70,14 @@ test("Site · seis geometrias, navegação pública, teclado e acessibilidade", 
   await page.getByLabel("Configuração").selectOption("cavalo_6x2");
   await page.getByRole("button", { name: /2DI/ }).click();
   await expect(page.locator(".sw-read")).toContainText("Crítico");
+  await page.locator(".sw-sensor").click();
+  await expect(page.locator(".sw-read")).toContainText("1D");
+  await page
+    .getByRole("button", { name: "Ampliar Syswork Intelligence" })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   expect(calls).toEqual([]);
   console.log(
     "site métricas",
@@ -105,7 +113,12 @@ test("Site · consentimento, indisponibilidade e confirmação", async ({
     { times: 1 },
   );
   await submit.click();
-  await expect(page.getByRole("alert")).toContainText("confirmar");
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "confirmar",
+  );
+  await expect(page.getByLabel("E-mail profissional")).toHaveValue(
+    "site@test.example",
+  );
   await submit.click();
   await expect(page.getByRole("status")).toContainText("Solicitação recebida");
 });
