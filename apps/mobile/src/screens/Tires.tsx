@@ -5,6 +5,7 @@ import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
 import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
 import { useLoad } from "../hooks";
+import {useDraft} from "../draft";
 import { enqueue } from "../queue";
 import { colors, font } from "../theme";
 import { fmtCpk, fmtDate, fmtKm, num, text, type Row } from "../types";
@@ -317,6 +318,7 @@ export function InspectionScreen({
   const { baseVersion, id, fireNumber } = route.params;
   const validVersion = typeof baseVersion === "number" && Number.isInteger(baseVersion) && baseVersion > 0;
   const permission = !!me && canCollect(me.member);
+  const draft=useDraft("afericao/"+id+"/"+baseVersion,values,setValues);
 
   async function submit() {
     if (submitting.current) return;
@@ -336,7 +338,7 @@ export function InspectionScreen({
     setBusy(true);
     Keyboard.dismiss();
     try {
-      await enqueue(me.member, {
+      await draft.submit(key=>enqueue(me.member, {
         kind: "afericao",
         target: id,
         label: `Aferição pneu ${fireNumber}`,
@@ -346,7 +348,7 @@ export function InspectionScreen({
         grooveInt,
         pressurePsi: Number(values.pressure),
         odometerKm: values.odometer.trim() ? Number(values.odometer) : undefined,
-      });
+      },key));
     } catch {
       submitting.current = false;
       if (active.current) {
@@ -396,7 +398,8 @@ export function InspectionScreen({
         <Text accessibilityRole="header" style={styles.heroTitle}>Pneu {fireNumber}</Text>
         <Text style={styles.heroDetail}>A aferição é salva neste aparelho mesmo sem internet.</Text>
       </View>
-      {saved ? (
+      {draft.warning}
+      {draft.gate??(saved ? (
         <Card>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.cardHeading}>Aferição salva no aparelho</Text>
           <Muted>Abra Sync para acompanhar o envio ou ver se a coleta precisa de revisão.</Muted>
@@ -425,7 +428,7 @@ export function InspectionScreen({
             disabled={busy || !validVersion || !permission}
           />
         </>
-      )}
+      ))}
     </ScrollView>
   );
 }

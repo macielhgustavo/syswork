@@ -17,6 +17,11 @@
         "in": "cookie",
         "name": "sw_control"
       },
+      "nativeSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque"
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",
@@ -865,7 +870,7 @@
     },
     "/login": {
       "post": {
-        "summary": "Abrir sessão de oito horas",
+        "summary": "Abrir sessão web de 8h ou nativa de até 5h",
         "operationId": "post__login",
         "security": [],
         "parameters": [
@@ -876,6 +881,18 @@
             "schema": {
               "type": "string",
               "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Native",
+            "in": "header",
+            "required": false,
+            "description": "Valor 1 solicita sessão Bearer em vez de cookie.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -890,6 +907,10 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "accessToken": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
                     }
                   },
                   "required": [
@@ -930,6 +951,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1086,6 +1110,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1150,6 +1177,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1184,6 +1214,10 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "accessToken": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
                     }
                   },
                   "required": [
@@ -1236,6 +1270,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1382,6 +1419,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1455,6 +1495,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1747,6 +1790,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1914,6 +1960,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2024,6 +2073,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2137,6 +2189,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2251,6 +2306,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2367,6 +2425,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2467,6 +2528,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2662,6 +2726,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2951,6 +3018,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3044,6 +3114,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3431,6 +3504,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3533,6 +3609,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3642,6 +3721,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3769,6 +3851,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3912,6 +3997,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3997,6 +4085,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4109,6 +4200,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4211,6 +4305,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4284,6 +4381,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4364,6 +4464,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4427,6 +4530,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4525,6 +4631,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4709,6 +4818,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4941,6 +5053,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5023,6 +5138,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5111,6 +5229,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5184,6 +5305,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5275,6 +5399,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5387,6 +5514,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5485,6 +5615,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5571,6 +5704,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5694,6 +5830,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5918,6 +6057,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6000,6 +6142,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6083,6 +6228,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6272,6 +6420,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6340,6 +6491,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6483,6 +6637,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6551,6 +6708,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6670,6 +6830,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6792,6 +6955,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6931,6 +7097,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7075,6 +7244,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7199,6 +7371,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7270,6 +7445,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8228,6 +8406,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8274,6 +8455,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8607,6 +8791,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8658,6 +8845,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8737,6 +8927,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8884,6 +9077,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8988,6 +9184,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9057,6 +9256,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9124,6 +9326,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9625,6 +9830,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9689,6 +9897,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9760,6 +9971,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10456,6 +10670,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10520,6 +10737,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10726,6 +10946,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10792,6 +11015,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10952,6 +11178,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11042,6 +11271,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11151,6 +11383,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11362,6 +11597,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11444,6 +11682,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11575,6 +11816,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11703,6 +11947,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11858,6 +12105,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [

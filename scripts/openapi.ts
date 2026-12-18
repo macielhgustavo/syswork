@@ -97,10 +97,11 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
       description: "Membership esperada. Obrigatório para o cliente de sync.",
       schema: { type: "string", format: "uuid" },
     });
+  if(path==="/login")parameters.push({name:"X-Syswork-Native",in:"header",required:false,description:"Valor 1 solicita sessão Bearer em vez de cookie.",schema:{type:"string",enum:["1"]}});
   const entry: any = {
     summary,
     operationId: method + "_" + path.replace(/[^a-z0-9]+/gi, "_"),
-    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] }],
+    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] },{ nativeSession: [] }],
     parameters,
     responses: {
       [method === "post" ? "201" : "200"]: {
@@ -148,16 +149,17 @@ endpoint("get", "/health", "Verificar conexão com PostgreSQL", {
   response: obj({ status: s }),
 });
 endpoint("get", "/openapi.json", "Ler contrato da API", { public: true });
-endpoint("post", "/login", "Abrir sessão de oito horas", {
+const sessionResult=obj({ok:flag,accessToken:z.string().regex(/^[0-9a-f]{64}$/).optional()});
+endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   public: true,
   request: "Login",
-  response: ack,
+  response: sessionResult,
 });
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {
   request: obj({ member: id }),
-  response: ack,
+  response: sessionResult,
 });
 endpoint("post", "/invitations", "Gerar convite de uso único por 24 horas", {
   request: "Invitation",
@@ -443,6 +445,7 @@ const doc = {
   components: {
     securitySchemes: {
       controlSession:{type:"apiKey",in:"cookie",name:"sw_control"},
+      nativeSession: { type:"http",scheme:"bearer",bearerFormat:"opaque" },
       session: { type: "apiKey", in: "cookie", name: "sw_session" },
     },
     schemas: components,

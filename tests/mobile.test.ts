@@ -355,3 +355,22 @@ test("publicação atômica: erro mantém lote anterior e réplica recupera apó
  data.set("syswork.queue.a."+data.get("syswork.queue.a"),"{");
  assert.deepEqual((await make().loadQueue("a")).map(i=>i.km),[100,106]);
 });
+
+test("o rascunho só é baixado no commit que publica a coleta",async()=>{
+ const {data,store,make}=fixture();
+ const key="syswork.draft.escala-a";
+ data.set(key,"pendente");
+ let failed=true;
+ const q=createOutbox({...store,async commit(rows:[string,string][]){
+ assert.deepEqual(rows.at(-1),[key,"null"]);
+ if(failed)throw Error("rollback");
+ for(const [k,v] of rows)data.set(k,v);
+ }},randomUUID,ack);
+ await assert.rejects(q.enqueue("a",km,key),/rollback/);
+ assert.equal(data.get(key),"pendente");
+ assert.equal((await make().loadQueue("a")).length,0);
+ failed=false;
+ await q.enqueue("a",km,key);
+ assert.equal(data.get(key),"null");
+ assert.equal((await make().loadQueue("a")).length,1);
+});
