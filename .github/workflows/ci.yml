@@ -30,17 +30,27 @@ jobs:
       - run: npm run test:vercel
       - run: npm run db:restore-drill
 
-  fotografia:
+  estudos:
     if: github.ref == 'refs/heads/integration/bloco-05-3'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: |
-          mkdir selecao
-          for id in 40650628 5410923 2199293 2199294 93398 1267325; do
-            curl --retry 1 -fLsS "https://images.pexels.com/photos/$id/pexels-photo-$id.jpeg?auto=compress&cs=tinysrgb&w=1920" -o "selecao/$id.jpg" || true
-          done
+          node --input-type=module <<'JS'
+          import {chromium} from "@playwright/test";
+          const browser=await chromium.launch({channel:"chrome"});
+          const page=await browser.newPage({viewport:{width:1440,height:800}});
+          await page.goto(new URL("./docs/images/bloco-05-3/estudos.html","file://"+process.cwd()+"/").href);
+          await page.evaluate(()=>document.fonts.ready);
+          for(const id of ["a","b","c"]) await page.locator("#"+id).screenshot({path:"estudos/"+id+".png"});
+          await browser.close();
+          JS
       - uses: actions/upload-artifact@v4
         with:
-          name: selecao-editorial
-          path: selecao/
-          retention-days: 1
+          name: estudos
+          path: estudos/
