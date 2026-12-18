@@ -149,3 +149,7 @@ A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implement
 | Cliente nativo | IN_PROGRESS. Typecheck do workspace e export Android Hermes. Workflow Android APK de teste na integração | Aceite em Android e iOS e API de homologação compatível pendentes |
 | Aceite de release | BLOCKED para produção. Exigir CI, restauração e aceite da transportadora | Conferir Actions do SHA da PR. Sem deploy ou merge neste bloco |
 | Módulos futuros | TODO. [Contratos e critérios](EVOLUCAO-FROTAS.md) e [ADR 004](adr/004-central-e-coleta.md) | Aguardar autorização de escopo |
+
+## Bloco 5.3 · Revisão visual e comercial
+
+Consulte [site, fontes, limites e roteiro de teste](SITE-5-3.md). Acesso em /site e /site/contato. A homologação física do aplicativo continua pendente.

@@ -60,8 +60,12 @@ jobs:
           }
           await page.getByRole("button",{name:/2DI/}).click();
           await page.getByText("Crítico",{exact:true}).waitFor();
+          await page.locator(".sw-access").click();
+          await page.locator("#offline-login[open]").waitFor();
+          await page.keyboard.press("Escape");
           await page.locator(".sw-cta").first().click();
           await page.locator(".sw-form").waitFor();
+          await page.locator(".sw-form button:disabled").waitFor();
           await page.screenshot({path:"estudos/form.png",fullPage:true});
           await browser.close();
           JS
