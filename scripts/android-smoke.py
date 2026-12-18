@@ -96,7 +96,15 @@ time.sleep(3)
 find("Central de operações" if before else "Operação no pátio")
 capture("02-patio")
 if before:
-    tap(find("Pneus",tab=True))
+    # Referência de 417592f: a terceira captura é apenas documental.
+    # O alvo do ícone fica acima do rótulo junto à área de gestos do Android.
+    tab = find("Pneus",tab=True)
+    x, y, right, bottom = map(int, re.findall(r"\d+",tab.get("bounds")))
+    adb("shell","input","tap",str((x+right)//2),str(y+(bottom-y)//3))
+    time.sleep(4)
+    ensure_foreground()
+    capture("03-apos-toque-legado")
+    sys.exit(0)
 else:
     tap(find("Aferir pneu"))
     find("Ler QR")

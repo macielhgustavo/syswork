@@ -19,3 +19,8 @@ A suíte exercita rotação simultânea, rejeição de credenciais entre canais,
 
 O aceite físico exige conferir em Android real a leitura de etiqueta impressa sob luz externa, permissão negada e retomada da câmera, fotos privadas, leitura e toques com luvas, ampliação, TalkBack, contraste, troca de tema, baixa memória, corte de energia durante gravação, atualização sobre fila antiga e expiração desconectada. Registrar latência, bateria e memória em viagem. A restauração do PostgreSQL não restaura a chave local. O benchmarking externo permanece desativado.
 
+### Ensaio no emulador
+
+O [APK de b815fb1](https://github.com/macielhgustavo/syswork/actions/runs/50319697484/artifacts/17236968772) foi verificado com apksigner e instalado no emulador Android 14. SHA-256 do APK extraído `77b1f4fc4b32e23ac8618c3704843e8287143e613d45cb3f8cbe0aad03860226`. Em uma execução com o teste de f2c2b11, o processo marcou 87.456 KiB de PSS após abrir pneus. É uma amostra pontual. A simulação TX-0105 → 1E e TX-0101 → 2DI não enviou a troca ao servidor.
+
+Na interface antiga, o toque automatizado na aba Pneus permaneceu na central em uma execução. O comparativo exige login e central autenticada de 417592f e registra a tela após o toque para inspeção. O teste da versão entregue exige também localizar TX-0101, abrir veículo, mapa, ampliação, diagnóstico e prévia.
