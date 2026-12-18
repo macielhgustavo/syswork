@@ -15,6 +15,19 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=25)
 
 
+def ensure_foreground():
+    # O launcher e a configuração inicial podem tomar o foco em um AVD recém-iniciado.
+    for _ in range(4):
+        window = adb("shell","dumpsys","window","windows").decode()
+        if not any("mCurrentFocus=" in line for line in window.splitlines()):
+            window = adb("shell","dumpsys","window").decode()
+        if any("mCurrentFocus=" in line and "br.com.syswork.homolog" in line for line in window.splitlines()):
+            return
+        adb("shell","am","start","-W","-n","br.com.syswork.homolog/.MainActivity")
+        time.sleep(2)
+    raise AssertionError("O Android não manteve o aplicativo em primeiro plano")
+
+
 def find(label, field=None, tab=False):
     for _ in range(8):
         time.sleep(1)
@@ -26,6 +39,9 @@ def find(label, field=None, tab=False):
             continue
         if any(n.get("resource-id")=="android:id/aerr_wait" for n in root.iter("node")):
             tap(next(n for n in root.iter("node") if n.get("resource-id")=="android:id/aerr_wait"))
+            continue
+        if not any(node.get("package")=="br.com.syswork.homolog" for node in root.iter("node")):
+            ensure_foreground()
             continue
         fields = []
         for node in root.iter("node"):
@@ -56,16 +72,25 @@ def capture(name):
 
 
 try:
-    fields = [find("campo",i) for i in range(2)]
+    ensure_foreground()
+    find("campo",1)
 finally:
     capture("01-login")
 password = next(line.split("=",1)[1] for line in Path(".env").read_text().splitlines() if line.startswith("DEMO_PASSWORD="))
 for i, value in enumerate(["gestor@rotaazul.example", password]):
-    tap(fields[i])
-    time.sleep(1)
+    ensure_foreground()
+    for attempt in range(3):
+        tap(find("campo",i))
+        focused=find("campo",i)
+        if focused.get("focused")=="true":
+            break
+    else:
+        raise AssertionError("O campo não recebeu foco")
+    ensure_foreground()
     if subprocess.call(["adb","shell","input","text",value]):
         raise RuntimeError("Falha de digitação")
     time.sleep(1)
+ensure_foreground()
 adb("shell","input","keyevent","66")
 time.sleep(3)
 find("Central de operações" if before else "Operação no pátio")
