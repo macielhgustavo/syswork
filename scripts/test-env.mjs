@@ -51,10 +51,10 @@ function binOf(pkg, name) {
   return join(dirname(manifest), typeof bin === "string" ? bin : bin[name]);
 }
 const children = [];
-function start(bin, args) {
+function start(bin, args, childEnv = env) {
   const child = spawn(process.execPath, [bin, ...args], {
     stdio: "inherit",
-    env,
+    env: childEnv,
   });
   children.push(child);
   return child;
@@ -107,6 +107,23 @@ try {
     await healthy(env.APP_ORIGIN);
     if (mode === "vercel") {
       await healthy(env.API_URL + "health");
+      // Uma prévia mal configurada deve ser diagnosticável sem divulgar a causa ao visitante.
+      const port = String(await freePort());
+      const isolated = start(binOf("next", "next"),
+        ["start", "apps/web", "-p", port, "-H", "127.0.0.1"],
+        { ...env, PORT: port, DATABASE_URL: "", PHOTO_SIGNING_KEY: "" });
+      const origin = "http://127.0.0.1:" + port;
+      await healthy(origin);
+      const failure = await fetch(origin + "/api/v1/health");
+      assert.equal(failure.status, 503);
+      assert.match(failure.headers.get("cache-control") || "", /no-store/);
+      const correlationId = failure.headers.get("x-request-id");
+      assert.match(correlationId || "", /^[a-f0-9-]{36}$/);
+      assert.deepEqual(await failure.json(), {
+        code: "INDISPONIVEL", message: "API temporariamente indisponível.", correlationId,
+      });
+      isolated.kill("SIGTERM");
+      await once(isolated, "exit");
       const spec = await (await fetch(env.API_URL + "openapi.json")).json();
       assert.ok(spec.paths["/frota/vehicles/{id}/tire-swaps"].post);
       const denied = await fetch(env.API_URL + "login", {
