@@ -1366,6 +1366,20 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const staff=response.headers.get("set-cookie")!.split(";")[0]
  await fail("",path+"/login",401,"POST",auth)
  await fail(staff,"frota/vehicles",401)
+ const intake="platform/demonstrations";
+ const demo={contact:"Equipe",company:"Frota Demo",email:"demo@test.example",subject:"Demonstração",fleet:"11–50",consent:true,website:""};
+ await fail("",intake,401);
+ await fail(manager,intake,401);
+ await fail("",intake,422,"POST",{...demo,consent:false});
+ await fail("",intake,422,"POST",{...demo,website:"spam"});
+ await fail("",intake,422,"POST",{...demo,email:"inválido"});
+ await Promise.all(Array.from({length:5},()=>ok("",intake,"POST",demo)));
+ await fail("",intake,429,"POST",demo);
+ assert.equal((await pool.query("select * from demo_requests")).rowCount,0);
+ const leads=await ok(staff,intake);
+ assert.equal(leads.rows.length,1);
+ assert.equal(leads.rows[0].company,demo.company);
+ assert.equal((await ok(staff,path)).events[0].kind,"demoRead");
  const send=(input:object)=>ok(staff,path,"POST",{mutationId:id(),...input})
  const planData={kind:"plan",name:"Teste anual",capacity:2,days:10,monthly:null,intelligence:false,mutationId:id()}
  const [plan,replay]=await Promise.all([send(planData),send(planData)])

@@ -114,8 +114,8 @@ export async function createApi() {
     abortOnError: false,
     logger: ["error", "warn"],
   });
-  if (process.env.VERCEL === "1")
-    app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  // Em modo local, Next substitui o cabeçalho pelo endereço do socket.
+  app.getHttpAdapter().getInstance().set("trust proxy", process.env.VERCEL === "1" ? 1 : "loopback");
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new Errors());
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -136,6 +136,7 @@ export async function createApi() {
     }
     next();
   });
+  app.use("/api/v1/platform/demonstrations", json({ limit: "4kb" }));
   app.use(json({ limit: "6mb" }));
   return app;
 }

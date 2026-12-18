@@ -15,6 +15,7 @@ import { pool, transaction, setScope, type Db } from "../../../packages/db";
 import {
   control,
   staffLogin,
+  demoRequest,
   setup,
   recovery,
 } from "../../../packages/contracts/platform";
@@ -336,6 +337,37 @@ async function execute(db: Db, c: z.infer<typeof control>) {
 const dummy = hashPassword(secret());
 @Controller("platform")
 export class Platform {
+  @Post("demonstrations")
+  async requestDemo(@Req() req: Request, @Body() raw: unknown) {
+    await rate("demo/ip/" + req.ip, 12);
+    const v = demoRequest.parse(raw);
+    await rate("demo/email/" + v.email, 5);
+    const fingerprint = digest(JSON.stringify([new Date().toISOString().slice(0,10),
+      v.email, v.company.toLowerCase(), v.subject]));
+    await pool.query(
+      `insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version)
+       values ($1,$2,$3,$4,$5,$6,'site-1') on conflict do nothing`,
+      [fingerprint,v.contact,v.company,v.email,v.fleet,v.subject],
+    );
+    return { received: true };
+  }
+
+  @Get("demonstrations")
+  requests(@Req() req: Request, @Query("page") raw?: string) {
+    const page = z.coerce.number().int().min(0).max(10000).parse(raw ?? 0);
+    return internal(req,async (db,owner)=>{
+      const rows = (await db.query(
+        "select id,contact,company,email,fleet,subject,received_at from demo_requests order by received_at desc,id desc limit 21 offset $1",
+        [page*20],
+      )).rows;
+      await db.query(
+        "insert into platform_events(id,owner_id,kind,detail,fingerprint,result) values(gen_random_uuid(),$1,'demoRead',$2,$3,'{}')",
+        [owner,{page},digest(secret())],
+      );
+      return {rows:rows.slice(0,20), more:rows.length>20};
+    });
+  }
+
   @Post("login") async login(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,

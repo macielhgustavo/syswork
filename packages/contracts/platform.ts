@@ -109,3 +109,13 @@ export const recovery = z.strictObject({
   token: z.string().regex(/^[a-f0-9]{64}$/),
   password: z.string().min(12).max(64),
 });
+
+export const demoRequest = z.strictObject({
+  contact: name.regex(/^[^<>\p{Cc}]+$/u),
+  company: name.regex(/^[^<>\p{Cc}]+$/u),
+  email,
+  fleet: z.enum(["1–10","11–50","51–200","201+"]),
+  subject: z.enum(["Demonstração","Contato comercial"]),
+  consent: z.literal(true),
+  website: z.literal(""),
+});
