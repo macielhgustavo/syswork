@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { checkViewports } from "./viewport";
 import AxeBuilder from "@axe-core/playwright";
 
 test("Console · cadastrar faixa, convidar e importar em uma nova transportadora", async ({
@@ -59,6 +60,7 @@ test("Console · cadastrar faixa, convidar e importar em uma nova transportadora
       });
   };
   await capture("console");
+  await checkViewports(page, "console");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
