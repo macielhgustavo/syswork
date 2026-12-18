@@ -15,6 +15,29 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=25)
 
 
+def hierarchy():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    try:
+        return ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
+    finally:
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+
+
+def wait_for_launcher(root):
+    # No primeiro boot do AVD o Pixel Launcher pode cobrir até a tela de login.
+    # Nunca dispensar um ANR do próprio app ou de origem desconhecida.
+    button = next((n for n in root.iter("node")
+                   if n.get("resource-id") == "android:id/aerr_wait"), None)
+    if button is None:
+        return False
+    if not any(n.get("text", "").startswith("Pixel Launcher ")
+               for n in root.iter("node")):
+        raise AssertionError("ANR fora do Pixel Launcher durante o ensaio")
+    print("Aguardando o Pixel Launcher no AVD")
+    tap(button)
+    return True
+
+
 def ensure_foreground():
     # O launcher e a configuração inicial podem tomar o foco em um AVD recém-iniciado.
     for _ in range(4):
@@ -23,6 +46,12 @@ def ensure_foreground():
             window = adb("shell","dumpsys","window").decode()
         if any("mCurrentFocus=" in line and "br.com.syswork.homolog" in line for line in window.splitlines()):
             return
+        try:
+            if wait_for_launcher(hierarchy()):
+                time.sleep(2)
+                continue
+        except (ET.ParseError, subprocess.SubprocessError):
+            pass
         adb("shell","am","start","-W","-n","br.com.syswork.homolog/.MainActivity")
         time.sleep(2)
     raise AssertionError("O Android não manteve o aplicativo em primeiro plano")
@@ -32,13 +61,10 @@ def find(label, field=None, tab=False, edit=False):
     for _ in range(8):
         time.sleep(1)
         try:
-            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-            root = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-            adb("shell", "rm", "-f", "/sdcard/ui.xml")
+            root = hierarchy()
         except (ET.ParseError, subprocess.SubprocessError):
             continue
-        if any(n.get("resource-id")=="android:id/aerr_wait" for n in root.iter("node")):
-            tap(next(n for n in root.iter("node") if n.get("resource-id")=="android:id/aerr_wait"))
+        if wait_for_launcher(root):
             continue
         if not any(node.get("package")=="br.com.syswork.homolog" for node in root.iter("node")):
             ensure_foreground()
@@ -192,7 +218,19 @@ def check_recovery():
     find("Nenhum envio pendente")
     if count_readings() != initial + 1:
         raise AssertionError("Quantidade inesperada de aferições no PostgreSQL")
-    print("TX-0101 recuperado após encerramento e aplicado uma única vez")
+    # O segundo retorno da API não pode ressuscitar o lote já confirmado.
+    adb("reverse", "--remove", "tcp:3000")
+    try:
+        restart()
+        find("Nenhum envio pendente")
+    finally:
+        adb("reverse", "tcp:3000", "tcp:3101")
+    restart()
+    find("Nenhum envio pendente")
+    if count_readings() != initial + 1:
+        raise AssertionError("Duplicação após segunda reconexão")
+    capture("11-segunda-reconexao")
+    print("TX-0101 recuperado após encerramento e aplicado uma única vez em duas reconexões")
 
 
 if not before:

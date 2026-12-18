@@ -1,7 +1,11 @@
+import { jornada } from "./jornada";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import readBook from "read-excel-file/node";
+import { reports } from "../packages/intelligence/contracts";
 import { Client } from "pg";
 import { pool, setScope, transaction } from "../packages/db";
 import { tireSwapResult } from "../packages/contracts/frota";
@@ -689,6 +693,27 @@ test("F1.1: diagnóstico sob RLS separa históricos sem corrigir nem estimar km"
   assert.deepEqual((await diagnose()).map((r) => r.classe), ["divergente"]);
 });
 
+test("CPK: cadastro a partir da vida 2 preserva a distância conhecida sem completar a carcaça", async () => {
+  const before = (await ok(manager, "frota/summary")).finance;
+  const t = await ok(manager, "frota/tires", "POST", { ...newTire("PARCIAL-2", 10000), life: 2 });
+  const v = await ok(manager, "frota/vehicles", "POST", newVehicle("HST4A54"));
+  await approve(t.id);
+  await ok(tireman, movementPath(t.id), "POST", move(1, "montagem", {
+    vehicle: v.id, position: "1E", odometerKm: 100000,
+  }));
+  await ok(tireman, vehiclePath(v.id) + "/odometer", "POST", { mutationId: id(), km: 101000 });
+  const mounted = await detail(t.id);
+  assert.deepEqual([mounted.tire.km, mounted.tire.km_incomplete, mounted.tire.cpk], [1000, true, null]);
+  assert.equal(mounted.lives[0].cpk, 10000);
+  await ok(tireman, movementPath(t.id), "POST", move(2, "retirada", { odometerKm: 101000 }));
+  const removed = await detail(t.id);
+  assert.deepEqual([removed.tire.km, removed.tire.km_incomplete, removed.tire.cpk], [1000, true, null]);
+  assert.deepEqual(removed.lives.map((l: any) => [l.life, l.km, l.cpk]), [[2, 1000, 10000]]);
+  const after = (await ok(manager, "frota/summary")).finance;
+  assert.equal(after.approved, before.approved + 10000);
+  assert.deepEqual([after.eligible, after.cpk], [before.eligible, before.cpk]);
+});
+
 test("F1.1: limites de vida, custos, sulcos e constraints SQL", async () => {
   const t = await ok(manager, "frota/tires", "POST", { ...newTire("ULTIMA-VIDA"), life: 9 });
   await fail(manager, movementPath(t.id), 422, "POST", move(1, "envio_recapagem"));
@@ -1216,7 +1241,7 @@ test("BI · escopo da filial, relatórios e formatos protegidos",async()=>{
  assert.equal(bytes.subarray(0,2).toString(),fmt==="pdf"?"%P":"PK")
  }
 })
-test("BI · aprovação tardia, maiores restos e dois veículos históricos",async()=>{
+test("BI · aprovação tardia, maiores restos e dois veículos históricos",async(context)=>{
  const t=await ok(manager,"frota/tires","POST",newTire("BI-CENT",10001))
  let version=t.version
  for(const plate of ["BIX4A10","BIX4A11"]){
@@ -1234,7 +1259,41 @@ test("BI · aprovação tardia, maiores restos e dois veículos históricos",asy
  const byFire=await ok(manager,"frota/intelligence?report=cpk&group=fire"+period4())
  assert.equal(byFire.rows.find((r:any)=>r[0]==="BI-CENT")[7],0.05001)
  assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=allocation"+period4())),/BI-CENT/)
+ await context.test("Exportações mantêm critérios, total e centavos do rateio aprovado", checkExports)
 })
+
+async function checkExports() {
+  const period = period4();
+  for (const report of Object.keys(reports)) {
+    const query = "?report=" + report + period;
+    const view = await ok(manager, "frota/intelligence" + query);
+    async function download(format: string) {
+      const response = await request(manager, "frota/intelligence/" + format + query);
+      assert.equal(response.status, 200, report + " " + format);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      return Buffer.from(await response.arrayBuffer());
+    }
+    const [indicators, criteria] = await readBook(await download("xlsx"));
+    assert.deepEqual(indicators.data[0], view.columns);
+    assert.equal(indicators.data.length - 1, view.total);
+    assert.deepEqual(criteria.data[1], ["Seleção", view.scope]);
+    assert.deepEqual(criteria.data[2], ["Método", view.definition]);
+    assert.deepEqual(criteria.data[3], ["Registros", view.total]);
+    const pdf = execFileSync("pdftotext", ["-", "-"], {
+      input: await download("pdf"), encoding: "utf8",
+    });
+    assert.ok(pdf.includes(view.title), report);
+    assert.ok(pdf.includes(view.total + " registros"), report);
+    if (report === "allocation") {
+      const amounts = indicators.data.filter(row => row[1] === "BI-CENT").map(row => row[6]);
+      assert.deepEqual(amounts.sort(), [50, 50.01]);
+      assert.match(pdf, /BIX4A10/);
+      assert.match(pdf, /BIX4A11/);
+      assert.match(pdf, /50,01/);
+    }
+  }
+}
+
 test("BI · alertas pessoais, reprocessamento simultâneo e leitura",async()=>{
  const path="frota/signals", evaluate={action:"evaluate",mutationId:id()}
  await fail(driver,path,403)
@@ -1357,7 +1416,7 @@ test("Alertas · worker sem sessão, roteamento, exclusão mútua e recuperaçã
  assert.deepEqual(await active(),[{actor:(await ok(owner,"me")).actor}])
 })
 
-test("Plataforma · identidade separada, contrato, onboarding, limite global, suporte e recuperação",async()=>{
+test("Plataforma · identidade separada, contrato, onboarding, limite global, suporte e recuperação",async(t)=>{
  const path="platform"
  await fail(owner,path,401)
  const auth={email:"owner@test.example",password:process.env.DEMO_PASSWORD,code:process.env.TEST_OPERATOR_CODE}
@@ -1468,6 +1527,7 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const log=(await ok(staff,path)).events
  assert.equal(log.filter((x:any)=>x.kind==="contract").length,2)
  assert.equal(JSON.stringify(log).includes(fresh.token),false)
+ await t.test("RC · do contato à conciliação, exportação e suspensão da transportadora",()=>jornada({request,login,ok},admin,staff,leads.rows[0]))
  await ok(staff,path+"/logout","POST",{})
  await fail(staff,path,401)
 })

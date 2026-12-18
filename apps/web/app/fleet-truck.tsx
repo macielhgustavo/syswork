@@ -67,6 +67,9 @@ const metric = (t: Tire | null, m: string) => {
     case "Quilometragem":
       return t.km_incomplete ? "Incompleta" : distance(t.km);
     case "CPK":
+      if (t.unverified) return "Revisar";
+      if (t.km_incomplete) return "Km parcial";
+      if (t.cost === 0) return "Sem aprov.";
       return t.cpk == null ? "—" : formatCpk(t.cpk);
     case "Criticidade":
       return labels[state(t)];
@@ -337,8 +340,14 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     tip(undefined);
   };
   const changeZoom = (n: number) => {
-    if (n <= 1) reset();
-    else scale(Math.min(3, n));
+    if (n <= 1) return reset();
+    const next = Math.min(3, n);
+    // Reduz o deslocamento na mesma proporção da margem disponível.
+    if (next < zoom) {
+      const ratio = (next - 1) / (zoom - 1);
+      offset(({ x, y }) => ({ x: x * ratio, y: y * ratio }));
+    }
+    scale(next);
   };
   const occupant = (t: Tire) => ({
     id: t.id,
@@ -477,6 +486,24 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     className="slot"
                     role="button"
                     tabIndex={0}
+                    onFocus={(e) => {
+                      // Não deixe o foco do teclado fora do recorte ampliado.
+                      if (
+                        zoom <= 1 ||
+                        !board.current ||
+                        !e.currentTarget.matches(":focus-visible")
+                      )
+                        return;
+                      const frame = board.current.getBoundingClientRect();
+                      const tire = e.currentTarget.getBoundingClientRect();
+                      if (
+                        tire.left < frame.left ||
+                        tire.right > frame.right ||
+                        tire.top < frame.top ||
+                        tire.bottom > frame.bottom
+                      )
+                        reset();
+                    }}
                     aria-pressed={on}
                     aria-label={`Posição ${p.code}, ${p.tire?.fire_number ?? "livre"}, ${text}`}
                     onKeyDown={(e) => {

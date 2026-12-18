@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { checkViewports } from "./viewport";
 import AxeBuilder from "@axe-core/playwright";
 async function login(page: Page, role = "gestor") {
   await page.goto("/");
@@ -54,6 +55,25 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await button("Ampliar").click();
   await expect(page.locator(".zoomRack")).toContainText("125%");
   await button("Centralizar").click();
+  for (let step = 0; step < 8; step++) await button("Ampliar").click();
+  const rack = page.locator(".zoomRack");
+  await expect(rack).toContainText("300%");
+  // O teclado precisa alcançar uma roda acima do recorte ampliado.
+  await expect
+    .poll(() =>
+      slots
+        .first()
+        .evaluate(
+          (slot) =>
+            slot.getBoundingClientRect().top <
+            slot.closest(".chartWell")!.getBoundingClientRect().top,
+        ),
+    )
+    .toBe(true);
+  await button("Expandir mapa").focus();
+  await page.keyboard.press("Tab");
+  await expect(slots.first()).toBeFocused();
+  await expect(rack).toContainText("100%");
   await button("Expandir mapa").click();
   await button("Recolher mapa").click();
   await slots.filter({ hasText: "TX-0105" }).click();
@@ -63,6 +83,14 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await expect(button("Confirmar rodízio")).toBeVisible();
   await button("Cancelar").click();
   await expect(page.locator(".preview")).toHaveCount(0);
+  await expect(slots.filter({ hasText: "TX-0105" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await mode.selectOption("Sulcos");
+  await expect(page.locator("#slotDetail")).toContainText("TX-0105");
+  await expect(page.locator("#slotDetail")).toContainText("Sem custo aprovado");
+  await checkViewports(page, "mapa");
   const axe = await new AxeBuilder({ page })
     .include(".blueprint")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -246,7 +274,10 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
   await expect(page.locator(".biData table")).toContainText("RTA1B23");
   if (process.env.CAPTURE_DOCS) {
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: "captures/intelligence.png", animations: "disabled" });
+    await page.screenshot({
+      path: "captures/intelligence.png",
+      animations: "disabled",
+    });
   }
   await page
     .getByRole("combobox", { name: "Comparar por" })

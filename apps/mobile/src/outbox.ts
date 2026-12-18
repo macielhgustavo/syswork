@@ -1,3 +1,4 @@
+import { uuid as receiptId } from "../../../packages/contracts";
 import { fuel } from "../../../packages/contracts/supplies";
 import { check, type Check } from "../../../packages/contracts/operations";
 import { reading } from "../../../packages/contracts/frota";
@@ -31,6 +32,7 @@ export type QueueItem = {
 
 type Store = {
   commit?(entries: [string, string][]): Promise<void>;
+  getLegacyItem?(key: string): Promise<string | null>;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
 };
@@ -94,18 +96,27 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
     return next;
   }
   // Dois slots, cada um com réplica. Apenas a troca final do ponteiro publica o lote.
-  async function read(member: string) {
+  async function read(member: string, legacy = false): Promise<{
+    slot: string | null;
+    items: QueueItem[];
+  }> {
+    // Não misturar lotes SQLite com cópias de uma migração anterior.
+    const get = (id: string) =>
+      legacy ? store.getLegacyItem!(id) : store.getItem(id);
     const k = key(member);
-    const pointer = await store.getItem(k);
+    const pointer = await get(k);
     if (pointer === null) {
-      if ((await store.getItem(k + ".0")) !== null)
-        throw Error("Ponteiro da fila ausente.");
-      return { slot: null, items: [] as QueueItem[] };
+      for (const suffix of [".0", ".0.copy", ".1", ".1.copy"]) {
+        if ((await get(k + suffix)) !== null)
+          throw Error("Ponteiro da fila ausente.");
+      }
+      if (!legacy && store.getLegacyItem) return read(member, true);
+      return { slot: null, items: [] };
     }
     if (pointer !== "0" && pointer !== "1")
       return { slot: null, items: decode(pointer, member) };
     const slot = pointer;
-    const raw = await store.getItem(k + "." + slot).catch(() => null);
+    const raw = await get(k + "." + slot).catch(() => null);
     if (raw !== null) {
       try {
         return { slot, items: decode(raw, member) };
@@ -113,7 +124,7 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         /* tenta a réplica do mesmo commit */
       }
     }
-    const backup = await store.getItem(k + "." + slot + ".copy");
+    const backup = await get(k + "." + slot + ".copy");
     if (backup === null) throw Error("Fila indisponível.");
     return { slot, items: decode(backup, member) };
   }
@@ -160,7 +171,7 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
           );
         receipt = await send(m, payload(item));
         if (
-          !receipt?.id ||
+          !receiptId.safeParse(receipt?.id).success ||
           !(
             ((item.kind === "fuel" || item.kind === "check") &&
               receipt.state === "registrada") ||

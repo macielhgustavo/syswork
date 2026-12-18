@@ -438,7 +438,7 @@ endpoint("post", "/frota/tires/{id}/inspections", "Registrar aferição de sulco
 const doc = {
   openapi: "3.1.0",
   info: {
-    title: "Syswork · API da oficina",
+    title: "Syswork · API de oficina, frota e plataforma",
     version: "0.1.0",
     description:
       "BRL em centavos, quantidade em milésimos, datas ISO 8601. Erros de domínio 422, conflito 409, sessão 401, permissão 403, recurso fora do escopo 404 e taxa 429.",
