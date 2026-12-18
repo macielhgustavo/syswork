@@ -72,7 +72,7 @@ export function Cpk({ tire }: { tire: Tire }) {
   if (!can(me.role, "fleet_cost_view") || tire.cpk === undefined) return null;
   return (
     <span>
-      CPK · {tire.unverified ? "Revisar legado" : formatCpk(tire.cpk)}
+      CPK · {tire.unverified ? "Revisar legado" : tire.km_incomplete ? "Km parcial" : tire.cost === 0 ? "Sem custo aprovado" : formatCpk(tire.cpk)}
     </span>
   );
 }

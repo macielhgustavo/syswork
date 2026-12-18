@@ -69,6 +69,7 @@ const metric = (t: Tire | null, m: string) => {
     case "CPK":
       if (t.unverified) return "Revisar";
       if (t.km_incomplete) return "Km parcial";
+      if (t.cost === 0) return "Sem aprov.";
       return t.cpk == null ? "—" : formatCpk(t.cpk);
     case "Criticidade":
       return labels[state(t)];

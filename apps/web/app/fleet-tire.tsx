@@ -154,7 +154,7 @@ function TireProfile({ data }: { data: Detail }) {
                   {brl(l.costCents!)} ·{" "}
                   {l.unverified
                     ? "Histórico sem comprovação · " + brl(l.legacy ?? 0)
-                    : formatCpk(l.cpk ?? null)}
+                    : l.costCents === 0 ? "Sem custo aprovado" : formatCpk(l.cpk ?? null)}
                 </p>
               )}
             </div>

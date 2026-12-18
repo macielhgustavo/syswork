@@ -23,8 +23,7 @@ const pgTool = (args, options = {}) =>
         ...options,
         env: { PATH: process.env.PATH, PGPASSWORD: decodeURIComponent(u.password) },
       })
-    :
-  execFileSync("docker", ["compose", "exec", "-T", "db", ...args], options);
+    : execFileSync("docker", ["compose", "exec", "-T", "db", ...args], options);
 const owner = new pg.Client({ connectionString: u.href });
 await owner.connect();
 const created = [];

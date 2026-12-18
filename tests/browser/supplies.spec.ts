@@ -89,6 +89,7 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   );
   await mode.selectOption("Sulcos");
   await expect(page.locator("#slotDetail")).toContainText("TX-0105");
+  await expect(page.locator("#slotDetail")).toContainText("Sem custo aprovado");
   await checkViewports(page, "mapa");
   const axe = await new AxeBuilder({ page })
     .include(".blueprint")
