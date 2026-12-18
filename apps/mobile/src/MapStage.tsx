@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import React, { useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -8,7 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Muted } from "./components";
-import { colors } from "./theme";
+import { colors, dark } from "./theme";
 
 function span(e: GestureResponderEvent) {
   const [a, b] = e.nativeEvent.touches;
@@ -72,6 +73,7 @@ export function MapStage({
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.bg, padding: 14, gap: 12 }}
       >
+        <StatusBar style={dark ? "light" : "dark"} />
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <Button variant="ghost" label="Fechar" onPress={close} />
           <Button variant="ghost" label="Ampliar" onPress={controls.zoom} />

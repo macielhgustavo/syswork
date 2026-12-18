@@ -24,6 +24,9 @@ def find(label, field=None, tab=False):
             adb("shell", "rm", "-f", "/sdcard/ui.xml")
         except (ET.ParseError, subprocess.SubprocessError):
             continue
+        if any(n.get("resource-id")=="android:id/aerr_wait" for n in root.iter("node")):
+            tap(next(n for n in root.iter("node") if n.get("resource-id")=="android:id/aerr_wait"))
+            continue
         fields = []
         for node in root.iter("node"):
             if node.get("class") == "android.widget.EditText":
@@ -67,9 +70,15 @@ adb("shell","input","keyevent","66")
 time.sleep(3)
 find("Central de operações" if before else "Operação no pátio")
 capture("02-patio")
-tap(find("Pneus",tab=True) if before else find("Aferir pneu"))
-find("Buscar por número de fogo" if before else "Ler QR")
-capture("03-pneus")
+if before:
+    tap(find("Pneus",tab=True))
+else:
+    tap(find("Aferir pneu"))
+    find("Ler QR")
+try:
+    find("TX-0101")
+finally:
+    capture("03-pneus")
 (out/"memoria.txt").write_bytes(adb("shell","dumpsys","meminfo","br.com.syswork.homolog"))
 if not before:
     tap(find("Veículos",tab=True))
@@ -83,3 +92,14 @@ if not before:
     tap(find("Diagnóstico da posição"))
     find("Voltar ao mapa")
     capture("06-diagnostico")
+    tap(find("Simular rodízio"))
+    time.sleep(1)
+    try:
+        axle=find("Eixo 1")
+    except AssertionError:
+        adb("shell","input","swipe","500","1520","500","950","700")
+        axle=find("Eixo 1")
+    tap(axle)
+    adb("shell","input","swipe","500","1510","500","1130","650")
+    find("Prévia de rodízio")
+    capture("07-previa")

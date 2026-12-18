@@ -65,7 +65,7 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title>Veículos</Title>
+          <Muted>Selecione a placa para consultar o mapa e o hodômetro.</Muted>
           {error ? (
             <ErrorBox message={error} onRetry={() => void reload()} />
           ) : null}
