@@ -20,5 +20,27 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npx playwright install --with-deps chromium
       - run: npm run api:spec:check && npm run lint && npm run build && npm test && npm run test:e2e
+        env:
+          CAPTURE_DOCS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-web
+          path: captures/
       - run: npm run test:vercel
       - run: npm run db:restore-drill
+
+  fotografia:
+    if: github.ref == 'refs/heads/integration/bloco-05-3'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir selecao
+          for id in 40650628 5410923 2199293 2199294 93398 1267325; do
+            curl --retry 1 -fLsS "https://images.pexels.com/photos/$id/pexels-photo-$id.jpeg?auto=compress&cs=tinysrgb&w=1920" -o "selecao/$id.jpg" || true
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selecao-editorial
+          path: selecao/
+          retention-days: 1
