@@ -45,8 +45,10 @@ def capture(name):
     (out / (name+".png")).write_bytes(adb("exec-out","screencap","-p"))
 
 
-find("campo",1)
-capture("01-login")
+try:
+    find("campo",1)
+finally:
+    capture("01-login")
 password = next(line.split("=",1)[1] for line in Path(".env").read_text().splitlines() if line.startswith("DEMO_PASSWORD="))
 for i, value in enumerate(["gestor@rotaazul.example", password]):
     tap(find("campo",i))
