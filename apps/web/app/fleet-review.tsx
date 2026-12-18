@@ -27,6 +27,7 @@ type Cost = {
   decided_at?: string;
   reviewer?: string;
   note?: string;
+  decidable: boolean;
 };
 export function Costs() {
   const { me, online } = useWork();
@@ -69,7 +70,8 @@ export function Costs() {
             )}
             {online &&
               can(me.role, "fleet_decide") &&
-              c.state === "pendente" && (
+              c.state === "pendente" &&
+              (c.decidable ? (
                 <Action
                   label="Confirmar decisão"
                   build={(d) => ({
@@ -93,7 +95,12 @@ export function Costs() {
                     <input name="note" required maxLength={500} />
                   </label>
                 </Action>
-              )}
+              ) : (
+                <p>
+                  Você registrou este custo. Outro gestor ou o financeiro precisa
+                  decidir.
+                </p>
+              ))}
           </article>
         ))}
       </div>
