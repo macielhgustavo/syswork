@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
       - name: Procurar compilação da mesma PR com fontes idênticas
         id: reuse
-        if: github.head_ref == 'integration/bloco-05-2'
+        if: github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -37,9 +37,18 @@ jobs:
           while read -r id sha number; do
             [[ ( "$number" == "$PR" || -z "$number" ) && "$id" != "$GITHUB_RUN_ID" ]] || continue
             git merge-base --is-ancestor "$sha" HEAD || continue
-            git diff --quiet "$sha" HEAD -- apps packages package.json package-lock.json tsconfig.json || continue
+            if [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 ]]; then
+              # Só reutilizar pacote validado desta PR, com fontes, dependências e etapa de build idênticas.
+              [[ "$number" == "$PR" ]] || continue
+              git diff --quiet "$sha" HEAD -- apps/mobile packages package.json package-lock.json tsconfig.json || continue
+              build_job() { git show "$1:.github/workflows/android-apk.yml" | sed -n '/^  apk:/,/^  emulador:/p'; }
+              diff -q <(build_job "$sha") <(build_job HEAD) || continue
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name=="apk" and .conclusion=="success") | .id' | grep -Eq '^[0-9]+$' || continue
+            else
+              git diff --quiet "$sha" HEAD -- apps packages package.json package-lock.json tsconfig.json || continue
+            fi
             names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired==false) | .name') || continue
-            if grep -qx syswork-preview-apk <<<"$names" && grep -qx referencia-visual-51 <<<"$names"; then
+            if grep -qx syswork-preview-apk <<<"$names" && { [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 ]] || grep -qx referencia-visual-51 <<<"$names"; }; then
               echo "origem=$id" >>"$GITHUB_OUTPUT"
               break
             fi
@@ -146,6 +155,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: ${{ github.head_ref == 'integration/bloco-05-4' && 'syswork-preview-apk' || '*' }}
           github-token: ${{ github.token }}
           run-id: ${{ needs.entradas.outputs.origem || github.run_id }}
           merge-multiple: true

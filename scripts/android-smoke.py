@@ -192,7 +192,19 @@ def check_recovery():
     find("Nenhum envio pendente")
     if count_readings() != initial + 1:
         raise AssertionError("Quantidade inesperada de aferições no PostgreSQL")
-    print("TX-0101 recuperado após encerramento e aplicado uma única vez")
+    # O segundo retorno da API não pode ressuscitar o lote já confirmado.
+    adb("reverse", "--remove", "tcp:3000")
+    try:
+        restart()
+        find("Nenhum envio pendente")
+    finally:
+        adb("reverse", "tcp:3000", "tcp:3101")
+    restart()
+    find("Nenhum envio pendente")
+    if count_readings() != initial + 1:
+        raise AssertionError("Duplicação após segunda reconexão")
+    capture("11-segunda-reconexao")
+    print("TX-0101 recuperado após encerramento e aplicado uma única vez em duas reconexões")
 
 
 if not before:
