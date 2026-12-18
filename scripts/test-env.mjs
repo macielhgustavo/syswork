@@ -77,8 +77,8 @@ let created = false;
 try {
   await admin.query("create database " + name);
   created = true;
-  await run(binOf("tsx", "tsx"), ["packages/db/migrate.ts"]);
-  await run(binOf("tsx", "tsx"), ["packages/db/seed.ts"]);
+  await run("--import", ["tsx","packages/db/migrate.ts"]);
+  await run("--import", ["tsx","packages/db/seed.ts"]);
   const fixtures=new pg.Client({connectionString:env.DATABASE_ADMIN_URL});
   await fixtures.connect()
   try{
@@ -124,7 +124,7 @@ try {
     }
     await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else
-    await run(binOf("tsx", "tsx"), [
+    await run("--import", ["tsx",
       "--test",
       "tests/domain.test.ts",
       "tests/connection.test.ts",
