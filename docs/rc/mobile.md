@@ -15,6 +15,8 @@ Na base 5183918, `git diff b815fb1..5183918 -- apps/mobile packages/contracts pa
 
 Reprodução local em Node 24.24.0 com `node --import tsx --test tests/mobile.test.ts`. Antes das correções, os dois primeiros testes de regressão falharam e 14 passaram. Após incluir também a migração, 17 de 17 passaram. ESLint nos arquivos alterados e `npm run typecheck --workspace @syswork/mobile` passaram. YAML lido com js-yaml, comandos validados por bash -n. Os testes em memória exercitam a lógica de seleção, serialização, falha de gravação, reenvio, autorização e QR. Não executam a camada nativa de SQLite, SecureStore ou câmera.
 
+Também foi executado expo export --platform android com origem de loopback na instalação limpa. O empacotamento Hermes concluiu em um bundle de 3,3 MB. Esse artefato intermediário não comprova instalação ou assinatura de APK.
+
 ## Operação e contingência
 
 1. Obter do job da PR o artefato syswork-preview-apk. Registrar SHA da PR e do checkout testado, execução, SHA-256 e verificação de assinatura. Seguir o [roteiro USB](../../apps/mobile/README.md) usando esta branch e apenas PostgreSQL descartável.

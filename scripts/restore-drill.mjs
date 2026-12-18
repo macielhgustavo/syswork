@@ -276,6 +276,20 @@ try {
     const actual = await fingerprint(restored);
     if (JSON.stringify(original) !== JSON.stringify(actual))
       throw Error("Reconciliação divergente.");
+    // As migrations 007/008 protegem novas escritas mas preservam dados legados.
+    // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
+    const pending = await restored.query(`
+      select format('alter table %I.%I validate constraint %I', n.nspname, t.relname, c.conname) as ddl
+      from pg_constraint c join pg_class t on t.oid=c.conrelid
+      join pg_namespace n on n.oid=t.relnamespace
+      where n.nspname=current_schema() and not c.convalidated and c.contype in ('f','c')
+      order by t.relname,c.conname`);
+    await restored.query("begin");
+    try {
+      for (const { ddl } of pending.rows) await restored.query(ddl);
+    } finally {
+      await restored.query("rollback");
+    }
     const bad = (
       await restored.query(
         "select count(*)::int n from orders o where o.subtotal<>(select coalesce(sum(i.amount),0) from items i where i.order_id=o.id)",
@@ -290,7 +304,7 @@ try {
     if (mismatch.rowCount) throw Error("Custo de manutenção divergente após a restauração.");
     const lives = (
       await restored.query(
-        "select count(*)::int n from tires t where t.life<>(select max(l.life) from tire_lives l where l.tire=t.id)",
+        "select count(*)::int n from tires t where t.life is distinct from (select max(l.life) from tire_lives l where l.tire=t.id)",
       )
     ).rows[0].n;
     if (lives) throw Error("Vida do pneu divergente das vidas registradas.");
@@ -304,6 +318,7 @@ try {
       JSON.stringify(
         {
           result: "restaurado",
+          legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(
             Object.entries(actual).map(([k, v]) => [k, v.rows]),
