@@ -161,7 +161,7 @@ export default function Login({
           )}
         </div>
         <small className="loginFoot">
-          <LockKeyhole size={14} /> Acesso restrito à organização
+          <LockKeyhole size={14} /> Acesso restrito à organização · <a href="/site">Conheça o Syswork</a>
         </small>
       </section>
       <section className="loginArt">

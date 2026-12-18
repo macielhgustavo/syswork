@@ -41,6 +41,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: |
+          node scripts/site-preview.mjs
           node --input-type=module <<'JS'
           import {chromium} from "@playwright/test";
           const browser=await chromium.launch({channel:"chrome"});
@@ -48,9 +49,24 @@ jobs:
           await page.goto(new URL("./docs/images/bloco-05-3/estudos.html","file://"+process.cwd()+"/").href);
           await page.evaluate(()=>document.fonts.ready);
           for(const id of ["a","b","c"]) await page.locator("#"+id).screenshot({path:"estudos/"+id+".png"});
+          await page.emulateMedia({reducedMotion:"reduce"});
+          await page.goto(new URL("./artifacts/Syswork-5.3.html","file://"+process.cwd()+"/").href);
+          page.on("pageerror",e=>console.log(e.message));
+          for(const width of [1440,820,390,320]){
+            await page.setViewportSize({width,height:width>900?900:860});
+            await page.locator(".sw-hero").waitFor();
+            await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>{i.loading="eager";return i.decode()}))});
+            await page.screenshot({path:"estudos/landing-"+width+".png",fullPage:true});
+          }
+          await page.getByRole("button",{name:/2DI/}).click();
+          await page.getByText("Crítico",{exact:true}).waitFor();
+          await page.locator(".sw-cta").first().click();
+          await page.locator(".sw-form").waitFor();
+          await page.screenshot({path:"estudos/form.png",fullPage:true});
           await browser.close();
           JS
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: estudos
           path: estudos/

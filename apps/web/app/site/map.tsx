@@ -1,0 +1,212 @@
+"use client";
+import { useState } from "react";
+import { motion } from "motion/react";
+import { arrange, chassis, paints, tread, WIDTH, TH, TW } from "../materials";
+import {
+  inspection,
+  mm,
+  positionsOf,
+  axleLayouts,
+} from "../../../../packages/domain/frota";
+
+const samples: [number, number, number, number][] = [
+  [82, 79, 80, 106],
+  [47, 42, 45, 99],
+  [72, 74, 73, 104],
+  [65, 68, 65, 105],
+  [13, 15, 18, 92],
+  [75, 78, 74, 102],
+  [72, 73, 72, 103],
+  [52, 44, 46, 96],
+  [63, 60, 59, 102],
+  [80, 79, 76, 107],
+  [91, 90, 92, 105],
+  [54, 51, 50, 101],
+  [86, 85, 89, 104],
+];
+const labels = ["Regular", "Atenção", "Crítico"];
+const colors = ["#007557", "#985200", "#b52732"];
+export function reading(i: number) {
+  const [a, b, c, psi] = samples[i],
+    { minGroove, belowLegal } = inspection([a, b, c], psi);
+  const rank = belowLegal ? 2 : minGroove < 50 ? 1 : 0;
+  return {
+    psi,
+    values: [a, b, c],
+    min: mm(minGroove),
+    label: labels[rank],
+    color: colors[rank],
+    rank,
+  };
+}
+
+export function DemoMap() {
+  const [layout, change] = useState("cavalo_6x2"),
+    [index, select] = useState(1);
+  const positions = positionsOf(layout, 1),
+    { spots, height } = arrange(layout, positions);
+  const current = positions[index],
+    r = reading(index);
+  return (
+    <div className="sw-lab">
+      <div className="sw-rig">
+        <label>
+          Configuração
+          <select
+            value={layout}
+            onChange={(e) => {
+              change(e.target.value);
+              select(1);
+            }}
+          >
+            {Object.entries(axleLayouts).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          className="sw-drawing"
+          style={{ aspectRatio: WIDTH + "/" + height }}
+        >
+          <svg viewBox={"0 0 " + WIDTH + " " + height} aria-hidden="true">
+            <defs dangerouslySetInnerHTML={{ __html: paints }} />
+            <g dangerouslySetInnerHTML={{ __html: chassis(layout) }} />
+            {positions.map((p, i) => {
+              const { x, y } = spots.get(p.code)!,
+                active = index === i;
+              const right = p.side === "D";
+              const end = right ? 490 : 110,
+                mid =
+                  y +
+                  TH / 2 +
+                  (p.code.endsWith("I") ? 28 : p.code.length === 3 ? -28 : 0);
+              return (
+                <g
+                  key={p.code}
+                  onClick={() => select(i)}
+                  style={{ cursor: "pointer" }}
+                >
+                  <rect
+                    x={x - 2}
+                    y={y}
+                    width={TW + 4}
+                    height={TH}
+                    fill="transparent"
+                  />
+                  <path
+                    d={
+                      "M" +
+                      (x + TW / 2) +
+                      " " +
+                      (y + TH / 2) +
+                      " L" +
+                      end +
+                      " " +
+                      mid
+                    }
+                    fill="none"
+                    stroke={active ? "#095fc5" : "#99aec2"}
+                    strokeWidth={active ? 3 : 1.5}
+                  />
+                  <g
+                    transform={"translate(" + x + " " + y + ")"}
+                    dangerouslySetInnerHTML={{ __html: tread }}
+                  />
+                  {active && (
+                    <rect
+                      x={x - 4}
+                      y={y - 4}
+                      width={TW + 8}
+                      height={TH + 8}
+                      rx={8}
+                      fill="#0077ff30"
+                      stroke="#095fc5"
+                      strokeWidth={4}
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+          {positions.map((p, i) => {
+            const { y } = spots.get(p.code)!,
+              val = reading(i);
+            const mid =
+              y +
+              TH / 2 +
+              (p.code.endsWith("I") ? 28 : p.code.length === 3 ? -28 : 0);
+            return (
+              <button
+                key={p.code}
+                type="button"
+                aria-label={p.code + " · " + val.label}
+                aria-pressed={i === index}
+                onClick={() => select(i)}
+                style={{
+                  left: p.side === "D" ? "89%" : "11%",
+                  top: (mid * 100) / height + "%",
+                }}
+              >
+                <i style={{ background: val.color }} />
+                {p.code}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="sw-diag">
+        <div className="sw-kicker">Demonstração · dados sintéticos</div>
+        <h2>Veja o que cada pneu revela.</h2>
+        <p>
+          Escolha uma posição no mapa para conferir o desgaste e a pressão da
+          última aferição.
+        </p>
+        <motion.div
+          key={layout + index}
+          initial={false}
+          animate={{ opacity: 1 }}
+          className="sw-read"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <div>
+            <strong>
+              {current.axle ? "Eixo " + current.axle : "Estepe"} ·{" "}
+              {current.code}
+            </strong>
+            <b style={{ color: r.color }}>{r.label}</b>
+          </div>
+          <dl>
+            <div>
+              <dt>Menor sulco</dt>
+              <dd>{r.min}</dd>
+            </div>
+            <div>
+              <dt>Pressão</dt>
+              <dd>{r.psi} psi</dd>
+            </div>
+          </dl>
+          {r.values.map((v, i) => (
+            <div className="sw-bar" key={i}>
+              {["Externo", "Central", "Interno"][i]}
+              <span>
+                <motion.i
+                  initial={false}
+                  animate={{ width: v + "%" }}
+                  style={{ background: r.color }}
+                />
+              </span>
+              {mm(v)}
+            </div>
+          ))}
+          <small>
+            Escala de 0 a 10 mm. Neste exemplo, o menor sulco sinaliza atenção
+            abaixo de 5 mm e condição crítica abaixo de 1,6 mm.
+          </small>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
