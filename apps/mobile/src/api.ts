@@ -1,5 +1,5 @@
 import type { Operations } from "../../../packages/contracts/operations";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { protectedStore } from "./protected-store";
 import type { z } from "zod";
 import type { summary } from "../../../packages/contracts/frota";
 import { validGrant, type Grant } from "./session";
@@ -9,19 +9,10 @@ import type { Me, Row, TireDetail, VehicleDetail } from "./types";
 
 // Base da API. Sobrescreva com EXPO_PUBLIC_API_URL (ex.: staging) no EAS/Expo.
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? "https://syswork.vercel.app/api/v1";
+  process.env.EXPO_PUBLIC_API_URL ?? "http://127.0.0.1:3000/api/v1";
 
-const COOKIE_KEY = "syswork.sessionCookie";
-const MEMBER_KEY = "syswork.member";
-
-// A API autentica por cookie HttpOnly `sw_session` (8h), pensado para a web.
-// No React Native o fetch usa o cookie jar nativo (credentials: "include") e,
-// quando a plataforma expõe o Set-Cookie, guardamos o par nome=valor no
-// SecureStore para reenviar como header Cookie após reiniciar o app.
-// Limitação conhecida: em algumas versões/plataformas o Set-Cookie não é
-// legível pelo JS; nesse caso a sessão vive só no jar nativo. A correção
-// definitiva é um token mobile no backend (pendência documentada no README).
-let sessionCookie: string | null = null;
+const TOKEN_KEY = "syswork.native.v2";
+let token: string | null = null;
 let memberId: string | null = null;
 
 const GRANT = "syswork.grant.v1";
@@ -41,13 +32,13 @@ export const canCollect = (member: string, kind: unknown = "km") =>
     : can(grant.me.role, "inspect"));
 export async function forget() {
   grant = null;
-  sessionCookie = null;
+  token = null;
   memberId = null;
   await SecureStore.deleteItemAsync(GRANT);
-  await SecureStore.deleteItemAsync(MEMBER_KEY);
-  await SecureStore.deleteItemAsync(COOKIE_KEY);
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await SecureStore.deleteItemAsync("syswork.sessionCookie");
 }
-export async function verify(offline = false) {
+export async function verify(offline = false, exchanged = false) {
   const member = memberId;
   try {
     const me = await api.me();
@@ -57,12 +48,18 @@ export async function verify(offline = false) {
       me: { ...me, memberships: [] },
       origin: API_URL,
       checked: Date.now(),
+      rotated:
+        !exchanged &&
+        grant?.me.member === me.member &&
+        grant.me.expires_at === me.expires_at
+          ? (grant.rotated ?? grant.checked)
+          : Date.now(),
     };
     if (!validGrant(next, me.member, API_URL)) {
       await forget();
       throw new ApiError(403, "Perfil sem acesso à frota.");
     }
-    await SecureStore.setItemAsync(MEMBER_KEY, me.member);
+    if (!token) throw new ApiError(401, "Entre novamente.");
     await SecureStore.setItemAsync(GRANT, JSON.stringify(next));
     memberId = me.member;
     grant = next;
@@ -81,27 +78,23 @@ export async function verify(offline = false) {
 }
 
 export async function restoreSession(): Promise<void> {
-  sessionCookie = await SecureStore.getItemAsync(COOKIE_KEY);
-  memberId = await SecureStore.getItemAsync(MEMBER_KEY);
+  const saved = await SecureStore.getItemAsync(TOKEN_KEY);
   const raw = await SecureStore.getItemAsync(GRANT);
-  if (!memberId || !raw) throw new ApiError(401, "Faça login.");
+  if (!saved || !raw) throw new ApiError(401, "Faça login.");
+  const session = JSON.parse(saved);
   grant = JSON.parse(raw);
-  if (grant?.origin !== API_URL || grant?.me?.member !== memberId)
+  if (
+    !grant ||
+    session.origin !== API_URL ||
+    grant.origin !== API_URL ||
+    session.member !== grant.me.member ||
+    !/^[a-f0-9]{64}$/.test(session.token)
+  )
     throw new ApiError(401, "Faça login.");
+  token = session.token;
+  memberId = session.member;
 }
 export const currentMember = () => memberId;
-
-async function captureCookie(res: Response): Promise<void> {
-  const raw = res.headers.get("set-cookie");
-  sessionCookie = null;
-  await SecureStore.deleteItemAsync(COOKIE_KEY);
-  if (!raw) return;
-  const match = raw.match(/sw_session=[^;]+/);
-  if (match) {
-    sessionCookie = match[0];
-    await SecureStore.setItemAsync(COOKIE_KEY, sessionCookie);
-  }
-}
 
 export class ApiError extends Error {
   constructor(
@@ -121,9 +114,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ? { "X-Syswork-Request": "1" }
       : {}),
     ...(memberId ? { "X-Syswork-Member": memberId } : {}),
-    ...(sessionCookie ? { Cookie: sessionCookie } : {}),
+    "X-Syswork-Native": "1",
+    ...(token ? { Authorization: "Bearer " + token } : {}),
   };
-  const context = memberId;
+  const context = memberId,
+    credential = token;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   let res: Response;
@@ -132,20 +127,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       signal: controller.signal,
       headers,
-      credentials: "include",
+      credentials: "omit",
     });
   } catch {
     throw new ApiError(
       0,
-      "Sem conexão com o servidor. Verifique a internet e tente de novo.",
+      API_URL.startsWith("http://127.")
+        ? "API local inacessível. Confira o servidor e o túnel USB (adb reverse tcp:3000 tcp:3000)."
+        : "Servidor inacessível. Confira a rede e o endereço da API.",
     );
   } finally {
     clearTimeout(timer);
   }
-  if (memberId !== context) throw new ApiError(403, "Unidade alterada.");
-  if (res.ok && (path === "/login" || path === "/switch"))
-    await captureCookie(res);
   const data: unknown = await res.json().catch(() => null);
+  if (memberId !== context || credential !== token)
+    throw new ApiError(409, "Sessão alterada. Tente novamente.");
+  if (res.ok && (!data || typeof data !== "object"))
+    throw new ApiError(502, "Resposta incompatível. Confira a versão da API.");
   if (!res.ok) {
     if (
       context === memberId &&
@@ -213,7 +211,7 @@ async function cached<T>(path: string): Promise<T> {
           ? undefined
           : v,
       );
-      await AsyncStorage.setItem(key, view).catch(() => {});
+      await protectedStore.setItem(key, view).catch(() => {});
     }
     return value;
   } catch (e) {
@@ -223,34 +221,70 @@ async function cached<T>(path: string): Promise<T> {
       current === grant &&
       authorized(m.member)
     ) {
-      const raw = await AsyncStorage.getItem(key);
+      const raw = await protectedStore.getItem(key);
       if (raw !== null) return JSON.parse(raw) as T;
     }
     throw e;
   }
 }
+async function exchange(
+  path: "/login" | "/switch",
+  body: { member?: string; email?: string; password?: string },
+) {
+  const result = await request<{ accessToken?: string }>(path, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!result.accessToken || !/^[a-f0-9]{64}$/.test(result.accessToken))
+    throw new ApiError(
+      502,
+      "A API não oferece sessões nativas. Use o servidor do Bloco 5.2.",
+    );
+  token = result.accessToken;
+  memberId = body.member ?? null;
+  const me = await verify(false, true);
+  await SecureStore.setItemAsync(
+    TOKEN_KEY,
+    JSON.stringify({ token, origin: API_URL, member: me.member }),
+  );
+  return me;
+}
+export async function revalidate() {
+  if (
+    grant &&
+    memberId &&
+    Date.now() - (grant.rotated ?? grant.checked) >= 3 * 3600000 &&
+    authorized(memberId)
+  )
+    return exchange("/switch", { member: memberId });
+  return verify();
+}
 export const api = {
+  signals: () =>
+    request<{
+      rows: { id: string; title: string; seen: string | null }[];
+      unread: number;
+    }>("/frota/signals"),
+  devices: () =>
+    request<{ id: string; device: string; current: boolean; issued: string }[]>(
+      "/activation/devices",
+    ),
+  revoke: (id: string) =>
+    request("/activation/revoke", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
   operations: () => cached<Operations>("/frota/operations"),
   summary: () => request<z.infer<typeof summary>>("/frota/summary"),
   async login(email: string, password: string): Promise<Me> {
     await forget();
-    await request("/login", {
-      method: "POST",
-      body: JSON.stringify({ email: email.trim(), password }),
-    });
-    return verify();
+    return exchange("/login", { email: email.trim(), password });
   },
   me: () => request<Me>("/me"),
   async switchMember(member: string): Promise<Me> {
     await SecureStore.deleteItemAsync(GRANT);
     grant = null;
-    await request("/switch", {
-      method: "POST",
-      body: JSON.stringify({ member }),
-    });
-    memberId = member;
-    await SecureStore.setItemAsync(MEMBER_KEY, member);
-    return verify();
+    return exchange("/switch", { member });
   },
   async logout(): Promise<void> {
     await SecureStore.deleteItemAsync(GRANT);
@@ -275,6 +309,7 @@ export const api = {
         .rows ?? []
     );
   },
+  identify: (id: string) => request<TireDetail>(`/frota/tires/${id}`),
   tire: (id: string) => cached<TireDetail>(`/frota/tires/${id}`),
   conflicts: async () =>
     (await request<{ rows: Row[] }>("/frota/conflicts")).rows ?? [],

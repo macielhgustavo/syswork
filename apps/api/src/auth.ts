@@ -13,6 +13,7 @@ import {
   digest,
   hashPassword,
   issueSession,
+  nativeToken,
   permit,
   prisma,
   rate,
@@ -69,8 +70,7 @@ export class Auth {
         "insert into audit(actor,action,resource,correlation) values($1,'sessao.aberta',$2,$3)",
         [member.actor, member.id, res.getHeader("x-request-id")],
       );
-      await issueSession(db, member.id, res);
-      return { ok: true };
+      return issueSession(db,member.id,res,req.get("x-syswork-native")==="1");
     });
   }
   @Get("me") async me(@Req() req: Request) {
@@ -93,7 +93,7 @@ export class Auth {
     @Res({ passthrough: true }) res: Response,
   ) {
     await pool.query("delete from sessions where token=$1", [sessionHash(req)]);
-    clearCookie(res);
+    if(!nativeToken(req)) clearCookie(res);
     return { ok: true };
   }
   @Post("switch") async select(
@@ -108,10 +108,11 @@ export class Auth {
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
-      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
-      await audit(db, a, "unidade.trocada", a.member);
-      await issueSession(db, member, res);
-      return { ok: true };
+      const old = await db.query("delete from sessions where token=$1 and expires_at>clock_timestamp() returning issued",[sessionHash(req)]);
+      requireThat(old.rowCount,401,"Entre novamente.");
+      const native = !!nativeToken(req);
+      await audit(db, a, native && member===a.member ? "sessao.renovada" : "unidade.trocada", a.member);
+      return issueSession(db, member, res, native, old.rows[0].issued);
     });
   }
   @Post("invitations") async invite(@Req() req: Request, @Body() raw: unknown) {

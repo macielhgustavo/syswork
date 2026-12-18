@@ -1,6 +1,4 @@
-// Gera icon.png / adaptive-icon.png / splash.png a partir de assets/icon.svg.
-// Usa o `sharp` já presente na raiz do monorepo (ou instale com `npm i -D sharp`).
-// Os PNGs não vão no snapshot de push (só UTF-8); gere antes do build EAS.
+// Gera assets Android a partir da mesma marca usada no web.
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,27 +8,40 @@ let sharp;
 try {
   sharp = (await import("sharp")).default;
 } catch {
-  console.error("sharp não encontrado. Rode `npm install` na raiz do monorepo e tente de novo.");
+  console.error(
+    "sharp não encontrado. Rode `npm install` na raiz do monorepo e tente de novo.",
+  );
   process.exit(1);
 }
 
-const svg = (size, pad) => Buffer.from(`
-<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#0A1E33"/>
-  <g transform="translate(512 512) scale(${1 - pad}) translate(-512 -512)">
-    <circle cx="512" cy="512" r="300" fill="none" stroke="#0B6CB8" stroke-width="92"/>
-    <circle cx="512" cy="512" r="118" fill="#FFFFFF"/>
-    <circle cx="512" cy="512" r="46" fill="#0A1E33"/>
-  </g>
-</svg>`);
-
+const src = path.resolve(root, "../web/public/syswork.webp");
+const { width } = await sharp(src).metadata();
+const mark = await sharp(src)
+  .extract({
+    left: Math.round(width * 0.35),
+    top: Math.round(width * 0.3),
+    width: Math.round(width * 0.3),
+    height: Math.round(width * 0.4),
+  })
+  .png()
+  .toBuffer();
 await mkdir(path.join(root, "assets"), { recursive: true });
-for (const [name, size, pad] of [
-  ["icon.png", 1024, 0.08],
-  ["adaptive-icon.png", 1024, 0.28],
-  ["splash.png", 2048, 0.45],
-]) {
-  const png = await sharp(svg(size, pad)).png().toBuffer();
-  await writeFile(path.join(root, "assets", name), png);
-  console.log("gerado", name, png.length, "bytes");
+for (const name of ["icon", "adaptive-icon", "splash"]) {
+  const image = await sharp(mark)
+    .resize({ height: name === "icon" ? 750 : 595 })
+    .png()
+    .toBuffer();
+  const png = await sharp({
+    create: {
+      width: 1024,
+      height: 1024,
+      channels: 4,
+      background: "#0B1C31",
+    },
+  })
+    // Mesma composição da marca usada em finish.css no web.
+    .composite([{ input: image, gravity: "centre", blend: "screen" }])
+    .png()
+    .toBuffer();
+  await writeFile(path.join(root, "assets", name + ".png"), png);
 }

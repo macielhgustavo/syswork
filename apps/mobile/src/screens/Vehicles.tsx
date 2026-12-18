@@ -1,10 +1,29 @@
-import {VehicleMap} from "../VehicleMap";
+import { VehicleMap } from "../VehicleMap";
 import React, { useState } from "react";
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
-import { Button, Card, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorBox,
+  Field,
+  Loading,
+  Muted,
+  RowLine,
+  Title,
+} from "../components";
 import { useLoad } from "../hooks";
+import { useDraft } from "../draft";
 import { enqueue } from "../queue";
 import { colors, font } from "../theme";
 import { fmtKm, num, text, type Row } from "../types";
@@ -21,8 +40,11 @@ export function vehicleTitle(v: Row): string {
   return text(v, ["plate", "placa"], "Veículo");
 }
 export function vehicleSubtitle(v: Row): string {
-  const kind = kindLabel[text(v, ["kind", "type"], "")] ?? text(v, ["kind", "type"], "");
-  const model = [text(v, ["brand"], ""), text(v, ["model"], "")].filter((s) => s && s !== "—").join(" ");
+  const kind =
+    kindLabel[text(v, ["kind", "type"], "")] ?? text(v, ["kind", "type"], "");
+  const model = [text(v, ["brand"], ""), text(v, ["model"], "")]
+    .filter((s) => s && s !== "—")
+    .join(" ");
   return [kind, model].filter(Boolean).join(" · ") || "—";
 }
 export function vehicleKm(v: Row): number | null {
@@ -38,11 +60,15 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       contentContainerStyle={styles.content}
       data={data ?? []}
       keyExtractor={(v) => v.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={() => void reload()} />
+      }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title>Veículos</Title>
-          {error ? <ErrorBox message={error} onRetry={() => void reload()} /> : null}
+          <Muted>Selecione a placa para consultar o mapa e o hodômetro.</Muted>
+          {error ? (
+            <ErrorBox message={error} onRetry={() => void reload()} />
+          ) : null}
         </View>
       }
       ListEmptyComponent={
@@ -56,7 +82,12 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       renderItem={({ item }) => (
         <Pressable
           accessibilityRole="button"
-          onPress={() => navigation.navigate("VehicleDetail", { id: item.id, plate: vehicleTitle(item) })}
+          onPress={() =>
+            navigation.navigate("VehicleDetail", {
+              id: item.id,
+              plate: vehicleTitle(item),
+            })
+          }
         >
           <Card>
             <View style={styles.cardHead}>
@@ -71,18 +102,36 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
   );
 }
 
-export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route: { params: { id: string; plate: string } } }) {
+export function VehicleDetailScreen({
+  route,
+  navigation,
+}: {
+  navigation: Nav;
+  route: { params: { id: string; plate: string } };
+}) {
   const { id } = route.params;
   const { me, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
   const [kmInput, setKmInput] = useState("");
-  const submitting=React.useRef(false);
+  const submitting = React.useRef(false);
   const [busy, setBusy] = useState(false);
+  const draft = useDraft("km/" + id, { kmInput }, (saved) =>
+    setKmInput(saved.kmInput),
+  );
 
   async function submitKm() {
     const km = Number(kmInput);
-    if (!me || !/^\d+$/.test(kmInput.trim()) || !Number.isInteger(km) || km < 0 || km > 10_000_000) {
-      Alert.alert("Hodômetro inválido", "Informe o KM atual do veículo (número inteiro).");
+    if (
+      !me ||
+      !/^\d+$/.test(kmInput.trim()) ||
+      !Number.isInteger(km) ||
+      km < 0 ||
+      km > 10_000_000
+    ) {
+      Alert.alert(
+        "Hodômetro inválido",
+        "Informe o KM atual do veículo (número inteiro).",
+      );
       return;
     }
     const current = data ? vehicleKm(data.vehicle) : null;
@@ -93,24 +142,38 @@ export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route
       );
       return;
     }
-    if(submitting.current)return;
-    submitting.current=true;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
-      await enqueue(me.member, {
-        kind: "km",
-        target: id,
-        label: `Hodômetro ${route.params.plate}: ${fmtKm(km)}`,
-        km,
-      });
+      await draft.submit((key) =>
+        enqueue(
+          me.member,
+          {
+            kind: "km",
+            target: id,
+            label: `Hodômetro ${route.params.plate}: ${fmtKm(km)}`,
+            km,
+          },
+          key,
+        ),
+      );
+      draft.reset({ kmInput: "" });
       await refreshQueue();
       setKmInput("");
       await syncNow();
       await reload();
-      Alert.alert("Leitura registrada", "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.");
-    } catch { Alert.alert("Leitura não confirmada","Confira a fila e o espaço disponível antes de tentar novamente.");
+      Alert.alert(
+        "Leitura registrada",
+        "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.",
+      );
+    } catch {
+      Alert.alert(
+        "Leitura não confirmada",
+        "Confira a fila e o espaço disponível antes de tentar novamente.",
+      );
     } finally {
-      submitting.current=false;
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -123,48 +186,91 @@ export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route
       contentContainerStyle={styles.content}
       data={data?.positions ?? []}
       keyExtractor={(p) => p.code}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={() => void reload()} />
+      }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           <Title>{route.params.plate}</Title>
-          {error ? <ErrorBox message={error} onRetry={() => void reload()} /> : null}
+          {error ? (
+            <ErrorBox message={error} onRetry={() => void reload()} />
+          ) : null}
           {vehicle ? (
             <Card>
               <RowLine label="Tipo" value={vehicleSubtitle(vehicle)} />
-              <RowLine label="Configuração" value={text(vehicle, ["axle_layout", "axleLayout"])} />
+              <RowLine
+                label="Configuração"
+                value={text(vehicle, ["axle_layout", "axleLayout"])}
+              />
               <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
             </Card>
           ) : null}
-          {data&&<VehicleMap data={data} open={(id,fireNumber)=>navigation.navigate("Pneus",{screen:"TireDetail",params:{id,fireNumber}})}/>}
-          {me && canCollect(me.member) && <Card>
-            <Text style={styles.cardTitle}>Registrar hodômetro</Text>
-            <Field
-              label="KM atual"
-              value={kmInput}
-              onChangeText={setKmInput}
-              keyboardType="number-pad"
-              placeholder="Ex.: 452310"
+          {data && (
+            <VehicleMap
+              key={data.vehicle.id}
+              data={data}
+              open={(id, fireNumber) =>
+                navigation.navigate("Pneus", {
+                  screen: "TireDetail",
+                  params: { id, fireNumber },
+                })
+              }
             />
-            <Button label={busy ? "Registrando…" : "Registrar KM"} onPress={() => void submitKm()} disabled={busy} />
-            <Muted>Funciona offline: a leitura guarda o horário da coleta e sincroniza depois.</Muted>
-          </Card>}
+          )}
+          {me &&
+            canCollect(me.member) &&
+            (draft.gate ?? (
+              <Card>
+                {draft.warning}
+                <Text style={styles.cardTitle}>Registrar hodômetro</Text>
+                <Field
+                  label="KM atual"
+                  value={kmInput}
+                  onChangeText={setKmInput}
+                  keyboardType="number-pad"
+                  placeholder="Ex.: 452310"
+                />
+                <Button
+                  label={busy ? "Registrando…" : "Registrar KM"}
+                  onPress={() => void submitKm()}
+                  disabled={busy}
+                />
+                <Muted>
+                  Funciona offline: a leitura guarda o horário da coleta e
+                  sincroniza depois.
+                </Muted>
+              </Card>
+            ))}
           <Text style={styles.cardTitle}>Posições</Text>
         </View>
       }
-      ListEmptyComponent={<Empty title="Sem posições" hint="Este veículo ainda não tem mapa de eixos." />}
+      ListEmptyComponent={
+        <Empty
+          title="Sem posições"
+          hint="Este veículo ainda não tem mapa de eixos."
+        />
+      }
       renderItem={({ item }) => {
-        const actual=item.tire as Row|undefined;
-        const fire = text(actual, ["fire_number", "fireNumber", "tire_fire_number"], "");
+        const actual = item.tire as Row | undefined;
+        const fire = text(
+          actual,
+          ["fire_number", "fireNumber", "tire_fire_number"],
+          "",
+        );
         const tireId = text(actual, ["id"], "");
         return (
           <Card>
             <View style={styles.cardHead}>
               <Text style={styles.plate}>{item.code}</Text>
-              <Text style={fire ? styles.km : styles.free}>{fire || "Livre"}</Text>
+              <Text style={fire ? styles.km : styles.free}>
+                {fire || "Livre"}
+              </Text>
             </View>
             <Muted>
               {text(item, ["kind_label", "kind"], "")}
-              {tireId && tireId !== "—" ? ` · pneu ${fire || tireId.slice(0, 8)}` : ""}
+              {tireId && tireId !== "—"
+                ? ` · pneu ${fire || tireId.slice(0, 8)}`
+                : ""}
             </Muted>
           </Card>
         );
@@ -176,7 +282,11 @@ export function VehicleDetailScreen({ route,navigation }: { navigation:Nav;route
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, gap: 12 },
-  cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  cardHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   plate: { fontFamily: font.bold, fontSize: 18, color: colors.text },
   km: { fontFamily: font.medium, fontSize: 15, color: colors.emeraldDark },
   free: { fontFamily: font.medium, fontSize: 15, color: colors.muted },

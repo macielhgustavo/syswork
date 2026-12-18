@@ -1,8 +1,17 @@
 import React, { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
-import { API_URL, ApiError } from "../api";
+import { useLoad } from "../hooks";
+import { api, API_URL, ApiError } from "../api";
 import { useAuth } from "../auth";
-import { Button, Card, Chip, Muted, RowLine, Title } from "../components";
+import {
+  ErrorBox,
+  Button,
+  Card,
+  Chip,
+  Muted,
+  RowLine,
+  Title,
+} from "../components";
 import { colors, font } from "../theme";
 
 const roleLabel: Record<string, string> = {
@@ -16,6 +25,62 @@ const roleLabel: Record<string, string> = {
   tecnico: "Técnico",
 };
 
+function Devices() {
+  const { data, error, reload, loading } = useLoad(api.devices);
+  const [busy, set] = useState(false);
+  function confirm(id: string) {
+    Alert.alert(
+      "Encerrar outra sessão?",
+      "O dispositivo perderá o acesso ao servidor. Uma autorização offline anterior pode durar até 4 horas.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Encerrar",
+          style: "destructive",
+          onPress: async () => {
+            set(true);
+            try {
+              await api.revoke(id);
+              await reload();
+            } catch {
+              Alert.alert("Não foi possível revogar. Atualize as sessões.");
+            } finally {
+              set(false);
+            }
+          },
+        },
+      ],
+    );
+  }
+  return (
+    <Card>
+      <Text style={styles.section}>Sessões da conta</Text>
+      {error && <ErrorBox message={error} onRetry={() => void reload()} />}
+      {data?.map((d) => (
+        <View key={d.id} style={{ gap: 6 }}>
+          <Muted>
+            {d.current ? "Neste dispositivo" : d.device} ·{" "}
+            {new Date(d.issued).toLocaleString("pt-BR")}
+          </Muted>
+          {!d.current && (
+            <Button
+              label="Encerrar sessão"
+              variant="ghost"
+              disabled={busy || loading}
+              onPress={() => confirm(d.id)}
+            />
+          )}
+        </View>
+      ))}
+      <Button
+        variant="ghost"
+        label={loading ? "Consultando…" : "Atualizar sessões"}
+        disabled={busy || loading}
+        onPress={() => void reload()}
+      />
+    </Card>
+  );
+}
 export function SettingsScreen() {
   const { me, queue, signOut, switchUnit } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -32,7 +97,10 @@ export function SettingsScreen() {
     try {
       await switchUnit(member);
     } catch (e) {
-      Alert.alert("Não foi possível trocar", e instanceof ApiError ? e.message : "Tente de novo.");
+      Alert.alert(
+        "Não foi possível trocar",
+        e instanceof ApiError ? e.message : "Tente de novo.",
+      );
     } finally {
       setBusy(false);
     }
@@ -57,7 +125,10 @@ export function SettingsScreen() {
       <Card>
         <Text style={styles.section}>Conta</Text>
         <RowLine label="Nome" value={me?.name ?? "—"} />
-        <RowLine label="Perfil" value={roleLabel[me?.role ?? ""] ?? me?.role ?? "—"} />
+        <RowLine
+          label="Perfil"
+          value={roleLabel[me?.role ?? ""] ?? me?.role ?? "—"}
+        />
         <RowLine label="Empresa" value={me?.org ?? "—"} />
         <RowLine label="Unidade atual" value={me?.unit ?? "—"} />
         <RowLine
@@ -86,10 +157,11 @@ export function SettingsScreen() {
         <RowLine label="Versão" value="0.1.0" />
         <RowLine label="Servidor" value={API_URL.replace(/^https?:\/\//, "")} />
         <Muted>
-          App operacional de frotas e pneus. Cadastros, custos e relatórios completos ficam no
-          Syswork web.
+          App operacional de frotas e pneus. Cadastros, custos e relatórios
+          completos ficam no Syswork web.
         </Muted>
       </Card>
+      <Devices />
       <Button label="Sair" variant="danger" onPress={confirmSignOut} />
     </ScrollView>
   );

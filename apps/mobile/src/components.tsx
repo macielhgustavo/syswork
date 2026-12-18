@@ -1,6 +1,7 @@
 import React from "react";
 import {
-  ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -36,6 +37,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -45,7 +47,12 @@ export function Button({
         (pressed || disabled) && { opacity: 0.6 },
       ]}
     >
-      <Text style={[styles.buttonText, variant === "ghost" && { color: colors.text }]}>
+      <Text
+        style={[
+          styles.buttonText,
+          variant === "ghost" && { color: colors.text },
+        ]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -58,6 +65,7 @@ export function Field(props: TextInputProps & { label: string }) {
     <View style={{ gap: 6 }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         {...rest}
         style={styles.input}
@@ -67,9 +75,44 @@ export function Field(props: TextInputProps & { label: string }) {
 }
 
 export function Loading({ label = "Carregando…" }: { label?: string }) {
+  const opacity = React.useRef(new Animated.Value(1)).current;
+  React.useEffect(() => {
+    let live = true;
+    const loop = Animated.loop(
+      Animated.sequence(
+        [0.4, 1].map((toValue) =>
+          Animated.timing(opacity, {
+            toValue,
+            duration: 620,
+            useNativeDriver: true,
+            isInteraction: false,
+          }),
+        ),
+      ),
+    );
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (live && !reduce) loop.start();
+    });
+    return () => {
+      live = false;
+      loop.stop();
+    };
+  }, [opacity]);
   return (
-    <View style={styles.center}>
-      <ActivityIndicator color={colors.emeraldDark} size="large" />
+    <View style={styles.center} accessibilityLiveRegion="polite">
+      <Animated.View style={{ width: "80%", gap: 9, opacity }}>
+        {[100, 68, 83].map((n) => (
+          <View
+            key={n}
+            style={{
+              height: 14,
+              width: `${n}%`,
+              backgroundColor: colors.border,
+              borderRadius: 5,
+            }}
+          />
+        ))}
+      </Animated.View>
       <Muted>{label}</Muted>
     </View>
   );
@@ -84,11 +127,21 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorBox({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
   return (
     <Card>
-      <Text style={{ color: colors.danger, fontFamily: font.medium }}>{message}</Text>
-      {onRetry ? <Button label="Tentar de novo" variant="ghost" onPress={onRetry} /> : null}
+      <Text style={{ color: colors.danger, fontFamily: font.medium }}>
+        {message}
+      </Text>
+      {onRetry ? (
+        <Button label="Tentar de novo" variant="ghost" onPress={onRetry} />
+      ) : null}
     </Card>
   );
 }
@@ -108,7 +161,9 @@ export function Chip({
       onPress={onPress}
       style={[styles.chip, active && styles.chipActive]}
     >
-      <Text style={[styles.chipText, active && { color: "#fff" }]}>{label}</Text>
+      <Text style={[styles.chipText, active && { color: "#fff" }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -151,11 +206,26 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
-  buttonGhost: { backgroundColor: "transparent", borderColor: colors.border, borderWidth: 1 },
+  buttonGhost: {
+    backgroundColor: "transparent",
+    borderColor: colors.border,
+    borderWidth: 1,
+  },
   buttonDanger: { backgroundColor: "#B42318" },
   buttonText: { fontFamily: font.bold, fontSize: 16, color: "#fff" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
-  emptyTitle: { fontFamily: font.bold, fontSize: 17, color: colors.text, textAlign: "center" },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    padding: 24,
+  },
+  emptyTitle: {
+    fontFamily: font.bold,
+    fontSize: 17,
+    color: colors.text,
+    textAlign: "center",
+  },
   chip: {
     borderColor: colors.border,
     borderWidth: 1,
@@ -167,5 +237,11 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: "#095F9F", borderColor: colors.emeraldDark },
   chipText: { fontFamily: font.medium, fontSize: 14, color: colors.text },
   rowLine: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  rowValue: { fontFamily: font.medium, fontSize: 14, color: colors.text, flexShrink: 1, textAlign: "right" },
+  rowValue: {
+    fontFamily: font.medium,
+    fontSize: 14,
+    color: colors.text,
+    flexShrink: 1,
+    textAlign: "right",
+  },
 });

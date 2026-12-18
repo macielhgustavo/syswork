@@ -1,6 +1,11 @@
 import type { Me } from "./types";
 import { can } from "../../../packages/domain";
-export type Grant = { me: Me; checked: number; origin: string };
+export type Grant = {
+  me: Me;
+  checked: number;
+  rotated?: number;
+  origin: string;
+};
 export function validGrant(
   g: Grant | null,
   member: string | null,

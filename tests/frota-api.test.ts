@@ -1420,3 +1420,33 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  await ok(staff,path+"/logout","POST",{})
  await fail(staff,path,401)
 })
+
+test("App: sessão separada, QR por empresa, rotação concorrente e revogação",async()=>{
+ async function native(path:string, token?:string, body?:object){
+ return fetch(url+path,{method:body?"POST":"GET",headers:{
+ "x-syswork-request":"1","x-syswork-native":"1","content-type":"application/json",
+ ...(token?{authorization:"Bearer "+token}:{})
+ },body:body?JSON.stringify(body):undefined});
+ }
+ const r=await native("login",undefined,{email:"gestor@rotaazul.example",password:process.env.DEMO_PASSWORD});
+ assert.ok(r.ok);
+ assert.equal(r.headers.get("set-cookie"),null);
+ const {accessToken}=await r.json();
+ assert.match(accessToken,/^[0-9a-f]{64}$/);
+ assert.equal((await request("sw_session="+accessToken,"me")).status,401);
+ assert.equal((await native("me",manager.split("=")[1])).status,401);
+ const me=await (await native("me",accessToken)).json();
+ assert.equal(me.member,(await ok(manager,"me")).member);
+ const foreign=(await ok(other,"frota/tires")).rows[0];
+ assert.equal((await native("frota/tires/"+foreign.id,accessToken)).status,404);
+ const local=(await ok(manager,"frota/tires")).rows[0];
+ assert.equal((await native("frota/tires/"+local.id,accessToken)).status,200);
+ const rotated=await Promise.all([1,2].map(()=>native("switch",accessToken,{member:me.member})));
+ assert.deepEqual(rotated.map(x=>x.status).sort(),[201,401]);
+ const next=(await rotated.find(x=>x.ok)!.json()).accessToken;
+ assert.notEqual(next,accessToken);
+ assert.equal((await native("me",accessToken)).status,401);
+ assert.ok((await native("me",next)).ok);
+ assert.ok((await native("logout",next,{})).ok);
+ assert.equal((await native("me",next)).status,401);
+});

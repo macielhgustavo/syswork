@@ -11,11 +11,11 @@ import {
   NavigationContainer,
   DarkTheme,
   DefaultTheme,
+  type NavigatorScreenParams,
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
-import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./src/auth";
 import { Loading } from "./src/components";
@@ -30,8 +30,17 @@ import {
 } from "./src/screens/Tires";
 import { VehicleDetailScreen, VehiclesScreen } from "./src/screens/Vehicles";
 import { colors, font, dark } from "./src/theme";
+import { PatioIcon, type PatioGlyph } from "./src/PatioIcon";
 
-const Tab = createBottomTabNavigator();
+export type PatioTabs = {
+  Inicio: undefined;
+  Campo: undefined;
+  Veiculos: NavigatorScreenParams<VehicleParams> | undefined;
+  Pneus: NavigatorScreenParams<TireParams> | undefined;
+  Sincronizar: undefined;
+  Ajustes: undefined;
+};
+const Tab = createBottomTabNavigator<PatioTabs>();
 type VehicleParams = {
   Vehicles: undefined;
   VehicleDetail: { id: string; plate: string };
@@ -45,6 +54,7 @@ type TireParams = {
 const TireStack = createNativeStackNavigator<TireParams>();
 
 const stackOptions = {
+  animation:"slide_from_right" as const,
   headerStyle: { backgroundColor: colors.petrol },
   headerTintColor: "#fff",
   headerTitleStyle: { fontFamily: font.bold },
@@ -57,7 +67,7 @@ function VehiclesTab() {
       <VehicleStack.Screen
         name="Vehicles"
         component={VehiclesScreen}
-        options={{ headerShown: false }}
+        options={{ title: "Veículos" }}
       />
       <VehicleStack.Screen
         name="VehicleDetail"
@@ -76,7 +86,7 @@ function TiresTab() {
       <TireStack.Screen
         name="Tires"
         component={TiresScreen}
-        options={{ headerShown: false }}
+        options={{ title:"Pneus" }}
       />
       <TireStack.Screen
         name="TireDetail"
@@ -94,10 +104,8 @@ function TiresTab() {
   );
 }
 
-function tabIcon(glyph: string) {
-  return ({ color }: { color: string }) => (
-    <Text style={{ color, fontSize: 20, fontFamily: font.bold }}>{glyph}</Text>
-  );
+function tabIcon(name: PatioGlyph) {
+  return ({ color }: { color: string }) => <PatioIcon name={name} color={color} size={21} />;
 }
 
 function Root() {
@@ -117,25 +125,20 @@ function Root() {
           headerTitleStyle: { fontFamily: font.bold },
           tabBarActiveTintColor: colors.emeraldDark,
           tabBarInactiveTintColor: colors.muted,
-          tabBarLabelStyle: { fontFamily: font.medium, fontSize: 12 },
+          tabBarLabelStyle: { fontFamily: font.medium, fontSize: 10 },
+          tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+          tabBarLabelPosition: "below-icon",
         }}
       >
-        {["admin", "gestor_frota", "motorista"].includes(me.role) && (
-          <Tab.Screen
-            name="Campo"
-            component={FieldScreen}
-            options={{ title: "Inspeções", tabBarIcon: tabIcon("✓") }}
-          />
-        )}
         {me.role !== "motorista" && (
           <>
             <Tab.Screen
               name="Inicio"
               component={HomeScreen}
               options={{
-                title: "Visão geral",
+                title: "Pátio",
                 tabBarLabel: "Início",
-                tabBarIcon: tabIcon("⌂"),
+                tabBarIcon: tabIcon("home"),
               }}
             />
             <Tab.Screen
@@ -144,7 +147,7 @@ function Root() {
               options={{
                 headerShown: false,
                 tabBarLabel: "Veículos",
-                tabBarIcon: tabIcon("▦"),
+                tabBarIcon: tabIcon("vehicle"),
               }}
             />
             <Tab.Screen
@@ -153,10 +156,17 @@ function Root() {
               options={{
                 headerShown: false,
                 tabBarLabel: "Pneus",
-                tabBarIcon: tabIcon("◎"),
+                tabBarIcon: tabIcon("tire"),
               }}
             />
           </>
+        )}
+        {["admin", "gestor_frota", "motorista"].includes(me.role) && (
+          <Tab.Screen
+            name="Campo"
+            component={FieldScreen}
+            options={{ title: "Inspeções", tabBarIcon: tabIcon("inspection") }}
+          />
         )}
         {(can(me.role, "inspect") || me.role === "motorista") && (
           <Tab.Screen
@@ -164,8 +174,9 @@ function Root() {
             component={SyncScreen}
             options={{
               title: "Sincronização",
-              tabBarLabel: "Sincronizar",
-              tabBarIcon: tabIcon("⇄"),
+              tabBarLabel: "Envios",
+              tabBarAccessibilityLabel: "Sincronização",
+              tabBarIcon: tabIcon("sync"),
               tabBarBadge: queue.length > 0 ? queue.length : undefined,
             }}
           />
@@ -176,7 +187,7 @@ function Root() {
           options={{
             title: "Configurações",
             tabBarLabel: "Ajustes",
-            tabBarIcon: tabIcon("⚙"),
+            tabBarIcon: tabIcon("settings"),
           }}
         />
       </Tab.Navigator>

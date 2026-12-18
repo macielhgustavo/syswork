@@ -1,20 +1,57 @@
 name: Android APK de teste
 on:
+  pull_request:
+    branches: ["integration/bloco-05-1"]
+    paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   push:
     branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
-    paths: ["apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
+    paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
+  entradas:
+    if: github.event_name != 'pull_request' || (github.head_ref == 'integration/bloco-05-2' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      origem: ${{ steps.reuse.outputs.origem }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Procurar compilação da mesma PR com fontes idênticas
+        id: reuse
+        if: github.head_ref == 'integration/bloco-05-2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Um ajuste no teste do emulador não exige recompilar os dois APKs.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$GITHUB_HEAD_REF&event=pull_request&per_page=40" \
+            --jq '.workflow_runs[] | select(.path==".github/workflows/android-apk.yml" and .head_repository.full_name==.repository.full_name) | [.id,.head_sha,.pull_requests[0].number] | @tsv' >/tmp/runs || exit 0
+          while read -r id sha number; do
+            [[ ( "$number" == "$PR" || -z "$number" ) && "$id" != "$GITHUB_RUN_ID" ]] || continue
+            git merge-base --is-ancestor "$sha" HEAD || continue
+            git diff --quiet "$sha" HEAD -- apps packages package.json package-lock.json tsconfig.json || continue
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired==false) | .name') || continue
+            if grep -qx syswork-preview-apk <<<"$names" && grep -qx referencia-visual-51 <<<"$names"; then
+              echo "origem=$id" >>"$GITHUB_OUTPUT"
+              break
+            fi
+          done </tmp/runs
   apk:
+    needs: entradas
+    if: needs.entradas.outputs.origem == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       CI: "true"
-      EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
+      EXPO_PUBLIC_API_URL: ${{ ((github.head_ref || github.ref_name) == 'integration/bloco-05-2' || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -67,3 +104,106 @@ jobs:
           name: syswork-preview-apk
           path: artifacts/syswork-preview.apk
           if-no-files-found: error
+      - name: Verificar manifesto e endereço de homologação
+        if: (github.head_ref || github.ref_name) == 'integration/bloco-05-2'
+        run: |
+          grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
+          unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
+          grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
+      - name: Preparar comparação visual com as telas do Bloco 5.1
+        if: github.head_ref == 'integration/bloco-05-2'
+        run: |
+          # Apenas no runner descartável, depois de guardar o APK final.
+          git archive 417592f6f3615552885ae4b18198178973cbc5c5 apps/mobile/App.tsx apps/mobile/src | tar -x
+          cd apps/mobile/android
+          ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../../artifacts/comparacao.apk
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'integration/bloco-05-2'
+        with:
+          name: referencia-visual-51
+          path: artifacts/comparacao.apk
+          retention-days: 1
+  emulador:
+    needs: [entradas, apk]
+    if: always() && !cancelled() && github.head_ref == 'integration/bloco-05-2' && needs.entradas.result == 'success' && (needs.apk.result == 'success' || needs.entradas.outputs.origem != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.entradas.outputs.origem || github.run_id }}
+          merge-multiple: true
+      - name: Inicializar Android e PostgreSQL descartáveis
+        run: |
+          set -eu
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$image" "emulator" >/dev/null
+          echo no | avdmanager create avd -n campo -k "$image" -d pixel_5
+          if [ ! -f "$ANDROID_AVD_HOME/campo.ini" ]; then
+            file=$(find "$HOME" "$RUNNER_TEMP" -name campo.ini -print -quit)
+            test -n "$file"
+            export ANDROID_AVD_HOME="$(dirname "$file")"
+          fi
+          config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/campo.ini")/config.ini
+          sed -i '/^hw.keyboard *[=]/d' "$config"
+          echo "hw.keyboard=yes" >>"$config"
+          emulator -list-avds | grep -x campo
+          adb start-server
+          emulator -accel-check
+          emulator -avd campo -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back emulated -camera-front none -memory 2048 -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          npm ci
+          npm run env:init
+          docker compose up -d --wait
+          npm run db:generate && npm run db:migrate && npm run db:seed
+          node --env-file=.env --import tsx apps/api/src/main.ts >/tmp/api.log 2>&1 &
+          for i in {1..100}; do
+            kill -0 "$emu" || { tail -60 /tmp/emulator.log; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 /tmp/emulator.log; exit 1; }
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell wm density 380
+          adb shell input keyevent 82
+          adb shell settings put secure autofill_service null
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+          adb reverse tcp:3000 tcp:3101
+          curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:3101/api/v1/health
+          for version in depois antes; do
+            apk=syswork-preview
+            if [ "$version" = antes ]; then apk=comparacao; fi
+            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$signer" verify --print-certs "artifacts/$apk.apk"
+            sha256sum "artifacts/$apk.apk"
+            adb install "artifacts/$apk.apk"
+            adb shell am start -W -n br.com.syswork.homolog/.MainActivity
+            python3 scripts/android-smoke.py "$version" || {
+              adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | sed -E 's/[a-f0-9]{32,}/[oculto]/g' | tail -40
+              exit 1
+            }
+            # Remover exclusivamente a instalação de teste no AVD desta execução.
+            adb uninstall br.com.syswork.homolog
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-capturas
+          path: captures/
+          if-no-files-found: warn

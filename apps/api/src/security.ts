@@ -49,7 +49,12 @@ export type Actor = Scope & {
   expires_at: Date;
   correlation: string;
 };
+export const nativeToken = (req: Request) =>
+  /^Bearer ([a-f0-9]{64})$/.exec(req.get("authorization") || "")?.[1];
 export const sessionHash = (req: Request) =>
+  req.get("authorization") || req.get("x-syswork-native") === "1"
+    ? digest("native:" + (nativeToken(req) || "invalid"))
+    :
   digest(
     (req.headers.cookie || "").match(
       /(?:^|;\s*)sw_session=([a-f0-9]{64})(?:;|$)/,
@@ -66,13 +71,23 @@ const cookieOptions = () => ({
 export function clearCookie(res: Response) {
   res.clearCookie("sw_session", cookieOptions());
 }
-export async function issueSession(db: Db, member: string, res: Response) {
+export async function issueSession(db: Db, member: string, res: Response, native = false, issued?: Date) {
   const raw = randomBytes(32).toString("hex");
+  if (native) {
+    await db.query(
+      `insert into sessions(token,member,issued,expires_at,device)
+       values($1,$2,coalesce($3,now()),least(now()+interval '5 hours',coalesce($3,now())+interval '8 hours'),$4)`,
+      [digest("native:"+raw), member, issued, "App · " + (res.req.get("user-agent")||"Syswork").slice(0,120)]
+    );
+    res.setHeader("Cache-Control","no-store");
+    return {ok:true,accessToken:raw};
+  }
   await db.query(
     "insert into sessions(token,member,expires_at,device) values($1,$2,now()+interval '8 hours',$3)",
     [digest(raw), member, (res.req.get("user-agent")||"Não identificado").slice(0,140)],
   );
   res.cookie("sw_session", raw, { ...cookieOptions(), maxAge: 8 * 3600000 });
+  return {ok:true};
 }
 export async function scoped<T>(
   req: Request,
@@ -81,7 +96,7 @@ export async function scoped<T>(
   return transaction(async (db) => {
     const a = (
       await db.query<Actor>(
-        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,s.expires_at
+        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,least(s.expires_at,(select trial_end from subscriptions where tenant=o.id and status='avaliacao')) expires_at
  from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
  where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
         [sessionHash(req)],

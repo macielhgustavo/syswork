@@ -30,6 +30,7 @@ export type QueueItem = {
 };
 
 type Store = {
+  commit?(entries: [string, string][]): Promise<void>;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
 };
@@ -116,13 +117,26 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
     if (backup === null) throw Error("Fila indisponível.");
     return { slot, items: decode(backup, member) };
   }
-  function change(member: string, update: (items: QueueItem[]) => QueueItem[]) {
+  function change(
+    member: string,
+    update: (items: QueueItem[]) => QueueItem[],
+    draft?: string,
+  ) {
     return serial(member, async () => {
       const { slot, items } = await read(member);
       const next = slot === "0" ? "1" : "0";
       const k = key(member);
       const raw = JSON.stringify({ member, items: update(items) });
       const result = decode(raw, member);
+      if (store.commit) {
+        await store.commit([
+          [k + "." + next, raw],
+          [k + "." + next + ".copy", raw],
+          [k, next],
+          ...(draft ? [[draft, "null"] as [string, string]] : []),
+        ]);
+        return result;
+      }
       if (slot === null && !items.length) await store.setItem(k, "[]");
       await store.setItem(k + "." + next, raw);
       await store.setItem(k + "." + next + ".copy", raw);
@@ -185,7 +199,10 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
     enqueue: (
       m: string,
       item: Omit<QueueItem, "mutationId" | "observedAt" | "attempts">,
+      draft?: string,
     ) => {
+      if (draft && (!draft.startsWith("syswork.draft.") || !store.commit))
+        throw Error("Rascunho inválido.");
       const entry = {
         ...item,
         mutationId: uuid(),
@@ -193,28 +210,32 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         attempts: 0,
       };
       payload(entry);
-      return change(m, (items) => {
-        if (
-          entry.kind === "fuel" &&
-          items.some(
-            (i) =>
-              i.kind === "fuel" &&
-              i.supplier?.trim().toLowerCase() ===
-                entry.supplier?.trim().toLowerCase() &&
-              i.receipt?.trim().toLowerCase() ===
-                entry.receipt?.trim().toLowerCase(),
+      return change(
+        m,
+        (items) => {
+          if (
+            entry.kind === "fuel" &&
+            items.some(
+              (i) =>
+                i.kind === "fuel" &&
+                i.supplier?.trim().toLowerCase() ===
+                  entry.supplier?.trim().toLowerCase() &&
+                i.receipt?.trim().toLowerCase() ===
+                  entry.receipt?.trim().toLowerCase(),
+            )
           )
-        )
-          throw Error("Comprovante já está na fila.");
-        if (
-          entry.kind === "check" &&
-          items.some(
-            (i) => i.shift === entry.shift && i.template === entry.template,
+            throw Error("Comprovante já está na fila.");
+          if (
+            entry.kind === "check" &&
+            items.some(
+              (i) => i.shift === entry.shift && i.template === entry.template,
+            )
           )
-        )
-          throw Error("Inspeção já está na fila.");
-        return [...items, entry];
-      });
+            throw Error("Inspeção já está na fila.");
+          return [...items, entry];
+        },
+        draft,
+      );
     },
     async removeFromQueue(m: string, id: string) {
       if (flights.has(m)) throw Error("Aguarde a sincronização.");
