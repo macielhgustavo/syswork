@@ -32,6 +32,13 @@ def find(label, field=None, tab=False):
                 return node
         if field is not None and len(fields) > field:
             return fields[field]
+    print("Janela em foco:", [line for line in adb("shell","dumpsys","window").decode().splitlines() if "mCurrentFocus=" in line][:1])
+    if "root" in locals():
+        for node in root.iter("node"):
+            if node.get("class")=="android.widget.EditText":
+                print("Campo",node.get("bounds"),"tamanho",len(node.get("text","")))
+            elif node.get("class")=="android.widget.TextView" and node.get("package")=="br.com.syswork.homolog":
+                print("Rótulo",re.sub(r"[0-9a-f]{24,}","[oculto]",node.get("text",""))[:100])
     raise AssertionError("Elemento ausente: " + label)
 
 
@@ -46,20 +53,18 @@ def capture(name):
 
 
 try:
-    find("campo",1)
+    fields = [find("campo",i) for i in range(2)]
 finally:
     capture("01-login")
 password = next(line.split("=",1)[1] for line in Path(".env").read_text().splitlines() if line.startswith("DEMO_PASSWORD="))
 for i, value in enumerate(["gestor@rotaazul.example", password]):
-    tap(find("campo",i))
+    tap(fields[i])
     time.sleep(1)
-    # Não incluir o valor digitado nas exceções de subprocess.
     if subprocess.call(["adb","shell","input","text",value]):
         raise RuntimeError("Falha de digitação")
     time.sleep(1)
-    if b"mInputShown=true" in adb("shell","dumpsys","input_method"):
-        adb("shell","input","keyevent","4")
-tap(find("^Entrar$"))
+adb("shell","input","keyevent","66")
+time.sleep(3)
 find("Central de operações" if before else "Operação no pátio")
 capture("02-patio")
 tap(find("Pneus",tab=True) if before else find("Aferir pneu"))

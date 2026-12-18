@@ -157,6 +157,9 @@ jobs:
             test -n "$file"
             export ANDROID_AVD_HOME="$(dirname "$file")"
           fi
+          config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/campo.ini")/config.ini
+          sed -i '/^hw.keyboard *[=]/d' "$config"
+          echo "hw.keyboard=yes" >>"$config"
           emulator -list-avds | grep -x campo
           adb start-server
           emulator -accel-check
@@ -175,6 +178,7 @@ jobs:
           adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 /tmp/emulator.log; exit 1; }
           adb shell wm density 380
           adb shell input keyevent 82
+          adb shell settings put secure autofill_service null
           adb shell settings put secure show_ime_with_hard_keyboard 0
           adb shell settings put global animator_duration_scale 0
           adb reverse tcp:3000 tcp:3101
