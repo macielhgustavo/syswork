@@ -1,5 +1,28 @@
 # Registro de verificação
 
+## Decisão de custo por outra pessoa e IP no proxy · 17/12/2026
+
+Branch `fix/seguranca-custos-ip`, sobre `integration/bloco-05-2` (PR #9).
+
+- `019_decisao_propria.sql` troca a política `decision_write`: quem registrou o custo não decide enquanto existir outro gestor de frota ou financeiro ativo na mesma filial. Com um único aprovador, a decisão própria continua permitida.
+- `POST /frota/costs/:id/decision` responde 403 `AUTOAPROVACAO` no mesmo caso. `GET /frota/costs` devolve `decidable` e a tela de Custos mostra quem deve decidir em vez do formulário.
+- O teste de integração novo cobre API, inserção direta recusada pela política (42501), decisão por outro aprovador e repetição como conflito. Os testes existentes passaram a aprovar com outra conta.
+- O proxy do Next encaminha `x-forwarded-for` real ao Nest. Sem ele o limite de login por IP cairia no endereço local e valeria para todos.
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose):
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 85 operações |
+| `npm run test:unit` | Aprovados, incluindo geometria do mapa e fila móvel |
+| `npm test` | 93 de 95. As duas falhas são `spawnSync pdftotext ENOENT` (ferramenta ausente neste Windows), fora das alterações |
+| `npm run test:e2e` | 18 de 18 |
+| `npm run db:restore-drill` | Restaurado e verificado, 19 versões de schema |
+| `npm audit --omit=dev` | 6 moderadas em `expo`, `react-native-svg` e dependências transitivas do app nativo (já presentes no topo da pilha) |
+
+A checagem no CI Linux com `pdftotext` e o mesmo SHA continua sendo a referência de aceite.
+
 ## F1.2 · Validação local de 14/12/2026 UTC
 
 Antes das alterações, a branch `feat/f1-2-piloto` apontava para `30447a3de3756c4dbd8d1be9151ca878fc1fa83d`, com [CI aprovado](https://github.com/macielhgustavo/syswork/actions/runs/49193472246). A main apontava para `3b8c6de`. A validação abaixo ocorreu antes do envio ao GitHub. A instalação publicada e seu banco ficaram fora do ensaio local. Acompanhe o [CI da F1.2](https://github.com/macielhgustavo/syswork/actions/runs/49282519380) e o [CI da main](https://github.com/macielhgustavo/syswork/actions/workflows/ci.yml?query=branch%3Amain) separadamente.

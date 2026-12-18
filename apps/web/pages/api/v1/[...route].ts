@@ -28,10 +28,13 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
     "content-type",
     "x-syswork-request",
     "x-syswork-member",
+    "x-forwarded-for",
   ]) {
     const value = req.headers[key];
     if (typeof value === "string") headers[key] = value;
   }
+  // Sem o IP real, o limite de login do Nest cairia no endereço local e valeria para todos.
+  headers["x-forwarded-for"] ??= req.socket.remoteAddress || "127.0.0.1";
   const upstream = request(
     {
       hostname: "127.0.0.1",
