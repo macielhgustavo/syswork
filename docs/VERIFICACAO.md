@@ -1,5 +1,30 @@
 # Registro de verificação
 
+## Estorno de decisões de custo e rateio por posição · 19/12/2026
+
+Integrado à linha candidata 5.4 (`0.1.0-rc.2`) sobre `020_demonstracoes.sql`, com as migrações `021_estorno_decisao.sql`, `022_rateio_posicao.sql`, `023_estorno_concorrencia.sql` e `024_decisao_movimento_indice.sql` aplicadas em sequência.
+
+- A 021 mantém `tire_cost_decisions` sem atualização nem remoção para o runtime e cria `tire_cost_reversals` append-only, com motivo de 5 a 300 caracteres, decisão única, FKs compostas, RLS `reversal_write` equivalente à regra de decisão própria da 019 e grants apenas de leitura e inserção.
+- Um trigger impede duas decisões ativas no mesmo movimento (`23505`, `tire_cost_decision_active`). A 023 substitui a função do trigger para adquirir um lock consultivo transacional por movimento antes da verificação, serializando inserções diretas concorrentes; a segunda só verifica depois do commit da primeira. `tire_cost_current` expõe apenas decisões não estornadas; `fleet_life_totals`, `bi_lives`, totais, CPK, rateio e o alerta de custo pendente passam a ler essa view. Estornar uma decisão aprovada ou rejeitada devolve o movimento à pendência e permite nova decisão sem apagar o histórico. A 024 restaura o índice `tire_cost_decisions(tenant,branch,movement)`, removido com a restrição única na 021, para manter indexadas a view `tire_cost_current` e a trilha de custos sem impedir decisões sucessivas.
+- `POST /api/v1/frota/costs/{id}/reversal` recebe `mutationId` e `reason`, bloqueia a vida, exige decisão ativa, recusa quem registrou o custo enquanto houver outro gestor ou financeiro ativo (`403 AUTOAPROVACAO`), registra auditoria `custo.estorno` e devolve `{ id, movement }`. Replay é idempotente, `mutationId` divergente retorna 409, duas tentativas concorrentes resultam em uma criação e um conflito. `GET /frota/costs` e o detalhe do pneu exibem a trilha do estorno.
+- A 022 cria `bi_position_allocations` e o relatório `attribution` ("Rateio por posição"). Cada segmento confirmado de uma vida elegível distribui km e centavos entre as posições ocupadas: usa diferenças de hodômetro quando todas as marcas do rodízio em solo são válidas e não decrescentes; sem essas marcas, usa o tempo de permanência em cada posição ou pesos iguais se todas as durações forem zero. Maiores restos distribuem km e centavos conservando os totais do segmento e da vida. A coluna Fonte indica `Hodômetro` ou `Tempo`. O ramo de durações zeradas permanece defensivo: os segmentos comprovados exigem `first_at < at`, então um segmento com mais de uma posição tem duração positiva.
+- Testes de integração novos cobrem: estorno por financeiro com replay, conflito, auditoria, decisão original intacta, trilha, detalhe, totais financeiros, alocação, CPK, alerta pendente e nova aprovação; estorno de decisão rejeitada; bloqueio de autoestorno na API e por inserção direta sob RLS (`42501`); custo pendente sem estorno (`409`); corrida concorrente entre duas decisões diretas no banco, com bloqueio observado e `23505` na perdedora; e isolamento entre empresas. O rateio por posição cobre hodômetro válido (400/600 km e 4000/6001 centavos de 10001) e ausência de marca com fallback por tempo, conferindo os restos com a precisão de microssegundos do banco e a conservação dos totais. O E2E percorre estorno na tela de Custos, a trilha exibida e a nova decisão.
+- O ensaio de restauração compara `tire_cost_reversals` e inclui um estorno sintético cujo custo não aumenta o saldo aprovado (`sample.approved + 1500`).
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose):
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 86 operações |
+| `npm run test:unit` | 32 de 32 |
+| `npm test` | 96 de 98. As duas falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:191` e `tests/api.test.ts:687` (ferramenta ausente neste Windows), fora das alterações |
+| `npm run test:e2e` | 18 de 18 |
+| `npm run db:restore-drill` | Restaurado e verificado, 23 versões de schema |
+| `npm audit --omit=dev` | 6 moderadas em `expo`, `react-native-svg` e dependências transitivas do app nativo (já presentes no topo da pilha) |
+
+A checagem no CI Linux com `pdftotext` e o mesmo SHA continua sendo a referência de aceite.
+
 ## Decisão de custo por outra pessoa e IP no proxy · 17/12/2026
 
 Branch `fix/seguranca-custos-ip`, sobre `integration/bloco-05-2` (PR #9).

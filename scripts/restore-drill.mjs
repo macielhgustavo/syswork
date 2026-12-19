@@ -73,6 +73,7 @@ async function fingerprint(db) {
     "tire_lives",
     "tire_movements",
     "tire_cost_decisions",
+    "tire_cost_reversals",
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
@@ -194,6 +195,20 @@ try {
        )
        insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
        select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement`,
+      [tenant, branch, tire, life, actor],
+    );
+    await source.query(
+      `with movement as (
+         insert into tire_movements(tenant,branch,tire,life,actor,type,cost_cents)
+         values($1,$2,$3,$4,$5,'conserto',700) returning *
+       ), decision as (
+         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
+         select tenant,branch,id,actor,'aprovado','Ensaio de estorno' from movement returning *
+       ), reversal as (
+         insert into tire_cost_reversals(tenant,branch,movement,decision,actor,reason)
+         select tenant,branch,movement,id,actor,'Estorno do ensaio sintético' from decision returning id
+       )
+       select count(*) from reversal`,
       [tenant, branch, tire, life, actor],
     );
     await source.query(

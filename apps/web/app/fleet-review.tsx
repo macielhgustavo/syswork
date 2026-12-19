@@ -14,6 +14,16 @@ import {
 } from "./fleet-shared";
 import { message } from "../lib/model";
 
+type CostReversal = {
+  id: string;
+  decision: "aprovado" | "rejeitado";
+  note: string;
+  reviewer: string;
+  decided_at: string;
+  reason: string;
+  actor: string;
+  at: string;
+};
 type Cost = {
   id: string;
   tire: string;
@@ -28,6 +38,7 @@ type Cost = {
   reviewer?: string;
   note?: string;
   decidable: boolean;
+  reversals?: CostReversal[];
 };
 export function Costs() {
   const { me, online } = useWork();
@@ -68,6 +79,42 @@ export function Costs() {
                 {c.note} · {c.reviewer} · {dateTime(c.decided_at, me.timezone)}
               </p>
             )}
+            {(c.reversals ?? []).map((r) => (
+              <p key={r.id}>
+                Estorno: {r.reason} · {r.actor} ·{" "}
+                {dateTime(r.at, me.timezone)} · Decisão anterior: {r.decision}{" "}
+                por {r.reviewer} em {dateTime(r.decided_at, me.timezone)} ·{" "}
+                {r.note}
+              </p>
+            ))}
+            {online &&
+              can(me.role, "fleet_decide") &&
+              (c.state === "aprovado" || c.state === "rejeitado") &&
+              (c.decidable ? (
+                <Action
+                  label="Estornar decisão"
+                  success="Decisão estornada. O custo voltou para pendência."
+                  build={(d) => ({
+                    path: "frota/costs/" + c.id + "/reversal",
+                    body: { reason: value(d, "reason") },
+                  })}
+                >
+                  <label>
+                    Motivo do estorno
+                    <input
+                      name="reason"
+                      required
+                      minLength={5}
+                      maxLength={300}
+                    />
+                  </label>
+                </Action>
+              ) : (
+                <p>
+                  Você registrou este custo. Outro gestor ou o financeiro precisa
+                  decidir.
+                </p>
+              ))}
             {online &&
               can(me.role, "fleet_decide") &&
               c.state === "pendente" &&
