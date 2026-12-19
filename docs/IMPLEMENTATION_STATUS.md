@@ -153,3 +153,7 @@ A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implement
 ## Bloco 5.3 · Revisão visual e comercial
 
 Consulte [site, fontes, limites e roteiro de teste](SITE-5-3.md). Acesso em /site e /site/contato. A homologação física do aplicativo continua pendente.
+
+## Integração 0.1.0-rc.2 · release
+
+A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` à linha 5.4, com as migrations `020_demonstracoes.sql` a `024_decisao_movimento_indice.sql`, 88 operações OpenAPI, estorno append-only de decisões de custo e relatório `attribution` (Rateio por posição). Consulte [verificação](VERIFICACAO.md) e [processo de release](runbooks/release.md). A promoção para `main`, tag e produção permanecem BLOCKED até CI do mesmo SHA, autorização explícita e aceite externo.

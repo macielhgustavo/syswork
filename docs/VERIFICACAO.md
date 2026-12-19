@@ -11,17 +11,18 @@ Integrado à linha candidata 5.4 (`0.1.0-rc.2`) sobre `020_demonstracoes.sql`, c
 - Testes de integração novos cobrem: estorno por financeiro com replay, conflito, auditoria, decisão original intacta, trilha, detalhe, totais financeiros, alocação, CPK, alerta pendente e nova aprovação; estorno de decisão rejeitada; bloqueio de autoestorno na API e por inserção direta sob RLS (`42501`); custo pendente sem estorno (`409`); corrida concorrente entre duas decisões diretas no banco, com bloqueio observado e `23505` na perdedora; e isolamento entre empresas. O rateio por posição cobre hodômetro válido (400/600 km e 4000/6001 centavos de 10001) e ausência de marca com fallback por tempo, conferindo os restos com a precisão de microssegundos do banco e a conservação dos totais. O E2E percorre estorno na tela de Custos, a trilha exibida e a nova decisão.
 - O ensaio de restauração compara `tire_cost_reversals` e inclui um estorno sintético cujo custo não aumenta o saldo aprovado (`sample.approved + 1500`).
 
-Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose):
+Resultados locais da integração em `release/0.1.0-rc.2` (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 24 migrations aplicadas em banco limpo:
 
 | Comando | Resultado |
 |---|---|
 | `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
-| `npm run api:spec:check` | 86 operações |
-| `npm run test:unit` | 32 de 32 |
-| `npm test` | 96 de 98. As duas falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:191` e `tests/api.test.ts:687` (ferramenta ausente neste Windows), fora das alterações |
-| `npm run test:e2e` | 18 de 18 |
-| `npm run db:restore-drill` | Restaurado e verificado, 23 versões de schema |
-| `npm audit --omit=dev` | 6 moderadas em `expo`, `react-native-svg` e dependências transitivas do app nativo (já presentes no topo da pilha) |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 99 de 105. Todas as mensagens de erro registradas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1502` e `tests/jornada.ts:264` (ferramenta ausente neste Windows), sem falha de asserção; o contador inclui subtestes ligados ao mesmo erro |
+| `npm run test:e2e` | 21 de 21 na repetição. A primeira execução teve duas esperas de carregamento de 10 s em `tests/browser/supplies.spec.ts`, sem erro de asserção, e não se repetiu |
+| `npm run test:vercel` | 21 de 21, incluindo API incorporada, 503 com correlação sem variáveis, origem recusada e cron autorizado |
+| `npm run db:restore-drill` | Restaurado e verificado, 24 versões de schema, incluindo `tire_cost_reversals` |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
 
 A checagem no CI Linux com `pdftotext` e o mesmo SHA continua sendo a referência de aceite.
 

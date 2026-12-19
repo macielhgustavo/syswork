@@ -31,17 +31,17 @@ O código do piloto está avançado e validado localmente/CI; a liberação para
   - serialização de decisões diretas concorrentes e índice por movimento;
   - testes, OpenAPI e documentação.
 
-### Ponto de integração
+### Integração executada em 19/12/2026
 
-A linha 5.4 usa `020_demonstracoes.sql`, enquanto `feat/estorno-rateio-posicao` usa `020_estorno_decisao.sql` até `023_decisao_movimento_indice.sql`. Antes do merge é necessário reconciliar a numeração das migrations, resolver conflitos em `frota.ts`, telas, testes e documentos, e repetir CI e restauração.
+A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` ao candidato `integration/bloco-05-4` no merge `469b5a2`, sem alterar `main`. As migrations foram renumeradas: `020_demonstracoes.sql` da linha 5.4, seguida de `021_estorno_decisao.sql`, `022_rateio_posicao.sql`, `023_estorno_concorrencia.sql` e `024_decisao_movimento_indice.sql`. Conflitos em API, tela de custos, proxy, testes e documentos foram resolvidos; lint, build, `api:spec:check`, testes de integração, E2E, `test:vercel` e ensaio de restauração foram repetidos e registrados em `VERIFICACAO.md`. A promoção para `main` depende de CI verde no SHA da branch e autorização explícita.
 
 ## O que falta
 
 ### 1. Integração e release
 
-- Integrar `feat/estorno-rateio-posicao` à linha 5.4 e fechar a cadeia de PRs em direção à `main`, com autorização explícita.
-- Harmonizar migrations duplicadas de prefixo `020`.
-- Definir versão, tag, processo de promoção e responsáveis de release.
+- Fechar a PR de release e promover `release/0.1.0-rc.2` para `main` com autorização explícita, após CI do mesmo SHA; encerrar ou substituir os rascunhos `#5` a `#11` pelo consolidado.
+- Aplicar o processo de release documentado em `docs/runbooks/release.md`: tag somente após o aceite, promoção gradual e aprovação nominal dos responsáveis de produto, engenharia e homologação.
+- Definir os responsáveis nominais de aprovação comercial, LGPD e operação antes de qualquer dado real.
 
 ### 2. Lacunas funcionais conhecidas
 

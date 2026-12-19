@@ -1,6 +1,8 @@
-# Syswork 0.1.0-rc.1 • bloco 5.4
+# Syswork 0.1.0-rc.2 • bloco 5.4 com estorno e rateio
 
 **Decisão em 18/12/2026 — manter em validação.** A jornada sintética fecha o ciclo da primeira aferição ao relatório e à suspensão. Faltam aceite físico, ambiente autenticado, solução para correções retroativas e decisões sobre segurança e operação. Não autorizar dados reais ou lançamento comercial. Identificador documental do candidato baseado na versão 0.1.0 do monorepo. Sem tag, publicação ou alteração da versão de protocolo.
+
+**Integração em 19/12/2026 — candidato `0.1.0-rc.2`.** A branch `release/0.1.0-rc.2` integra o estorno append-only de decisões de custo, o rateio por posição e as correções de concorrência/índice à linha 5.4. As migrations passam a ser `020_demonstracoes.sql` (5.4), `021_estorno_decisao.sql`, `022_rateio_posicao.sql`, `023_estorno_concorrencia.sql` e `024_decisao_movimento_indice.sql`. Ver [processo de release](../runbooks/release.md) e [verificação](../VERIFICACAO.md). A decisão de manter em validação permanece; `main` não foi alterada.
 
 [PR em rascunho](https://github.com/macielhgustavo/syswork/pull/11) · [Execuções por SHA](https://github.com/macielhgustavo/syswork/actions?query=branch%3Aintegration%2Fbloco-05-4) · [Prévia protegida](https://syswork-git-integration-bloco-05-4-gustavos-projects-99423559.vercel.app/site)
 
@@ -26,9 +28,9 @@ Avaliar cada dimensão por dois requisitos de mesmo valor, escolhidos pelo risco
 |---|---|---|
 | Pneus | Vida avançada sinaliza histórico parcial. A vida conhecida mantém CPK. Disputa de montagem, rodízio, estepe e rollback testados | Validada apenas localmente |
 | Operações | Checklist, ordem, manutenção, abastecimento, estoque e estornos existentes | Validada apenas localmente |
-| Financeiro | Compra aprovada por terceiro, exportações, rateio e coortes. Correção de leitura já validada e de custo de pneu permanecem lacunas | Implementada parcialmente |
+| Financeiro | Compra aprovada por terceiro, exportações, rateio, coortes e estorno append-only de decisões com trilha e auditoria. Correção retroativa de leitura e compensação formal de custo de pneu permanecem lacunas | Implementada parcialmente |
 | Plataforma | Planos, limite, importação, sessão, suporte e contato | Validada apenas localmente |
-| Intelligence | 11 relatórios, filtros selecionados e worker exercitados. Sem garantia de frequência em preview | Aguardando homologação externa |
+| Intelligence | 12 relatórios, incluindo rateio por posição, filtros selecionados e worker exercitados. Sem garantia de frequência em preview | Aguardando homologação externa |
 | Campo | Proteção de fragmentos, isolamento de legado e confirmação por UUID | Aguardando teste físico |
 | Web | Senha ao trocar modo, menu, zoom e ausência de custo aprovado | Validada apenas localmente |
 | Infraestrutura | Diagnóstico de 503 e reconciliação de todas as tabelas | Aguardando homologação externa |
@@ -46,7 +48,8 @@ Node 24.24.0, PostgreSQL 17.12 descartável com autenticação SCRAM e Chromium 
 | 3 | npm test 102/102, zero ignorados, incluindo 36 unitários. [Jornada](jornada.md) por HTTP e SQL em 2,61 s. R$ 123,45 / 1.000 km = R$ 0,12345/km. Divisão de R$ 100,01 em 50,00 e 50,01. Leitura de PDF e XLSX nos 11 relatórios |
 | 4 | [Desempenho](perf.md) 252 operações sem erro. Com 50 veículos leitura p95 65,04 ms e escrita p95 8,16 ms. Com 500 leitura p95 774,08 ms. Com 5.000 mediana 3.559,17 ms, seis leituras. [Web](visual.md) 21/21 Playwright. Navegação da landing em uma coleta 141 ms, recursos transferidos 667.672 bytes, sem inferência de percentil |
 | 5 | npm run test:vercel 21/21 em Next local, cron autorizado e recusado, origem recusada e 503 sem variáveis testados. Preview externa bloqueada por autenticação. Lint, typecheck e build web passaram localmente |
-| 6 | Banco limpo 001–020. Arquivo Git de 40ffe4f migrado e semeado em 018, atualizado e reaplicado em 020 sem alteração das contagens de 38 pneus, 18 veículos e 82 movimentos. Restore local comparou 69 tabelas incluindo contato e validou saldos. 12 constraints de legado verificadas em transação revertida. 293 ms para restaurar e conferir o clone pequeno na repetição com essas verificações, sem contar geração, transporte, detecção ou retorno do serviço |
+| 6 | Banco limpo 001-020. Arquivo Git de 40ffe4f migrado e semeado em 018, atualizado e reaplicado em 020 sem alteração das contagens de 38 pneus, 18 veículos e 82 movimentos. Restore local comparou 69 tabelas incluindo contato e validou saldos. 12 constraints de legado verificadas em transação revertida. 293 ms para restaurar e conferir o clone pequeno na repetição com essas verificações, sem contar geração, transporte, detecção ou retorno do serviço |
+| 7 | `release/0.1.0-rc.2`: banco limpo 001-024, `lint`/`build`, 88 operações, 36 unitários, `npm test` 99/105 (falhas só por `pdftotext` ausente no Windows), E2E e `test:vercel` 21/21, restore com 24 versões e `npm audit --omit=dev` sem vulnerabilidades conhecidas. Ver [verificação](../VERIFICACAO.md) |
 
 Cobertura V8 dos 36 testes unitários com --experimental-test-coverage e filtros packages/domain/**/*.ts e apps/mobile/src/**/*.ts. Nos sete arquivos carregados, 94,89% de linhas, 91,43% de ramos e 83,26% de funções. Não extrapolar para monorepo, React Native ou API. As duas execuções web repetem os mesmos 21 cenários em topologias diferentes.
 
