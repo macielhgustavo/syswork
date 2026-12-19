@@ -24,7 +24,7 @@ Resultados locais da integração em `release/0.1.0-rc.2` (Windows, Node 26.10.0
 | `npm run db:restore-drill` | Restaurado e verificado, 24 versões de schema, incluindo `tire_cost_reversals` |
 | `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
 
-A checagem no CI Linux com `pdftotext` e o mesmo SHA continua sendo a referência de aceite.
+CI Linux do mesmo candidato: [execução 105](https://github.com/macielhgustavo/syswork/actions/runs/50545202353) aprovada em `f6d52d9b38dece3eb9f821c688cf9c3c36ddeb9e` (6m53s), cobrindo `api:spec:check`, lint, build, `npm test` com `pdftotext`, E2E, `test:vercel` e `db:restore-drill`. A execução do SHA final desta anotação é o novo portão de aceite.
 
 ## Decisão de custo por outra pessoa e IP no proxy · 17/12/2026
 
