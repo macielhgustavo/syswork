@@ -350,6 +350,9 @@ endpoint("get", "/frota/costs", "Custos da filial, situação e histórico de de
 endpoint("post", "/frota/costs/{id}/decision", "Aprovar ou rejeitar custo do movimento (gestor ou financeiro)", {
   request: fr.costDecision, response: obj({ id, decision: z.enum(["aprovado","rejeitado"]) }),
 });
+endpoint("post", "/frota/costs/{id}/reversal", "Estornar decisão ativa de custo com motivo, preservando histórico e auditoria", {
+  request: fr.costReversal, response: obj({ id, movement: id }),
+});
 endpoint("get", "/frota/catalog", "Catálogo comum de marcas, modelos, medidas e recapadoras", {
   response: z.object({
     brands: z.array(z.looseObject({ id })),

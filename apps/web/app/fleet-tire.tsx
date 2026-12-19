@@ -53,6 +53,16 @@ export type Detail = {
     reason: string;
     cost_cents?: number;
     cost_state?: string;
+    reversals?: {
+      id: string;
+      decision: string;
+      note: string;
+      reviewer: string;
+      decided_at: string;
+      reason: string;
+      actor: string;
+      at: string;
+    }[];
   }[];
   inspections: {
     id: string;
@@ -222,6 +232,15 @@ function TireProfile({ data }: { data: Detail }) {
                     : m.cost_state}
                 </p>
               )}
+              {financial &&
+                m.reversals?.map((r) => (
+                  <p key={r.id}>
+                    Estorno: {r.reason} · {r.actor} ·{" "}
+                    {dateTime(r.at, me.timezone)} · Decisão anterior:{" "}
+                    {r.decision} por {r.reviewer} em{" "}
+                    {dateTime(r.decided_at, me.timezone)} · {r.note}
+                  </p>
+                ))}
               {m.reason && <p>{m.reason}</p>}
               <small>
                 {dateTime(m.at, me.timezone)} · {m.actor}

@@ -869,6 +869,170 @@ test("F1.2: legado sem prova continua intacto e não recebe decisão automática
   assert.equal((await admin.query("select cost_cents from tire_lives where tire=$1",[t.id])).rows[0].cost_cents,220000);
 });
 
+test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {
+  const plate = "EST1A10";
+  const vehicle = await ok(manager, "frota/vehicles", "POST", newVehicle(plate, 100000));
+  const tire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-1", 10001));
+  let version = tire.version;
+  version = (await ok(tireman, movementPath(tire.id), "POST",
+    move(version, "montagem", { vehicle: vehicle.id, position: "1E", odometerKm: 100000 }))).version;
+  version = (await ok(tireman, movementPath(tire.id), "POST",
+    move(version, "retirada", { odometerKm: 101000 }))).version;
+  await ok(manager, movementPath(tire.id), "POST", move(version, "descarte", { reason: "Fim da vida" }));
+  const acquisition = (await detail(tire.id)).movements.find((m: any) => m.type === "cadastro");
+  assert.equal(acquisition.cost_state, "pendente");
+  await ok(finance, "frota/costs/" + acquisition.id + "/decision", "POST", {
+    mutationId: id(), decision: "aprovado", note: "Nota inicial conferida",
+  });
+  const path = "frota/costs/" + acquisition.id + "/reversal";
+  const decisionPath = "frota/costs/" + acquisition.id + "/decision";
+  const shares = async (report: string) =>
+    (await ok(manager, "frota/intelligence?report=" + report + period4())).rows
+      .filter((r: any) => r[1] === "ESTORNO-1");
+  assert.equal((await shares("allocation")).length, 1);
+  assert.equal((await shares("attribution")).length, 1);
+  const before = (await ok(manager, "frota/summary")).finance;
+  const body = { mutationId: id(), reason: "Nota cancelada pelo fornecedor" };
+  await fail(manager, path, 403, "POST", body, "AUTOAPROVACAO");
+  await fail(tireman, path, 403, "POST", body);
+  await fail(owner, path, 403, "POST", body);
+  await fail(otherFinance, path, 404, "POST", body);
+  await fail(finance, path, 422, "POST", { mutationId: id(), reason: "abc" });
+  await fail(finance, path, 422, "POST", { mutationId: id(), reason: "Motivo válido", extra: 1 });
+  await fail(finance, "frota/costs/" + id() + "/reversal", 404, "POST", body);
+  const decision = (await admin.query(
+    "select id from tire_cost_decisions where movement=$1", [acquisition.id],
+  )).rows[0];
+  const managerScope = await ok(manager, "me");
+  await assert.rejects(
+    transaction(async (db) => {
+      await setScope(db, managerScope);
+      await db.query("select set_config('app.actor',$1,true)", [managerScope.actor]);
+      await db.query(
+        "insert into tire_cost_reversals(movement,decision,reason,actor) values($1,$2,$3,$4)",
+        [acquisition.id, decision.id, "Estorno direto no banco", managerScope.actor],
+      );
+    }),
+    { code: "42501" },
+  );
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 0);
+  const [reversed, replay] = await Promise.all([
+    ok(finance, path, "POST", body),
+    ok(finance, path, "POST", body),
+  ]);
+  assert.deepEqual(reversed, replay);
+  assert.equal(reversed.movement, acquisition.id);
+  assert.ok(reversed.id);
+  await fail(finance, path, 409, "POST", { ...body, mutationId: id() }, "CONFLITO");
+  const events = await admin.query(
+    "select id,decision,note from tire_cost_decisions where movement=$1 order by at,id",
+    [acquisition.id],
+  );
+  assert.deepEqual(events.rows, [{ id: decision.id, decision: "aprovado", note: "Nota inicial conferida" }]);
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_current where movement=$1",
+    [acquisition.id])).rows[0].n, 0);
+  const trail = await admin.query(
+    "select id,decision,reason from tire_cost_reversals where movement=$1", [acquisition.id],
+  );
+  assert.deepEqual(trail.rows, [{ id: reversed.id, decision: decision.id, reason: body.reason }]);
+  const auditRows = await admin.query(
+    "select detail from audit where action='custo.estorno' and resource=$1", [acquisition.id],
+  );
+  assert.equal(auditRows.rowCount, 1);
+  const auditDetail = typeof auditRows.rows[0].detail === "string"
+    ? JSON.parse(auditRows.rows[0].detail) : auditRows.rows[0].detail;
+  assert.deepEqual([auditDetail.decision, auditDetail.reason], [decision.id, body.reason]);
+  const pending = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id);
+  assert.equal(pending.state, "pendente");
+  assert.equal(pending.decided_at, null);
+  assert.equal(pending.decidable, false);
+  assert.equal((await ok(finance, "frota/costs")).rows.find((r: any) => r.id === acquisition.id).decidable, true);
+  assert.equal(pending.reversals.length, 1);
+  const financeName = (await ok(finance, "me")).name;
+  assert.deepEqual(
+    [pending.reversals[0].id, pending.reversals[0].decision, pending.reversals[0].note,
+      pending.reversals[0].reviewer, pending.reversals[0].reason, pending.reversals[0].actor],
+    [reversed.id, "aprovado", "Nota inicial conferida",
+      financeName, body.reason, financeName],
+  );
+  const afterUndo = await detail(tire.id);
+  const acquisitionUndo = afterUndo.movements.find((m: any) => m.id === acquisition.id);
+  assert.equal(acquisitionUndo.cost_state, "pendente");
+  assert.equal(acquisitionUndo.reversals.length, 1);
+  assert.equal(afterUndo.tire.cost, 0);
+  assert.equal(afterUndo.lives[0].costCents, 0);
+  const summaryUndo = (await ok(manager, "frota/summary")).finance;
+  assert.equal(before.approved - summaryUndo.approved, 10001);
+  assert.equal(summaryUndo.pending - before.pending, 1);
+  assert.equal((await shares("allocation")).length, 0);
+  assert.equal((await shares("attribution")).length, 0);
+  const cpkUndo = (await ok(manager, "frota/intelligence?report=cpk&group=fire" + period4()))
+    .rows.find((r: any) => r[0] === "ESTORNO-1");
+  assert.deepEqual([cpkUndo[2], cpkUndo[7]], [0, null]);
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 1);
+  await ok(finance, decisionPath, "POST", {
+    mutationId: id(), decision: "aprovado", note: "Reconferida após estorno",
+  });
+  const again = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id);
+  assert.equal(again.state, "aprovado");
+  assert.equal(again.note, "Reconferida após estorno");
+  assert.equal(again.reversals.length, 1);
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_decisions where movement=$1",
+    [acquisition.id])).rows[0].n, 2);
+  assert.equal((await admin.query("select count(*)::int n from audit where action='custo.aprovado' and resource=$1",
+    [acquisition.id])).rows[0].n, 2);
+  assert.equal((await shares("allocation")).length, 1);
+  assert.equal((await shares("attribution")).length, 1);
+  const cpkAgain = (await ok(manager, "frota/intelligence?report=cpk&group=fire" + period4()))
+    .rows.find((r: any) => r[0] === "ESTORNO-1");
+  assert.deepEqual([cpkAgain[2], cpkAgain[7]], [1, 0.10001]);
+  const summaryAgain = (await ok(manager, "frota/summary")).finance;
+  assert.deepEqual([summaryAgain.approved, summaryAgain.pending], [before.approved, before.pending]);
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 0);
+  // A decisão rejeitada também pode ser estornada, voltando à pendência.
+  const rejectedTire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-REJ", 5000));
+  const rejectedCost = (await detail(rejectedTire.id)).movements[0];
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/decision", "POST", {
+    mutationId: id(), decision: "rejeitado", note: "Documento ilegível",
+  });
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/reversal", "POST", {
+    mutationId: id(), reason: "Nova fotografia anexada",
+  });
+  const reopened = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === rejectedCost.id);
+  assert.equal(reopened.state, "pendente");
+  assert.equal(reopened.reversals[0].decision, "rejeitado");
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/decision", "POST", {
+    mutationId: id(), decision: "aprovado", note: "Documento legível após reenvio",
+  });
+  assert.equal((await ok(manager, "frota/costs")).rows.find((r: any) => r.id === rejectedCost.id).state, "aprovado");
+  // Em concorrência com identificadores distintos, apenas um estorno vence.
+  const race = await Promise.all([
+    { mutationId: id(), reason: "Estorno concorrente A" },
+    { mutationId: id(), reason: "Estorno concorrente B" },
+  ].map((payload) => request(finance, path, "POST", payload)));
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id).state, "pendente");
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_reversals where movement=$1",
+    [acquisition.id])).rows[0].n, 2);
+  // Custo sem decisão ativa não tem o que estornar.
+  const pendingTire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-PEND", 1000));
+  const pendingCost = (await detail(pendingTire.id)).movements[0];
+  await fail(finance, "frota/costs/" + pendingCost.id + "/reversal", 409, "POST",
+    { mutationId: id(), reason: "Sem decisão para estornar" }, "CONFLITO");
+});
+
 test("F1.2: fila de leituras, replay e decisão exclusiva do gestor sem reapontar aferição", async () => {
   const p=await pair("1E","E1");
   const observedAt=new Date().toISOString();

@@ -262,6 +262,25 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   const finance = await signIn(browser, "financeiro");
   await nav(finance, "Custos");
   await decide(finance, "TX-0202", "Retorno da recapagem", "rejeitado");
+  await click(finance, "Ver histórico");
+  const rejectedCard = finance
+    .locator("article")
+    .filter({ hasText: "TX-0202" })
+    .filter({ hasText: "Conferido em teste" });
+  await expect(rejectedCard).toContainText("rejeitado");
+  await rejectedCard
+    .getByLabel("Motivo do estorno")
+    .fill("Reavaliar após conferência");
+  await rejectedCard
+    .getByRole("button", { name: "Estornar decisão" })
+    .click();
+  await expect(rejectedCard).toContainText(
+    "Estorno: Reavaliar após conferência",
+  );
+  await expect(rejectedCard).toContainText("Decisão anterior: rejeitado");
+  await expect(rejectedCard).toContainText("pendente");
+  await click(finance, "Ver pendentes");
+  await decide(finance, "TX-0202", "Retorno da recapagem", "rejeitado");
   await finance.close();
   await manager.reload();
   await click(manager, "Ver histórico");
