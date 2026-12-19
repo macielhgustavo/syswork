@@ -33,8 +33,13 @@ def wait_for_launcher(root):
     if not any(n.get("text", "").startswith("Pixel Launcher ")
                for n in root.iter("node")):
         raise AssertionError("ANR fora do Pixel Launcher durante o ensaio")
-    print("Aguardando o Pixel Launcher no AVD")
-    tap(button)
+    # "Aguardar" rearma o mesmo diálogo durante a digitação. Encerrar
+    # apenas o launcher identificado, apenas no emulador descartável.
+    if adb("shell","getprop","ro.kernel.qemu").strip() != b"1":
+        raise AssertionError("Não reiniciar o launcher fora de um AVD")
+    print("Encerrando Pixel Launcher travado no AVD")
+    adb("shell","am","force-stop","com.google.android.apps.nexuslauncher")
+    adb("shell","am","start","-W","-n","br.com.syswork.homolog/.MainActivity")
     return True
 
 
@@ -106,18 +111,28 @@ finally:
     capture("01-login")
 password = next(line.split("=",1)[1] for line in Path(".env").read_text().splitlines() if line.startswith("DEMO_PASSWORD="))
 for i, value in enumerate(["gestor@rotaazul.example", password]):
-    ensure_foreground()
     for attempt in range(3):
-        tap(find("campo",i))
-        focused=find("campo",i)
-        if focused.get("focused")=="true":
+        ensure_foreground()
+        tap(find("campo", i))
+        focused = find("campo", i)
+        if focused.get("focused") != "true":
+            continue
+        if attempt:
+            # O teclado do AVD pode ter entregue somente parte da entrada.
+            adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(value)))
+            if find("campo", i).get("focused") != "true":
+                continue
+        ensure_foreground()
+        if subprocess.call(["adb","shell","input","text",value]):
+            raise RuntimeError("Falha de digitação")
+        time.sleep(1)
+        field = find("campo", i)
+        observed = field.get("text", "")
+        complete = observed == value if i == 0 else len(observed) == len(value)
+        if complete and field.get("focused") == "true":
             break
     else:
-        raise AssertionError("O campo não recebeu foco")
-    ensure_foreground()
-    if subprocess.call(["adb","shell","input","text",value]):
-        raise RuntimeError("Falha de digitação")
-    time.sleep(1)
+        raise AssertionError("O AVD não completou a entrada no campo " + str(i))
 ensure_foreground()
 adb("shell","input","keyevent","66")
 time.sleep(3)

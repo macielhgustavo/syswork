@@ -2,6 +2,10 @@
 
 **Estado local** — lógica da fila validada em Node. O aparelho físico continua pendente. Conferir no relatório da RC os resultados externos do [workflow Android](../../.github/workflows/android-apk.yml). A execução local não tinha adb nem emulador.
 
+## Diagnóstico do emulador da RC.2
+
+No checkout de integração c0cfac7, o APK passou na verificação de assinatura e endpoint. Em duas tentativas do job Android 50551150857, o Pixel Launcher tomou o foco durante o login. Os dois campos ficaram incompletos. O teste agora encerra o processo do launcher somente diante do diálogo identificado em emulador, verifica e-mail e comprimento da entrada mascarada antes de enviar e limita as tentativas. ANR do Syswork e diálogos desconhecidos continuam sendo falhas. Nenhuma mudança de binário para este ajuste.
+
 ## Evidências e limites
 
 Na base 5183918, `git diff b815fb1..5183918 -- apps/mobile packages/contracts packages/domain` mostrou mudança apenas em contracts/platform.ts. O APK histórico do [5.2](../MOBILE-5-2.md) antecede as correções de armazenamento abaixo. Não usar esse APK para homologar a RC. O contrato de POST de leituras no controlador frota retorna o UUID do alvo em caso de sucesso ou o UUID do conflito gravado. Inspeção e abastecimento devolvem o UUID do novo registro. A API aplica a chave de mutação no servidor. A validação local do formato do recibo não comprova sozinha a persistência.
