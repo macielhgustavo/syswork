@@ -1198,7 +1198,7 @@ test("Consumo considera parciais e exclui intervalos incompletos, pendentes e re
 const period4=()=>{const day=new Date().toISOString().slice(0,10);return "&from="+new Date(Date.now()-30*86400000).toISOString().slice(0,10)+"&to="+day}
 test("BI · escopo da filial, relatórios e formatos protegidos",async()=>{
  const path="frota/intelligence?report="
- for(const report of ["fleet","costs","fuel","maintenance","checks","stock","tires","cpk","allocation","readings","suppliers"]){
+ for(const report of ["fleet","costs","fuel","maintenance","checks","stock","tires","cpk","allocation","attribution","readings","suppliers"]){
  const r=await ok(manager,path+report+period4())
  for(const row of r.rows)assert.equal(row.length,r.columns.length)
  }
@@ -1234,6 +1234,66 @@ test("BI · aprovação tardia, maiores restos e dois veículos históricos",asy
  const byFire=await ok(manager,"frota/intelligence?report=cpk&group=fire"+period4())
  assert.equal(byFire.rows.find((r:any)=>r[0]==="BI-CENT")[7],0.05001)
  assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=allocation"+period4())),/BI-CENT/)
+})
+test("BI · rateio por posição usa hodômetro válido e recorre ao tempo sem marca",async()=>{
+ const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms))
+ const rowsFor=async(fire:string)=>(await ok(manager,"frota/intelligence?report=attribution"+period4())).rows.filter((r:any)=>r[1]===fire)
+ const odometerVehicle=await ok(manager,"frota/vehicles","POST",newVehicle("ATR1A10",100000))
+ const odometerTire=await ok(manager,"frota/tires","POST",newTire("ATRIB-ODO",10001))
+ let version=odometerTire.version
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"montagem",{vehicle:odometerVehicle.id,position:"1E",odometerKm:100000}))).version
+ await pause(5)
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"rodizio",{position:"1D",odometerKm:100400}))).version
+ await pause(5)
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"retirada",{odometerKm:101000}))).version
+ await ok(manager,movementPath(odometerTire.id),"POST",move(version,"descarte",{reason:"Fim da vida"}))
+ assert.equal((await rowsFor("ATRIB-ODO")).length,0)
+ await approve(odometerTire.id,finance)
+ const byOdometer=await rowsFor("ATRIB-ODO")
+ assert.deepEqual(
+  byOdometer.map((r:any)=>[r[3],r[6],Math.round(r[7]*100),r[9]]).sort(),
+  [["1D",600,6001,"Hodômetro"],["1E",400,4000,"Hodômetro"]],
+ )
+ assert.ok(byOdometer.every((r:any)=>r[4]&&r[5]))
+ assert.equal(byOdometer.reduce((n:number,r:any)=>n+r[6],0),1000)
+ assert.equal(byOdometer.reduce((n:number,r:any)=>n+Math.round(r[7]*100),0),10001)
+ const timeVehicle=await ok(manager,"frota/vehicles","POST",newVehicle("ATR1A11",50000))
+ const timeTire=await ok(manager,"frota/tires","POST",newTire("ATRIB-TEMPO",1001))
+ let second=timeTire.version
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"montagem",{vehicle:timeVehicle.id,position:"2EE",odometerKm:50000}))).version
+ await pause(25)
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"rodizio",{position:"2EI"}))).version
+ await pause(45)
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"retirada",{odometerKm:51000}))).version
+ await ok(manager,movementPath(timeTire.id),"POST",move(second,"descarte",{reason:"Fim da vida"}))
+ await approve(timeTire.id,finance)
+ const byTime=await rowsFor("ATRIB-TEMPO")
+ assert.equal(byTime.length,2)
+ assert.deepEqual(byTime.map((r:any)=>r[9]),["Tempo","Tempo"])
+ assert.equal(byTime.reduce((n:number,r:any)=>n+r[6],0),1000)
+ assert.equal(byTime.reduce((n:number,r:any)=>n+Math.round(r[7]*100),0),1001)
+ assert.ok(byTime.every((r:any)=>r[6]>0&&r[7]>0))
+ const raw=(await admin.query(
+  "select seq,position,start_at,end_at,km,allocated,source from bi_position_allocations where tire=$1 order by seq",
+  [timeTire.id],
+ )).rows
+ assert.deepEqual(raw.map(r=>[Number(r.seq),r.position,r.source]),[[1,"2EE","Tempo"],[2,"2EI","Tempo"]])
+ const durations=raw.map(r=>r.end_at.getTime()-r.start_at.getTime())
+ const total=durations[0]+durations[1]
+ assert.ok(total>0)
+ const kmBase=durations.map(d=>Math.floor(1000*d/total))
+ const kmRemainder=durations.map((d,i)=>({i,rem:1000*d-kmBase[i]*total}))
+ const kmExtra=1000-kmBase.reduce((a,b)=>a+b,0)
+ kmRemainder.sort((a,b)=>b.rem-a.rem||a.i-b.i)
+ for(let j=0;j<kmExtra;j++)kmBase[kmRemainder[j].i]++
+ assert.deepEqual(raw.map(r=>r.km),kmBase)
+ const centsBase=kmBase.map(k=>Math.floor(1001*k/1000))
+ const centsRemainder=kmBase.map((k,i)=>({i,rem:1001*k-centsBase[i]*1000}))
+ const centsExtra=1001-centsBase.reduce((a,b)=>a+b,0)
+ centsRemainder.sort((a,b)=>b.rem-a.rem||a.i-b.i)
+ for(let j=0;j<centsExtra;j++)centsBase[centsRemainder[j].i]++
+ assert.deepEqual(raw.map(r=>r.allocated),centsBase)
+ assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=attribution"+period4())),/ATRIB-/)
 })
 test("BI · alertas pessoais, reprocessamento simultâneo e leitura",async()=>{
  const path="frota/signals", evaluate={action:"evaluate",mutationId:id()}

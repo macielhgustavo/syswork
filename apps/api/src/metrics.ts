@@ -120,6 +120,12 @@ export function queryFor(f: Filters) {
         "Placa|Fogo|Vida|Início|Fim|Km|Rateio R$|CPK R$/km",
         ` select v.plate,t.fire_number,l.life,to_char(first_at,'YYYY-MM-DD') start_date,to_char(l.at,'YYYY-MM-DD') end_date,km_run,allocated/100 amount,round(allocated/100/km_run,5) rate from bi_allocation l join v on v.id=l.vehicle join tires t on t.id=l.tire,p where ${scope("ended_at")} order by l.ended_at desc,l.id`,
       );
+    case "attribution":
+      return report(
+        "Por vida encerrada no período, custo aprovado e km comprovados distribuídos entre as posições ocupadas em cada segmento confirmado. Usa a diferença de hodômetro quando todas as marcas de rodízio em solo são válidas e monotônicas; sem essas marcas, distribui por tempo de permanência na posição (ou partes iguais quando todas as durações são zero). Maiores restos em km e centavos conservam os totais do segmento e da vida. O período filtra o encerramento da vida.",
+        "Placa|Fogo|Vida|Posição|Início|Fim|Km|Rateio R$|CPK R$/km|Fonte",
+        ` select v.plate,t.fire_number,a.life,a.position,to_char(a.start_at,'YYYY-MM-DD HH24:MI') start_date,to_char(a.end_at,'YYYY-MM-DD HH24:MI') end_date,a.km,a.allocated::numeric/100 amount,round(a.allocated::numeric/100/nullif(a.km,0),5) rate,a.source from bi_position_allocations a join v on v.id=a.vehicle join tires t on t.id=a.tire join bi_lives l on l.tire=a.tire and l.life=a.life,p where ${scope("l.ended_at")} order by l.ended_at desc,a.seg,a.seq`,
+      );
     case "readings":
       return report(
         "Aferições por veículo, eixo e posição. Variação de sulco mínimo e queda líquida de pressão entre leituras sucessivas da mesma vida sem movimentação no intervalo. Valores negativos indicam aumento. Não comprova vazamento.",
