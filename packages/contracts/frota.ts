@@ -159,6 +159,15 @@ export const costDecision = z.strictObject({
   note: name(500),
 });
 
+export const costReversal = z.strictObject({
+  mutationId: uuid,
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Informe o motivo do estorno.")
+    .max(300),
+});
+
 const capture = {
   mutationId: uuid,
   target: uuid,
