@@ -1484,11 +1484,19 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  assert.equal((await ok(user,"activation")).contract.used,2)
  const otherBranch=(await ok(user,"me")).memberships.find((x:any)=>x.unit==="Filial teste")
  const visitor=await login(email)
+ const visitorDevice=(await ok(visitor,"activation/devices")).find((d:any)=>d.current)
  const switchRes=await request(visitor,"switch","POST",{member:otherBranch.id})
  assert.equal(switchRes.status,201)
  const newCookie=switchRes.headers.get("set-cookie")!.split(";")[0]
+ const sameDevice=(await ok(newCookie,"activation/devices")).find((d:any)=>d.current)
+ assert.equal(sameDevice.id,visitorDevice.id)
+ assert.equal(sameDevice.issued,visitorDevice.issued)
+ assert.equal(sameDevice.expires_at,visitorDevice.expires_at)
+ await fail(visitor,"me",401)
  assert.equal((await ok(newCookie,"frota/vehicles")).rows.length,0)
  await fail(newCookie,"frota/vehicles",409,"POST",vehicle(4))
+ await ok(user,"activation/revoke","POST",{id:visitorDevice.id})
+ await fail(newCookie,"me",401)
  assert.equal((await ok(manager,"frota/vehicles")).rows.some((v:any)=>v.plate.startsWith("TMP5A")),false)
  const reason="Solicitação verificada pelo gestor"
  await ok(user,"activation","POST",{kind:"support",reason,minutes:15,mutationId:id()})
@@ -1552,10 +1560,14 @@ test("App: sessão separada, QR por empresa, rotação concorrente e revogação
  assert.equal((await native("frota/tires/"+foreign.id,accessToken)).status,404);
  const local=(await ok(manager,"frota/tires")).rows[0];
  assert.equal((await native("frota/tires/"+local.id,accessToken)).status,200);
+ const device=(await (await native("activation/devices",accessToken)).json()).find((d:any)=>d.current);
  const rotated=await Promise.all([1,2].map(()=>native("switch",accessToken,{member:me.member})));
  assert.deepEqual(rotated.map(x=>x.status).sort(),[201,401]);
  const next=(await rotated.find(x=>x.ok)!.json()).accessToken;
  assert.notEqual(next,accessToken);
+ const renewed=(await (await native("activation/devices",next)).json()).find((d:any)=>d.current);
+ assert.equal(renewed.id,device.id);
+ assert.equal(renewed.issued,device.issued);
  assert.equal((await native("me",accessToken)).status,401);
  assert.ok((await native("me",next)).ok);
  assert.ok((await native("logout",next,{})).ok);
