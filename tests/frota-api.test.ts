@@ -1033,6 +1033,63 @@ test("F1.2: estorno de decisão devolve o custo à pendência e preserva o hist�
     { mutationId: id(), reason: "Sem decisão para estornar" }, "CONFLITO");
 });
 
+test("F1.2: trigger impede duas decisões ativas em inserções diretas concorrentes", async () => {
+  const t = await ok(manager, "frota/tires", "POST", newTire("DECISAO-CORRIDA"));
+  const movement = (await detail(t.id)).movements[0];
+  assert.equal(movement.cost_state, "pendente");
+  const scope = await ok(finance, "me");
+  const first = await pool.connect();
+  const second = await pool.connect();
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  try {
+    for (const db of [first, second]) {
+      await db.query("begin");
+      await setScope(db, scope);
+      await db.query("select set_config('app.actor',$1,true)", [scope.actor]);
+    }
+    const firstPid = (await first.query("select pg_backend_pid()::int pid")).rows[0].pid;
+    const secondPid = (await second.query("select pg_backend_pid()::int pid")).rows[0].pid;
+    const insert = (db: typeof first, decision: string) => db.query(
+      "insert into tire_cost_decisions(movement,decision,note,actor) values($1,$2,'Inserção direta concorrente',$3)",
+      [movement.id, decision, scope.actor],
+    );
+    await insert(first, "aprovado");
+    const pending = insert(second, "rejeitado").then(
+      () => ({ ok: true, code: "" }),
+      (error: { code?: string }) => ({ ok: false, code: error.code ?? "" }),
+    );
+    let blocked = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const waiting = (await admin.query(
+        "select $1::int = any(pg_blocking_pids($2::int)) blocked",
+        [firstPid, secondPid],
+      )).rows[0].blocked;
+      if (waiting) {
+        blocked = true;
+        break;
+      }
+      await pause(10);
+    }
+    await first.query("commit");
+    const outcome = await pending;
+    assert.equal(blocked, true);
+    assert.deepEqual(outcome, { ok: false, code: "23505" });
+    await second.query("rollback");
+    const active = (await admin.query(
+      "select decision from tire_cost_current where movement=$1", [movement.id],
+    )).rows;
+    assert.deepEqual(active, [{ decision: "aprovado" }]);
+    assert.equal((await admin.query(
+      "select count(*)::int n from tire_cost_decisions where movement=$1", [movement.id],
+    )).rows[0].n, 1);
+  } finally {
+    for (const db of [first, second]) {
+      try { await db.query("rollback"); } catch {}
+      db.release();
+    }
+  }
+});
+
 test("F1.2: fila de leituras, replay e decisão exclusiva do gestor sem reapontar aferição", async () => {
   const p=await pair("1E","E1");
   const observedAt=new Date().toISOString();
@@ -1438,17 +1495,17 @@ test("BI · rateio por posição usa hodômetro válido e recorre ao tempo sem m
  assert.equal(byTime.reduce((n:number,r:any)=>n+Math.round(r[7]*100),0),1001)
  assert.ok(byTime.every((r:any)=>r[6]>0&&r[7]>0))
  const raw=(await admin.query(
-  "select seq,position,start_at,end_at,km,allocated,source from bi_position_allocations where tire=$1 order by seq",
+  "select seq,position,start_at,end_at,km,allocated,source,round(extract(epoch from (end_at-start_at))*1000000)::bigint duration_us from bi_position_allocations where tire=$1 order by seq",
   [timeTire.id],
  )).rows
  assert.deepEqual(raw.map(r=>[Number(r.seq),r.position,r.source]),[[1,"2EE","Tempo"],[2,"2EI","Tempo"]])
- const durations=raw.map(r=>r.end_at.getTime()-r.start_at.getTime())
+ const durations=raw.map(r=>BigInt(r.duration_us))
  const total=durations[0]+durations[1]
- assert.ok(total>0)
- const kmBase=durations.map(d=>Math.floor(1000*d/total))
- const kmRemainder=durations.map((d,i)=>({i,rem:1000*d-kmBase[i]*total}))
+ assert.ok(total>0n)
+ const kmBase=durations.map(d=>Number(1000n*d/total))
+ const kmRemainder=durations.map((d,i)=>({i,rem:1000n*d-BigInt(kmBase[i])*total}))
  const kmExtra=1000-kmBase.reduce((a,b)=>a+b,0)
- kmRemainder.sort((a,b)=>b.rem-a.rem||a.i-b.i)
+ kmRemainder.sort((a,b)=>(b.rem>a.rem?1:b.rem<a.rem?-1:0)||a.i-b.i)
  for(let j=0;j<kmExtra;j++)kmBase[kmRemainder[j].i]++
  assert.deepEqual(raw.map(r=>r.km),kmBase)
  const centsBase=kmBase.map(k=>Math.floor(1001*k/1000))
