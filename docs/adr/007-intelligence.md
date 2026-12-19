@@ -1,6 +1,6 @@
 # ADR 007 • Intelligence e reconciliação da frota
 
-Em avaliação web na integração do Bloco 4, baseada em 54cd9c6. Aplicar as migrações 014, 015, 019, 020 e 021 em ordem. A 015 substitui a primeira definição de bi_fuel para exigir conciliação e km estritamente crescente, alinhando a consulta aos ciclos da central. A 020 acrescenta o estorno de decisões de custo por linha compensatória e a view `tire_cost_current`; a 021 acrescenta o rateio por posição em `bi_position_allocations`. O papel de execução continua sujeito a RLS. As views usam security_invoker.
+Em avaliação web na integração do Bloco 4, baseada em 54cd9c6. Aplicar as migrações 014, 015, 019, 020, 021, 022 e 023 em ordem. A 015 substitui a primeira definição de bi_fuel para exigir conciliação e km estritamente crescente, alinhando a consulta aos ciclos da central. A 020 acrescenta o estorno de decisões de custo por linha compensatória e a view `tire_cost_current`; a 021 acrescenta o rateio por posição em `bi_position_allocations`; a 022 serializa decisões diretas concorrentes no trigger de decisão ativa; a 023 restaura o índice de decisões por tenant, filial e movimento. O papel de execução continua sujeito a RLS. As views usam security_invoker.
 
 ## Contrato e limites de leitura
 
