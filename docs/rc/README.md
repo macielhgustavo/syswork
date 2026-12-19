@@ -1,8 +1,17 @@
-# Syswork 0.1.0-rc.1 • bloco 5.4
+# Syswork 0.1.0-rc.2 • bloco 5.4
 
-**Decisão em 18/12/2026 — manter em validação.** A jornada sintética fecha o ciclo da primeira aferição ao relatório e à suspensão. Faltam aceite físico, ambiente autenticado, solução para correções retroativas e decisões sobre segurança e operação. Não autorizar dados reais ou lançamento comercial. Identificador documental do candidato baseado na versão 0.1.0 do monorepo. Sem tag, publicação ou alteração da versão de protocolo.
+**Decisão em 19/12/2026 — manter em validação.** A jornada sintética fecha o ciclo da primeira aferição ao relatório e à suspensão. Faltam aceite físico, ambiente autenticado, solução para correções retroativas e decisões sobre segurança e operação. Não autorizar dados reais ou lançamento comercial. Identificador documental do candidato baseado na versão 0.1.0 do monorepo. Sem tag, publicação ou alteração da versão de protocolo.
 
 [PR em rascunho](https://github.com/macielhgustavo/syswork/pull/11) · [Execuções por SHA](https://github.com/macielhgustavo/syswork/actions?query=branch%3Aintegration%2Fbloco-05-4) · [Prévia protegida](https://syswork-git-integration-bloco-05-4-gustavos-projects-99423559.vercel.app/site)
+
+## Atualização da RC.2
+
+O CI da RC.1 em f8fb43b passou no [push](https://github.com/macielhgustavo/syswork/actions/runs/50411990803), na [PR](https://github.com/macielhgustavo/syswork/actions/runs/50411996421) e no [Android](https://github.com/macielhgustavo/syswork/actions/runs/50411996582). Para a ponta atual conferir o SHA na PR 11. A matriz abaixo registra o corte anterior.
+
+- Troca de filial e renovação móvel preservam o identificador revogável e o instante de emissão. A troca web não estende a validade. A rotação só atualiza a linha ainda válida. Testes de regressão em tests/frota-api.test.ts.
+- Cron autorizado registra duração e ID de correlação. Monitorar outbox.failed, atrasos e falhas parciais em outbox.completed. Não presumir agendamento contínuo na prévia.
+- [Homologação isolada e reversão](operacao.md). Migrações 001–020 conferidas. A revisão local da RC.2 passou em 37 testes unitários, lint, tipos web e mobile, build e contrato de 87 operações.
+- Evidência externa da ponta e decisão final devem acompanhar a PR após o CI. Não utilizar dados reais.
 
 ## Matriz de aceite
 
