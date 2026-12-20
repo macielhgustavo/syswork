@@ -1,6 +1,14 @@
 "use client";
 import { check, contrast } from "./signature";
-import { useMemo, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  type RefObject,
+  useMemo,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Crosshair,
   Plus,
@@ -171,10 +179,7 @@ function Reading({ t }: { t: Tire }) {
     <p role="status">Consultando histórico…</p>
   );
 }
-function ReadingHistory({ t }: { t: Tire }) {
-  const { me } = useWork();
-  const { data, error } = useRead<Detail>("frota/tires/" + t.id);
-  if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
+export function TreadSection({ data, t }: { data: Detail; t: Tire }) {
   const ins = data.inspections
     .filter((i) => i.life === t.life)
     .sort(
@@ -264,6 +269,16 @@ function ReadingHistory({ t }: { t: Tire }) {
           <p>Sem aferição nesta vida</p>
         )}
       </div>
+    </>
+  );
+}
+function ReadingHistory({ t }: { t: Tire }) {
+  const { me } = useWork();
+  const { data, error } = useRead<Detail>("frota/tires/" + t.id);
+  if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
+  return (
+    <>
+      <TreadSection data={data} t={t} />
       <History data={data} t={t} />
       <details>
         <summary>Aferições recentes · {data.inspections.length}</summary>
@@ -304,6 +319,34 @@ function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
         <p>Escolha outro pneu montado. Prefira o mesmo eixo, medida e vida.</p>
       ) : (
         <>
+          {diff != null && (
+            <div
+              className="groovePair"
+              aria-label="Comparativo de sulco mínimo"
+            >
+              {[a, b].map((x) => (
+                <div key={x.code}>
+                  <b>{x.code}</b>
+                  <span>
+                    <i
+                      className={state(x.tire)}
+                      style={{
+                        width:
+                          (100 * x.tire!.min_groove!) /
+                            Math.max(
+                              a.tire!.min_groove!,
+                              b.tire!.min_groove!,
+                              16,
+                            ) +
+                          "%",
+                      }}
+                    />
+                  </span>
+                  <strong>{mm(x.tire!.min_groove)}</strong>
+                </div>
+              ))}
+            </div>
+          )}
           <table>
             <thead>
               <tr>
@@ -445,7 +488,6 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
               )}
             </div>
           )}
-          <Reading key={t.id} t={t} />
           <div className="flex flex-wrap gap-2">
             <a className="button primary" href={"#/pneus/" + t.id}>
               Abrir pneu
@@ -457,11 +499,231 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
               </button>
             )}
           </div>
+          <div className="readReserve">
+            <Reading key={t.id} t={t} />
+          </div>
         </>
       ) : (
         <p>Posição livre, sem pneu montado.</p>
       )}
     </div>
+  );
+}
+const Wheel = memo(function Wheel({
+  p,
+  i,
+  positions,
+  s,
+  dual,
+  pinned,
+  on,
+  mode,
+  zoom,
+  board,
+  reset,
+  choose,
+  tip,
+}: {
+  p: Slot;
+  i: number;
+  positions: Slot[];
+  s: { x: number; y: number };
+  dual: boolean;
+  pinned: boolean;
+  on: boolean;
+  mode: string;
+  zoom: number;
+  board: RefObject<HTMLDivElement | null>;
+  reset: () => void;
+  choose: (p: Slot) => void;
+  tip: (p?: Slot) => void;
+}) {
+  const x = s.x + TW / 2,
+    y = s.y + TH / 2,
+    left = x < CX,
+    inner = p.code.endsWith("I"),
+    X = left ? 110 : 490,
+    Y = y + (p.axle && dual ? (inner ? 26 : -26) : 0);
+  const text = metric(p.tire, mode);
+  return (
+    <g
+      className={
+        "tireGroup " +
+        state(p.tire) +
+        (on ? " on" : "") +
+        (pinned ? " pinned" : "")
+      }
+      key={p.code}
+      onClick={() => choose(p)}
+      onPointerEnter={() => tip(p)}
+      onPointerLeave={() => tip(undefined)}
+    >
+      <g
+        className="slot"
+        role="button"
+        tabIndex={0}
+        onFocus={(e) => {
+          // Não deixe o foco do teclado fora do recorte ampliado.
+          if (
+            zoom <= 1 ||
+            !board.current ||
+            !e.currentTarget.matches(":focus-visible")
+          )
+            return;
+          const frame = board.current.getBoundingClientRect();
+          const tire = e.currentTarget.getBoundingClientRect();
+          if (
+            tire.left < frame.left ||
+            tire.right > frame.right ||
+            tire.top < frame.top ||
+            tire.bottom > frame.bottom
+          )
+            reset();
+        }}
+        aria-pressed={on}
+        aria-label={`Posição ${p.code}, ${pinned ? "referência, " : ""} ${p.tire?.fire_number ?? "livre"}, ${text}`}
+        onKeyDown={(e) => {
+          if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            choose(p);
+          }
+          if (e.key.startsWith("Arrow")) {
+            e.preventDefault();
+            const dir = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1;
+            const j = (i + dir + positions.length) % positions.length;
+            board.current?.querySelectorAll<SVGGElement>(".slot")[j].focus();
+            choose(positions[j]);
+          }
+        }}
+      >
+        <title>
+          {p.code} ·{" "}
+          {p.tire
+            ? p.tire.fire_number + " · " + mm(p.tire.min_groove)
+            : "Livre"}
+        </title>
+        <g transform={`translate(${s.x} ${s.y})`}>
+          <rect
+            className="halo"
+            x={-4}
+            y={-4}
+            width={TW + 8}
+            height={TH + 8}
+            rx={10}
+          />
+          <g
+            className="rubber"
+            opacity={p.tire ? 1 : 0.2}
+            dangerouslySetInnerHTML={{ __html: tread }}
+          />
+          <path d={`M7 1H${TW - 7}`} stroke="var(--tone)" strokeWidth={3} />
+          <rect
+            width={TW}
+            height={TH}
+            rx={7}
+            fill="transparent"
+            stroke="var(--tone)"
+            strokeDasharray={p.tire ? undefined : "4 3"}
+          />
+        </g>
+      </g>
+      <path
+        pointerEvents="none"
+        d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
+        stroke="var(--tone)"
+        opacity={inner ? 0.6 : 1}
+        strokeWidth="1.2"
+        fill="none"
+      />
+      <g
+        className="leader"
+        transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
+      >
+        <rect x={-50} y={-22} rx={4} width={100} height={44} />
+        <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
+        <text x={-25} y={-4}>
+          {p.code}
+          {pinned ? " · Ref." : !p.axle ? " · Reserva" : ""}
+        </text>
+        <text
+          className="readingValue"
+          key={mode}
+
+          x={-40}
+          y={14}
+          fontSize={text.length > 11 ? 11 : 13}
+        >
+          {text}
+        </text>
+      </g>
+    </g>
+  );
+});
+const Chassis = memo(function Chassis({ drawing }: { drawing: string }) {
+  return (
+    <>
+      <defs dangerouslySetInnerHTML={{ __html: paints }} />
+      <g className="frame" dangerouslySetInnerHTML={{ __html: drawing }} />
+    </>
+  );
+});
+function AxleScan({
+  positions,
+  current,
+  choose,
+  mode,
+}: {
+  positions: Slot[];
+  current: Slot;
+  choose: (s: Slot) => void;
+  mode: string;
+}) {
+  const rows = positions.filter((s) => s.axle === current.axle);
+  const peer = rows
+    .flatMap((slot) => {
+      const delta = contrast(current, slot);
+      return delta == null ? [] : [{ slot, delta }];
+    })
+    .sort((a, b) => b.delta - a.delta)[0];
+  const max = Math.max(...rows.map((r) => r.tire?.min_groove ?? 0), 16);
+  return (
+    <section className="scan" aria-label="Diagnóstico por eixo">
+      <div>
+        <b>{current.axle ? "Eixo " + current.axle : "Reserva"}</b>
+        <small>
+          {mode} · {rows.length} posições
+        </small>
+      </div>
+      {rows.map((s) => (
+        <button
+          key={s.code}
+          aria-pressed={s === current}
+          onClick={() => choose(s)}
+        >
+          <b>{s.code}</b>
+          <span>{s.tire?.fire_number ?? "Livre"}</span>
+          <strong>{metric(s.tire, mode)}</strong>
+          {mode === "Sulcos" && s.tire?.min_groove != null && (
+            <i
+              className={state(s.tire)}
+              style={{ width: (100 * s.tire.min_groove) / max + "%" }}
+            />
+          )}
+        </button>
+      ))}
+      {peer && (
+        <p>
+          {current.code} ↔ {peer.slot.code} · diferença máxima de sulco mínimo{" "}
+          <b>{mm(peer.delta)}</b>.{" "}
+          {peer.delta >= 20 ? "Confira as leituras e a montagem." : ""}
+        </p>
+      )}
+      {!peer && (
+        <p>
+          Sem outro pneu com leitura comparável nesta posição de referência.
+        </p>
+      )}
+    </section>
   );
 }
 export function TruckMap({ data }: { data: VehicleMap }) {
@@ -496,10 +758,10 @@ export function TruckMap({ data }: { data: VehicleMap }) {
   const active = from?.tire,
     target = selected.tire;
   const canMove = can(me.role, "tire_move");
-  const reset = () => {
+  const reset = useCallback(() => {
     scale(1);
     offset({ x: 0, y: 0 });
-  };
+  }, []);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -511,11 +773,19 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, []);
-  const choose = (p: Slot) => {
+  }, [reset]);
+  const choose = useCallback((p: Slot) => {
     pick(p.code);
     tip(undefined);
-  };
+  }, []);
+  const critical = positions.filter((p) => p.tire?.level === "critico");
+  const allowed = modes.filter(
+    (m) =>
+      m !== "CPK" ||
+      (can(me.role, "fleet_cost_view") &&
+        online &&
+        positions.some((p) => p.tire?.cpk !== undefined)),
+  );
   const changeZoom = (n: number) => {
     if (n <= 1) return reset();
     const next = Math.min(3, n);
@@ -543,27 +813,53 @@ export function TruckMap({ data }: { data: VehicleMap }) {
       data-skin="alloy"
       data-layer={mode}
     >
+      {expanded && (
+        <div className="layerRail">
+          <div>
+            <small>ESTAÇÃO DE DIAGNÓSTICO</small>
+            <b>{v.plate}</b>
+            <span>{spec.label}</span>
+          </div>
+          <div role="group" aria-label="Camadas de análise">
+            {allowed.map((m, i) => (
+              <button
+                key={m}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+              >
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {m}
+              </button>
+            ))}
+          </div>
+          {critical.length > 0 && !origin && (
+            <button
+              className="criticalJump"
+              onClick={() => {
+                reset();
+                choose(
+                  critical[(critical.indexOf(selected) + 1) % critical.length],
+                );
+              }}
+            >
+              Localizar crítico · {critical.length}
+            </button>
+          )}
+        </div>
+      )}
       <div className="panel mapPlot">
         <div className="plotHead">
           <h2>
-            <ScanLine size={18} /> Mapa de eixos
+            <ScanLine size={18} /> {expanded ? mode : "Mapa de eixos"}
           </h2>
           <select
             aria-label="Modo de diagnóstico"
             value={mode}
             onChange={(e) => setMode(e.target.value)}
           >
-            {modes
-              .filter(
-                (m) =>
-                  m !== "CPK" ||
-                  (can(me.role, "fleet_cost_view") &&
-                    online &&
-                    positions.some((p) => p.tire?.cpk !== undefined)),
-              )
-              .map((m) => (
-                <option key={m}>{m}</option>
-              ))}
+            {allowed.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
           </select>
           <button
             className="icon"
@@ -614,11 +910,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             initial={reduce ? false : { opacity: 0 }}
             transition={{ duration: reduce || drag.current ? 0 : 0.2 }}
           >
-            <defs dangerouslySetInnerHTML={{ __html: paints }} />
-            <g
-              className="frame"
-              dangerouslySetInnerHTML={{ __html: drawing }}
-            />
+            <Chassis drawing={drawing} />
             {ys.map((y, i) => (
               <g
                 key={i}
@@ -636,160 +928,45 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                 </text>
               </g>
             ))}
-            {positions.map((p, i) => {
-              const s = spots.get(p.code)!,
-                x = s.x + TW / 2,
-                y = s.y + TH / 2,
-                left = x < CX,
-                inner = p.code.endsWith("I"),
-                X = left ? 110 : 490,
-                Y =
-                  y +
-                  (p.axle && spec.axles[p.axle - 1].dual
-                    ? inner
-                      ? 26
-                      : -26
-                    : 0);
-              const on =
-                  p.code === selected.code ||
-                  origin === p.code ||
-                  reference === p,
-                text = metric(p.tire, mode);
-              return (
-                <g
-                  className={
-                    "tireGroup " +
-                    state(p.tire) +
-                    (on ? " on" : "") +
-                    (reference === p ? " pinned" : "")
-                  }
-                  key={p.code}
-                  onClick={() => choose(p)}
-                  onPointerEnter={() => tip(p)}
-                  onPointerLeave={() => tip(undefined)}
-                >
-                  <g
-                    className="slot"
-                    role="button"
-                    tabIndex={0}
-                    onFocus={(e) => {
-                      // Não deixe o foco do teclado fora do recorte ampliado.
-                      if (
-                        zoom <= 1 ||
-                        !board.current ||
-                        !e.currentTarget.matches(":focus-visible")
-                      )
-                        return;
-                      const frame = board.current.getBoundingClientRect();
-                      const tire = e.currentTarget.getBoundingClientRect();
-                      if (
-                        tire.left < frame.left ||
-                        tire.right > frame.right ||
-                        tire.top < frame.top ||
-                        tire.bottom > frame.bottom
-                      )
-                        reset();
-                    }}
-                    aria-pressed={on}
-                    aria-label={`Posição ${p.code}, ${reference === p ? "referência, " : ""} ${p.tire?.fire_number ?? "livre"}, ${text}`}
-                    onKeyDown={(e) => {
-                      if (["Enter", " "].includes(e.key)) {
-                        e.preventDefault();
-                        choose(p);
-                      }
-                      if (e.key.startsWith("Arrow")) {
-                        e.preventDefault();
-                        const dir = ["ArrowRight", "ArrowDown"].includes(e.key)
-                          ? 1
-                          : -1;
-                        const j =
-                          (i + dir + positions.length) % positions.length;
-                        board.current
-                          ?.querySelectorAll<SVGGElement>(".slot")
-                          [j].focus();
-                        choose(positions[j]);
-                      }
-                    }}
-                  >
-                    <title>
-                      {p.code} ·{" "}
-                      {p.tire
-                        ? p.tire.fire_number + " · " + mm(p.tire.min_groove)
-                        : "Livre"}
-                    </title>
-                    <g transform={`translate(${s.x} ${s.y})`}>
-                      <rect
-                        className="halo"
-                        x={-4}
-                        y={-4}
-                        width={TW + 8}
-                        height={TH + 8}
-                        rx={10}
-                      />
-                      <g
-                        className="rubber"
-                        opacity={p.tire ? 1 : 0.2}
-                        dangerouslySetInnerHTML={{ __html: tread }}
-                      />
-                      <path
-                        d={`M7 1H${TW - 7}`}
-                        stroke="var(--tone)"
-                        strokeWidth={3}
-                      />
-                      <rect
-                        width={TW}
-                        height={TH}
-                        rx={7}
-                        fill="transparent"
-                        stroke="var(--tone)"
-                        strokeDasharray={p.tire ? undefined : "4 3"}
-                      />
-                    </g>
-                  </g>
-                  <path
-                    pointerEvents="none"
-                    d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
-                    stroke="var(--tone)"
-                    opacity={inner ? 0.6 : 1}
-                    strokeWidth="1.2"
-                    fill="none"
-                  />
-                  <g
-                    className="leader"
-                    transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
-                  >
-                    <rect x={-50} y={-22} rx={4} width={100} height={44} />
-                    <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
-                    <text x={-25} y={-4}>
-                      {p.code}
-                      {reference === p
-                        ? " · Ref."
-                        : !p.axle
-                          ? " · Reserva"
-                          : ""}
-                    </text>
-                    <motion.text
-                      key={mode}
-                      initial={reduce ? false : { opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      x={-40}
-                      y={14}
-                      fontSize={text.length > 11 ? 11 : 13}
-                    >
-                      {text}
-                    </motion.text>
-                  </g>
-                </g>
-              );
-            })}
+            {positions.map((p, i) => (
+              <Wheel
+                key={p.code}
+                p={p}
+                i={i}
+                positions={positions}
+                s={spots.get(p.code)!}
+                dual={!!p.axle && spec.axles[p.axle - 1].dual}
+                pinned={reference === p}
+                on={p === selected || origin === p.code || reference === p}
+                mode={mode}
+                zoom={zoom}
+                board={board}
+                reset={reset}
+                choose={choose}
+                tip={tip}
+              />
+            ))}
             {a && from && from !== selected && (
               <g pointerEvents="none">
+                <defs>
+                  <marker
+                    id="moveHead"
+                    orient="auto"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                  >
+                    <path d="M0 0L8 4L0 8Z" fill="var(--primary)" />
+                  </marker>
+                </defs>
                 <path
                   d={`M${point(from.code).join(" ")} Q300 ${Math.min(a.y, b.y) - 55} ${point(code).join(" ")}`}
                   fill="none"
                   stroke="var(--primary)"
                   strokeWidth={2.6}
                   strokeDasharray="7 5"
+                  markerEnd="url(#moveHead)"
                   className="routeLine"
                 />
                 {target && (
@@ -800,6 +977,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     fill="none"
                     strokeWidth="2"
                     strokeDasharray="5 5"
+                    markerEnd="url(#moveHead)"
                     className="routeLine"
                   />
                 )}
@@ -1086,6 +1264,17 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             />
           )}
         </section>
+        {expanded && !active && !reference && (
+          <AxleScan
+            positions={positions}
+            current={selected}
+            mode={mode}
+            choose={(p) => {
+              reset();
+              choose(p);
+            }}
+          />
+        )}
         <section className="panel">
           <h2>Hodômetro · {distance(v.odometer_km)}</h2>
           {canMove && (

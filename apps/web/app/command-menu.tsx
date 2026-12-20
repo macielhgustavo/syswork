@@ -10,7 +10,14 @@ const normalized = (s: string) =>
     .toLowerCase();
 type Match = { key: string; name: string; hint?: string };
 import { useEffect, useState } from "react";
-import { Search, CornerDownLeft } from "lucide-react";
+import {
+  Search,
+  CornerDownLeft,
+  Truck,
+  CircleDot,
+  ClipboardPen,
+  ArrowUpRight,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -113,8 +120,12 @@ export default function CommandMenu({
   if (lookup) {
     results.push(
       ...(vehicles || [])
-        .filter((v) =>
-          normalized(v.plate).includes(normalized(term).replace(/-/g, "")),
+        .filter(
+          (v) =>
+            normalized(v.plate)
+              .replace(/[-\s]/g, "")
+              .includes(normalized(term).replace(/[-\s]/g, "")) &&
+            normalized(term).replace(/[-\s]/g, "").length >= 2,
         )
         .slice(0, 6)
         .map((v) => ({
@@ -126,12 +137,13 @@ export default function CommandMenu({
     if (found?.term === term) results.push(...found.items);
   }
   const current = Math.min(index, Math.max(0, results.length - 1));
+  const activeKey = results[current]?.key;
   useEffect(() => {
     if (open)
       document
         .querySelector(".quickTools [aria-current=true]")
         ?.scrollIntoView({ block: "nearest" });
-  }, [current, open]);
+  }, [current, open, activeKey]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -170,6 +182,9 @@ export default function CommandMenu({
         </DialogDescription>
         <input
           aria-label="Buscar ferramenta"
+          autoComplete="off"
+          aria-controls="quickResults"
+          aria-describedby="quickKey"
           maxLength={40}
           placeholder={
             fleet ? "Digite uma placa, fogo ou seção" : "Buscar seção"
@@ -180,7 +195,12 @@ export default function CommandMenu({
             select(0);
           }}
           onKeyDown={(e) => {
-            if (!results.length) return;
+            if (!results.length || e.nativeEvent.isComposing) return;
+            if (e.altKey && (e.key === "Home" || e.key === "End")) {
+              e.preventDefault();
+              select(e.key === "Home" ? 0 : results.length - 1);
+              return;
+            }
             if (["ArrowDown", "ArrowUp"].includes(e.key)) {
               e.preventDefault();
               select(
@@ -194,7 +214,16 @@ export default function CommandMenu({
             }
           }}
         />
-        <div className="quickTools">
+        <span id="quickKey" aria-live="polite" className="sr-only">
+          {results.length > 0
+            ? results[current].name +
+              " · " +
+              (current + 1) +
+              " de " +
+              results.length
+            : ""}
+        </span>
+        <div className="quickTools" id="quickResults">
           {results.map((l, i) => (
             <a
               key={l.key}
@@ -202,7 +231,16 @@ export default function CommandMenu({
               onClick={() => set(false)}
               aria-current={i === current}
             >
-              {l.name}
+              {l.key.endsWith("/aferir") ? (
+                <ClipboardPen size={16} />
+              ) : l.key.startsWith("painel/") ? (
+                <Truck size={16} />
+              ) : l.key.startsWith("pneus/") ? (
+                <CircleDot size={16} />
+              ) : (
+                <ArrowUpRight size={16} />
+              )}
+              <b>{l.name}</b>
               {l.hint && <small>{l.hint}</small>}
               {i === current && <CornerDownLeft size={15} />}
             </a>
@@ -218,6 +256,11 @@ export default function CommandMenu({
                     ? "Nenhum resultado."
                     : ""}
           </div>
+        </div>
+        <div className="keyManual">
+          <span>↑ ↓　Selecionar</span>
+          <span>Enter　Abrir</span>
+          <span>Esc　Fechar</span>
         </div>
       </DialogContent>
     </Dialog>

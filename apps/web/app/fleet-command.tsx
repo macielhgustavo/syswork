@@ -107,25 +107,31 @@ export default function Command() {
             aria-label="Condição dos pneus montados"
           >
             <div>
-              <span className="caption">Foco do pátio · {me.unit}</span>
+              <span className="caption">
+                {first ? "Prioridade de inspeção" : "Situação da filial"}
+              </span>
               <h2>
-                {first
-                  ? "Conferir " +
-                    first.fire +
-                    (first.plate ? " em " + first.plate : "")
-                  : d.unchecked
-                    ? "Completar as aferições"
-                    : d.attention
-                      ? "Revisar pneus em atenção"
-                      : d.mounted
-                        ? "Sem sulcos críticos registrados"
-                        : "Sem pneus montados"}
+                {first ? (
+                  <>
+                    {(first.groove / 10).toFixed(1).replace(".", ",")} mm
+                    <span>
+                      {first.fire} {first.plate && " · " + first.plate} · abaixo
+                      de 1,6 mm
+                    </span>
+                  </>
+                ) : d.unchecked ? (
+                  "Completar as aferições"
+                ) : d.attention ? (
+                  "Revisar pneus em atenção"
+                ) : d.mounted ? (
+                  "Sem sulcos críticos registrados"
+                ) : (
+                  "Sem pneus montados"
+                )}
               </h2>
               {first ? (
                 <a href={"#/pneus/" + first.id}>
-                  Menor sulco ·{" "}
-                  {(first.groove / 10).toFixed(1).replace(".", ",")} mm{" "}
-                  <ArrowUpRight size={16} />
+                  Ver histórico do pneu <ArrowUpRight size={16} />
                 </a>
               ) : (
                 <a href="#/pneus">
@@ -225,7 +231,7 @@ export default function Command() {
               <h2>Prioridades do pátio</h2>
               <p>
                 {d.critical
-                  ? "Até cinco menores sulcos abaixo de 1,6 mm. Confira antes de liberar."
+                  ? "Confirme a condição antes da liberação. Até cinco posições críticas."
                   : "Nenhum sulco crítico registrado nos pneus montados."}
               </p>
               {d.priorities.map((t) => (

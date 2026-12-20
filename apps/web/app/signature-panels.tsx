@@ -136,10 +136,22 @@ export function Journey({
   financial: boolean;
 }) {
   const { me } = useWork();
+  const [pressure, showPressure] = useState(false);
   const [highlight, mark] = useState("");
   const [kind, setKind] = useState("Todos");
   const [life, choose] = useState(data.tire.life);
   const readings = data.inspections.filter((x) => x.life === life);
+  const ordered = [...readings].sort(
+    (a, b) =>
+      Date.parse(a.observed_at ?? a.at) - Date.parse(b.observed_at ?? b.at),
+  );
+  const point = ordered.find((r) => r.id === highlight) ?? ordered.at(-1);
+  const measurement = (r: (typeof readings)[number]) =>
+    pressure
+      ? r.pressure_psi
+      : Math.min(r.groove_ext, r.groove_center, r.groove_int);
+  const maximum = Math.max(1, ...readings.map(measurement));
+  const valueLabel = (n: number) => (pressure ? n + " psi" : mm(n));
   const endpoints = data.endpoints?.filter((row) => row.life === life);
   const earliest =
     endpoints?.find((row) => row.boundary === "first") ?? readings.at(-1);
@@ -274,67 +286,73 @@ export function Journey({
           {!events.some((e) => kind === "Todos" || e.type === kind) && (
             <p>Nenhum evento desta categoria na vida selecionada.</p>
           )}
-          {readings.length > 1 && kind !== "Movimentações" && (
-            <div className="historyProfile">
-              <p>
-                Menor sulco por aferição · da mais antiga à mais recente no
-                recorte
-              </p>
-              <div>
-                {readings
-                  .slice()
-                  .reverse()
-                  .map((i) => {
-                    const low = Math.min(
-                      i.groove_ext,
-                      i.groove_center,
-                      i.groove_int,
-                    );
-                    const caption =
-                      time(i.observed_at ?? i.at) +
-                      " · " +
-                      mm(low) +
-                      " · " +
-                      i.pressure_psi +
-                      " psi";
+          {point && kind !== "Movimentações" && (
+            <section className="lifeChart">
+              <div className="sigFlex">
+                <b>
+                  {time(point.observed_at ?? point.at)} ·{" "}
+                  {point.position ?? "Posição não registrada"}
+                </b>
+                <div className="traceFilters">
+                  <button
+                    aria-pressed={!pressure}
+                    onClick={() => showPressure(false)}
+                  >
+                    Sulco mínimo
+                  </button>
+                  <button
+                    aria-pressed={pressure}
+                    onClick={() => showPressure(true)}
+                  >
+                    Pressão
+                  </button>
+                </div>
+              </div>
+              <div className="lifeSeries">
+                <div>
+                  <strong>{valueLabel(measurement(point))}</strong>
+                  <small>Externo · central · interno</small>
+                  <b>
+                    {[point.groove_ext, point.groove_center, point.groove_int]
+                      .map(mm)
+                      .join(" / ")}
+                  </b>
+                  <small>
+                    {point.pressure_psi} psi · {point.actor}
+                  </small>
+                </div>
+                <div className="lifeBars">
+                  {ordered.map((r) => {
+                    const n = measurement(r);
+                    const label =
+                      time(r.observed_at ?? r.at) + " · " + valueLabel(n);
                     return (
                       <button
-                        title={caption}
-                        aria-label={caption}
-                        aria-pressed={highlight === i.id}
-                        key={i.id}
+                        key={r.id}
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={point.id === r.id}
                         onClick={() => {
-                          mark(i.id);
+                          mark(r.id);
                           document
-                            .getElementById("event-" + i.id)
+                            .getElementById("event-" + r.id)
                             ?.scrollIntoView({ block: "nearest" });
                         }}
                       >
-                        <span
-                          style={{
-                            height:
-                              Math.max(
-                                2,
-                                (low /
-                                  Math.max(
-                                    ...readings.map((r) =>
-                                      Math.min(
-                                        r.groove_ext,
-                                        r.groove_center,
-                                        r.groove_int,
-                                      ),
-                                    ),
-                                    1,
-                                  )) *
-                                  100,
-                              ) + "%",
-                          }}
-                        />
+                        <span style={{ height: (n * 100) / maximum + "%" }} />
+                        <small>{valueLabel(n)}</small>
                       </button>
                     );
                   })}
+                </div>
               </div>
-            </div>
+              <small>
+                {ordered.length === 1
+                  ? "Apenas uma aferição nesta vida."
+                  : "Aferições em ordem de coleta, sem interpolar os intervalos."}{" "}
+                Escala de zero a {valueLabel(maximum)}.
+              </small>
+            </section>
           )}
           <ol>
             {events
@@ -344,11 +362,26 @@ export function Journey({
                   key={e.id}
                   id={"event-" + e.id}
                   data-type={e.type}
-                  data-highlight={highlight === e.id}
+                  data-highlight={point?.id === e.id}
                 >
                   <time dateTime={e.at}>{time(e.at)}</time>
                   <div>
-                    <b>{e.title}</b> {e.info}
+                    {e.type === "Aferições" ? (
+                      <button
+                        className="eventJump"
+                        onClick={() => {
+                          mark(e.id);
+                          document
+                            .querySelector(".lifeChart")
+                            ?.scrollIntoView({ block: "nearest" });
+                        }}
+                      >
+                        {e.title} ↑
+                      </button>
+                    ) : (
+                      <b>{e.title}</b>
+                    )}{" "}
+                    {e.info}
                     <br />
                     <small>{e.actor}</small>
                   </div>

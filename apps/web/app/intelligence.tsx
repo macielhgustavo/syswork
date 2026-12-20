@@ -106,10 +106,20 @@ function PlateComparison({
             <span>
               {formatted(old, label)} → {formatted(value, label)}
             </span>
-            <strong>
+            <strong
+              data-direction={
+                delta == null
+                  ? ""
+                  : delta > 0
+                    ? "up"
+                    : delta < 0
+                      ? "down"
+                      : "steady"
+              }
+            >
               {delta === null
                 ? "Sem par"
-                : (delta > 0 ? "+" : "") +
+                : (delta > 0 ? "↑ +" : delta < 0 ? "↓ " : "") +
                   formatted(delta, label) +
                   (label.includes("%") ? " p.p." : "")}
             </strong>
@@ -135,6 +145,8 @@ function Visualization({
   report: Report;
   page: number;
 }) {
+  const [picked, pick] = useState<number>();
+  const chosen = picked == null ? null : r.rows[picked];
   const [metric, choose] = useState(axes[report]);
   const [compare, showComparison] = useState(false);
   const reduced = useReducedMotion();
@@ -192,7 +204,7 @@ function Visualization({
           </div>
           {plateQuery && values.length <= 8 ? (
             <div className="barLedger">
-              {values.map(({ name, amount }) => {
+              {values.map(({ name, amount }, index) => {
                 const vehicle = r.vehicles.find((v) => v.plate === name);
                 const max = Math.max(...nums.map(Math.abs), 0);
                 return (
@@ -202,16 +214,26 @@ function Visualization({
                     ) : (
                       <b>{name}</b>
                     )}
-                    <span aria-hidden="true">
-                      <i
-                        style={{
-                          width:
-                            typeof amount === "number" && max
-                              ? (Math.abs(amount) * 100) / max + "%"
-                              : "0%",
-                        }}
-                      />
-                    </span>
+                    <button
+                      className="measureBar"
+                      aria-label={
+                        "Detalhar " + name + " · " + r.columns[metric]
+                      }
+                      aria-pressed={picked === index}
+                      onClick={() => pick(index === picked ? undefined : index)}
+                      title={"Detalhar " + name + " · " + r.columns[metric]}
+                    >
+                      <span aria-hidden="true">
+                        <i
+                          style={{
+                            width:
+                              typeof amount === "number" && max
+                                ? (Math.abs(amount) * 100) / max + "%"
+                                : "0%",
+                          }}
+                        />
+                      </span>
+                    </button>
                     <strong>
                       {amount === null
                         ? "Sem dado"
@@ -268,6 +290,37 @@ function Visualization({
                   />
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          )}
+          {sample.length < 2 && (
+            <p className="coverageText">
+              Apenas um valor disponível nesta página. Não há base para comparar
+              grupos.
+            </p>
+          )}
+          {chosen && plateQuery && (
+            <div className="rowLens">
+              <div className="biSplit">
+                <b>
+                  {chosen[0]} · {r.title}
+                </b>
+                <button onClick={() => pick(undefined)}>Fechar detalhe</button>
+              </div>
+              <dl>
+                {r.columns.slice(1).map((col, i) => (
+                  <div key={col}>
+                    <dt>{col}</dt>
+                    <dd>{formatted(chosen[i + 1], col)}</dd>
+                  </div>
+                ))}
+              </dl>
+              {r.vehicles
+                .filter((v) => v.plate === chosen[0])
+                .map((v) => (
+                  <a key={v.id} href={"#/painel/" + v.id}>
+                    Investigar eixos de {v.plate} ↗
+                  </a>
+                ))}
             </div>
           )}
           {plateQuery && (

@@ -60,9 +60,20 @@ export function DemoMap() {
   );
   const current = positions[index],
     r = reading(index);
+  const sameAxle = positions.flatMap((p, i) =>
+    current.axle && current.axle === p.axle
+      ? [{ code: p.code, index: i, depth: Math.min(...reading(i).values) }]
+      : [],
+  );
+  const range = sameAxle.map((item) => item.depth);
+  const spread = range.length ? Math.max(...range) - Math.min(...range) : null;
   return (
     <div className="sw-lab">
       <div className="sw-rig">
+        <div className="sw-instrument-head">
+          <b>Signature Map</b>
+          <span>Vista superior</span>
+        </div>
         <label>
           Configuração
           <select
@@ -168,6 +179,44 @@ export function DemoMap() {
             );
           })}
         </div>
+        <div className="sw-axle" aria-live="polite">
+          <strong>
+            {current.axle
+              ? "Eixo " + current.axle + " · sulcos mínimos"
+              : "Reserva · fora da comparação"}
+          </strong>
+          {spread !== null && (
+            <>
+              <div className="sw-positions">
+                {sameAxle.map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => select(item.index)}
+                    aria-pressed={item.index === index}
+                    aria-label={
+                      "Analisar " +
+                      item.code +
+                      " do eixo " +
+                      current.axle +
+                      ", " +
+                      mm(item.depth)
+                    }
+                  >
+                    <b>{item.code}</b>
+                    <span>{mm(item.depth)}</span>
+                  </button>
+                ))}
+              </div>
+              <small>
+                Diferença entre extremos · {mm(spread)}.{" "}
+                {spread >= 20
+                  ? "Vale conferir as leituras do eixo."
+                  : "Compare também a pressão."}
+              </small>
+            </>
+          )}
+        </div>
       </div>
       <div className="sw-diag">
         <div className="sw-kicker">Demonstração · dados sintéticos</div>
@@ -188,8 +237,8 @@ export function DemoMap() {
           ))}
         </div>
         <p>
-          Selecione um pneu ou siga as três leituras. Compare os sulcos e
-          confira a ação indicada para cada posição.
+          Selecione uma posição no desenho. O mapa mostra as três medidas do
+          pneu e a diferença entre os menores sulcos do eixo.
         </p>
         <motion.div className="sw-read" aria-live="polite" aria-atomic="true">
           <div>

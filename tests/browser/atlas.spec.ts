@@ -74,6 +74,14 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
       });
     }),
   );
+  await page.getByRole("button", { name: "Expandir mapa" }).click();
+  const rail = page.getByRole("group", { name: "Camadas de análise" });
+  await rail.getByRole("button", { name: /Sulcos/ }).click();
+  await expect(page.getByLabel("Modo de diagnóstico")).toHaveValue("Sulcos");
+  await page.getByRole("button", { name: /Localizar crítico/ }).click();
+  await expect(page.locator(".scan")).toContainText("TX-0105");
+  await expect(page.locator(".scan")).toContainText("diferença máxima");
+  await page.getByRole("button", { name: "Recolher mapa" }).click();
   await page.goto("/#/veiculos");
   await page.getByLabel("Buscar veículo", { exact: true }).fill("RTA1");
   await page.getByRole("button", { name: "Lista compacta" }).click();
@@ -89,7 +97,14 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
   await expect(page.locator(".quickTools a").first()).toContainText("TX-0105");
   await search.press("Enter");
   await expect(page.locator(".sigJourney")).toBeVisible();
+  await expect(page.locator(".sectionCut svg")).toBeVisible();
+  await page.getByRole("link", { name: "Consultar decisões" }).click();
+  await expect(page.locator(".pageHead")).toContainText("Filtro por pneu");
   await page.goto("/#/intelligence");
+  await page.getByRole("button", { name: /Detalhar RTA1B23/ }).click();
+  await expect(page.locator(".rowLens")).toContainText(
+    "Investigar eixos de RTA1B23",
+  );
   await page.getByRole("button", { name: "Comparar período anterior" }).click();
   await expect(page.locator(".periodDiff")).toContainText("RTA1B23");
   await page.locator(".biData th button").first().click();

@@ -38,7 +38,7 @@ const slides = [
   [
     "Cada quilômetro",
     "conta.",
-    "Controle os pneus da sua frota e acompanhe o custo por quilômetro para identificar desperdícios.",
+    "Da pressão de um pneu ao custo por quilômetro da frota. Encontre a posição que exige atenção antes da próxima viagem.",
   ],
   [
     "Onde a frota",
@@ -122,7 +122,7 @@ function Hero({ resetMap }: { resetMap: () => void }) {
       />
       <div className="sw-intro" aria-live="polite">
         <div className="sw-kicker">
-          Inteligência operacional para transportadoras
+          Gestão de pneus e frotas para transportadoras
         </div>
         <h1 key={n}>
           <span>{slides[n][0]} </span>
@@ -286,7 +286,7 @@ export function Landing() {
           <section id="intelligence" className="sw-story sw-ink">
             <div>
               <div className="sw-kicker">Syswork Intelligence</div>
-              <h2>O preço de compra é só o começo.</h2>
+              <h2>Quanto custou rodar?</h2>
               <p>
                 Compare o custo por quilômetro (CPK) de pneus novos e recapados.
                 Veja quanto cada carcaça rodou e quais custos foram aprovados

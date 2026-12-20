@@ -150,7 +150,7 @@ export default function Fleet({
           </section>
         </>
       ) : section === "custos" ? (
-        <Costs />
+        <Costs tire={id} />
       ) : section === "sync" ? (
         <Readings />
       ) : section === "pneus" ? (
@@ -239,6 +239,16 @@ function Vehicles() {
           </b>{" "}
           veículos
         </div>
+        {(search || scope) && (
+          <button
+            onClick={() => {
+              setScope("");
+              setSearch("");
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
         <select
           aria-label="Condição do veículo"
           value={scope}
@@ -442,9 +452,12 @@ function Inventory() {
         ) : !data ? (
           <Busy />
         ) : data.rows.length ? (
-          <TireTable rows={data.rows} />
+          <TireTable rows={data.rows} query={q} clear={() => search("")} />
         ) : (
-          <Empty>Nenhum pneu encontrado nesta filial.</Empty>
+          <>
+            <Empty>Nenhum pneu encontrado nesta filial.</Empty>
+            {q && <button onClick={() => search("")}>Limpar busca</button>}
+          </>
         )}
         {data?.rows.length === 200 && (
           <p>Primeiros 200 resultados. Refine a busca.</p>
@@ -572,7 +585,15 @@ const columns = [
   { accessorKey: "km", header: "Rodagem" },
   { accessorKey: "min_groove", header: "Sulco" },
 ];
-function TireTable({ rows }: { rows: Tire[] }) {
+function TireTable({
+  rows,
+  query,
+  clear,
+}: {
+  rows: Tire[];
+  query: string;
+  clear: () => void;
+}) {
   const [sorting, onSortingChange] = useState<SortingState>([]),
     [risk, set] = useRouteFilter("risk");
   const data = useMemo(
@@ -592,6 +613,17 @@ function TireTable({ rows }: { rows: Tire[] }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <b>{table.getRowModel().rows.length} pneus</b>
+        {(query || risk || sorting.length > 0) && (
+          <button
+            onClick={() => {
+              set("");
+              clear();
+              onSortingChange([]);
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
         <select
           aria-label="Condição do pneu"
           className="riskFilter"
@@ -607,7 +639,11 @@ function TireTable({ rows }: { rows: Tire[] }) {
       </div>
       <div className="sortBar">
         {table.getFlatHeaders().map((h) => (
-          <button key={h.id} onClick={h.column.getToggleSortingHandler()}>
+          <button
+            key={h.id}
+            aria-pressed={!!h.column.getIsSorted()}
+            onClick={h.column.getToggleSortingHandler()}
+          >
             {String(h.column.columnDef.header)}{" "}
             {h.column.getIsSorted() === "asc"
               ? "↑"
@@ -638,7 +674,7 @@ function TireTable({ rows }: { rows: Tire[] }) {
           <span className={"tireLevel " + (t.level ?? "")}>
             {t.min_groove === null
               ? "Sem aferição"
-              : (t.min_groove / 10).toFixed(1) +
+              : (t.min_groove / 10).toFixed(1).replace(".", ",") +
                 " mm · " +
                 { critico: "Crítico", atencao: "Atenção", ok: "Regular" }[
                   t.level ?? ""
