@@ -194,8 +194,10 @@ export default function Command() {
                   <a {...link("veiculos", { scope: "missing" })}>
                     {d.missingKm} ativos sem hodômetro ↗
                   </a>
+                ) : d.active ? (
+                  "Todos com hodômetro"
                 ) : (
-                  "Sem lacunas de hodômetro"
+                  "Sem veículos ativos"
                 )}
               </small>
             </div>
@@ -210,15 +212,19 @@ export default function Command() {
                   >
                     {d.unchecked} sem aferição nesta vida ↗
                   </a>
+                ) : d.mounted ? (
+                  "Todos com leitura nesta vida"
                 ) : (
-                  "Nenhuma aferição em falta"
+                  "Sem montagem para aferir"
                 )}
               </small>
             </div>
             {f ? (
               <div>
                 <a href="#/custos">Aprovado · 30 dias ↗</a>
-                <strong>{money(f.current)}</strong>
+                <strong>
+                  {!d.tires && !f.current ? "—" : money(f.current)}
+                </strong>
                 <small>
                   {f.previous
                     ? (f.current / f.previous - 1).toLocaleString("pt-BR", {
@@ -241,10 +247,20 @@ export default function Command() {
           </section>
           {basis && f && <BasisPanel />}
           {!d.vehicles && !d.tires && (
-            <p>
-              Filial sem cadastros. Acesse Veículos ou Pneus para começar com um
-              administrador.
-            </p>
+            <section className="odEvidence">
+              <div>
+                <strong>Filial sem cadastros</strong>
+                <p>
+                  Comece pelas placas e pelos números de fogo. Após a montagem,
+                  registre os sulcos e a pressão.
+                </p>
+              </div>
+              {me.role === "admin" ? (
+                <a href="#/ativacao">Validar lote de cadastros ↗</a>
+              ) : (
+                <a href="#/veiculos">Ver veículos ↗</a>
+              )}
+            </section>
           )}
           <div className="commandGrid">
             <AxleProfile priority={d.priorities[0]?.plate ?? undefined} />
@@ -253,7 +269,11 @@ export default function Command() {
               <p>
                 {d.critical
                   ? "Confirme a condição antes da liberação. Até cinco posições críticas."
-                  : "Nenhum sulco crítico registrado nos pneus montados."}
+                  : !d.mounted
+                    ? "Aguardando a primeira montagem."
+                    : d.unchecked
+                      ? "Há posições sem leitura. Confira antes de concluir a revisão."
+                      : "Nenhum sulco crítico registrado nos pneus montados."}
               </p>
               {d.priorities.map((t) => (
                 <a key={t.id} href={"#/pneus/" + t.id}>

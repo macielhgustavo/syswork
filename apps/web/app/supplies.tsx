@@ -1,5 +1,5 @@
 "use client";
-import { useRouteFilter } from "./filters";
+import { useRouteFilter, useInvestigation } from "./filters";
 import { useState, type ReactNode } from "react";
 import { intervals, type Fill } from "../../../packages/contracts/supplies";
 import { useRead, useWork } from "../lib/context";
@@ -136,11 +136,17 @@ function Send({
     </Action>
   );
 }
-function pick(name: string, label: string, rows: Ref[], required = true) {
+function pick(
+  name: string,
+  label: string,
+  rows: Ref[],
+  required = true,
+  initial = "",
+) {
   return (
     <label>
       {label}
-      <select name={name} required={required}>
+      <select name={name} required={required} defaultValue={initial}>
         <option value="">{required ? "Selecionar" : "Sem vínculo"}</option>
         {rows.map((r) => (
           <option key={r.id} value={r.id}>
@@ -220,6 +226,10 @@ function Refuel({ d }: { d: Board }) {
 }
 function StockForm({ d, buy }: { d: Board; buy: boolean }) {
   const warehouse = useWork().me.role === "almoxarife";
+  const [item] = useRouteFilter("restockItem"),
+    [depot] = useRouteFilter("restockDepot");
+  const match =
+    buy && d.balances.find((b) => b.item === item && b.depot === depot);
   const [kind, set] = useState(warehouse ? "reserve" : "in");
   const work = ["reserve", "consume", "release"].includes(kind);
   return (
@@ -255,8 +265,14 @@ function StockForm({ d, buy }: { d: Board; buy: boolean }) {
           ...(v.price ? { cents: cents(v.price) } : {}),
         })}
       >
-        {pick("item", "Material", d.materials)}
-        {pick("depot", "Depósito", d.depots)}
+        {match && (
+          <p>
+            Reposição · {match.qty - match.held} disponíveis. Confira material e
+            depósito antes de solicitar.
+          </p>
+        )}
+        {pick("item", "Material", d.materials, true, match ? item : "")}
+        {pick("depot", "Depósito", d.depots, true, match ? depot : "")}
         {buy
           ? pick("vendor", "Fornecedor", d.vendors)
           : (work || kind === "out") &&
@@ -350,6 +366,7 @@ function Log({ f, warning }: { f: LogFill; warning: boolean }) {
   );
 }
 export default function Supplies({ section }: { section: string }) {
+  const link = useInvestigation();
   const { data: d, error } = useRead<Board>(path),
     { me, reload } = useWork(),
     [text, set] = useRouteFilter(section + "-text"),
@@ -430,6 +447,11 @@ export default function Supplies({ section }: { section: string }) {
                 max={p.qty}
               />{" "}
               {p.received} de {p.qty}
+              <p>
+                <a {...link("estoque", { "estoque-text": title(p) })}>
+                  Conferir saldo no depósito ↗
+                </a>
+              </p>
               {!p.approved && (p.mine || buyer) ? (
                 <p>Aguardando aprovação de outro responsável.</p>
               ) : !p.approved ? (
@@ -473,7 +495,15 @@ export default function Supplies({ section }: { section: string }) {
                 {b.qty} em estoque · {b.held} reservados · mínimo {b.minimum}
               </p>
               {b.qty - b.held < b.minimum && (
-                <a href="#/compras">Abaixo do mínimo · abrir compras</a>
+                <a
+                  {...link("compras", {
+                    "compras-text": title(b),
+                    restockItem: b.item,
+                    restockDepot: b.depot,
+                  })}
+                >
+                  Abaixo do mínimo · abrir compras
+                </a>
               )}
               <History b={b} d={d} admin={admin} />
             </article>

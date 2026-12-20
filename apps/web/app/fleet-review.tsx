@@ -40,6 +40,7 @@ export function Costs({ tire }: { tire?: string }) {
   const [order, sort] = useRouteFilter("costSort");
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
   const scope = tire ? data.rows.filter((c) => c.tire === tire) : data.rows;
+  const approved = scope.filter((c) => c.state === "aprovado");
   const open = scope.filter((c) => c.state === "pendente");
   const rows = (all ? scope : open).filter((c) =>
     [c.fire_number, c.author, c.state, eventName(c.type)]
@@ -67,6 +68,23 @@ export function Costs({ tire }: { tire?: string }) {
           {all ? "Ver pendentes" : "Ver histórico"}
         </button>
       </div>
+      {tire && scope.length > 0 && (
+        <div className="odEvidence">
+          <strong>
+            {approved.length
+              ? brl(approved.reduce((total, c) => total + c.cost_cents, 0)) +
+                " aprovados nos lançamentos consultados"
+              : "Sem aprovação nos lançamentos consultados"}
+          </strong>
+          <span>
+            {open.length
+              ? brl(open.reduce((total, c) => total + c.cost_cents, 0)) +
+                " aguardando decisão"
+              : "Sem pendências nesta consulta"}
+          </span>
+          <a href={"#/pneus/" + scope[0].tire}>Ver vida e CPK ↗</a>
+        </div>
+      )}
       <div className="filterRail">
         <span>
           {rows.length} lançamentos ·{" "}
@@ -198,6 +216,7 @@ function Receipt({ conflicts }: { conflicts?: Conflict[] }) {
     ref.branch === me.branch &&
     ref.tenant === me.tenant &&
     ref.role === me.role &&
+    Number.isFinite(Date.parse(ref.observedAt)) &&
     /^[a-f0-9-]{36}$/i.test(ref.entity);
   const target = scoped ? ref.entity : "";
   const pending = queue.some((q) => q.id === ref?.mutationId);

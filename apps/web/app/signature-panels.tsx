@@ -61,8 +61,19 @@ export function BasisPanel() {
       </div>
       <p>
         <strong>
-          {brl(d.amount)} ÷ {distance(d.distance)} ={" "}
-          {d.amount ? formatCpk(d.cpk) : "—"}
+          {!d.total
+            ? "Ainda não há pneus nesta filial."
+            : !d.distance
+              ? "Não há quilômetros elegíveis para o cálculo."
+              : !d.amount
+                ? "Sem custos aprovados na base elegível de " +
+                  distance(d.distance) +
+                  "."
+                : brl(d.amount) +
+                  " ÷ " +
+                  distance(d.distance) +
+                  " = " +
+                  formatCpk(d.cpk)}
         </strong>{" "}
         · {d.eligible} de {d.total} pneus
       </p>
