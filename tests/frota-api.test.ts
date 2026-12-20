@@ -1,7 +1,11 @@
+import { jornada } from "./jornada";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID as id } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import readBook from "read-excel-file/node";
+import { reports } from "../packages/intelligence/contracts";
 import { Client } from "pg";
 import { pool, setScope, transaction } from "../packages/db";
 import { tireSwapResult } from "../packages/contracts/frota";
@@ -250,6 +254,31 @@ test("F1: isolamento entre empresas — API e banco", async () => {
   await ok(other, "frota/tires", "POST", newTire("CPK-1"));
   const direct = await pool.query("select (select count(*) from tires)::int t,(select count(*) from vehicles where ownership='propria')::int v,(select count(*) from tire_movements)::int m,(select count(*) from tire_inspections)::int i");
   assert.deepEqual(direct.rows[0], { t: 0, v: 0, m: 0, i: 0 });
+});
+
+test("F1: catálogo global recusa escrita direta e publicação exige sessão interna", async () => {
+  const denied = (e: unknown) =>
+    (e as { code?: string }).code === "42501";
+  for (const sql of [
+    "insert into tire_brands(name) values('Marca Direta Proibida')",
+    "insert into tire_sizes(name) values('315/80 R22.5')",
+    "insert into retreaders(name) values('Recapadora Direta Proibida')",
+    "insert into tire_models(brand,name) values(gen_random_uuid(),'Modelo Direto Proibido')",
+  ])
+    await assert.rejects(pool.query(sql), denied, sql);
+  await assert.rejects(
+    pool.query("select publish_catalog_entry('brands','Marca Sem Sessão')"),
+    denied,
+  );
+  const created = await admin.query(
+    `select
+      (select count(*)::int from tire_brands where name in ('Marca Direta Proibida','Marca Sem Sessão')) brands,
+      (select count(*)::int from tire_sizes where name='315/80 R22.5') sizes,
+      (select count(*)::int from retreaders where name='Recapadora Direta Proibida') retreaders,
+      (select count(*)::int from tire_models where name='Modelo Direto Proibido') models`,
+  );
+  assert.deepEqual(created.rows[0], { brands: 0, sizes: 0, retreaders: 0, models: 0 });
+  assert.ok((await pool.query("select count(*)::int n from tire_brands")).rows[0].n > 0);
 });
 
 test("F1: catálogo comum, auditoria e consentimento", async () => {
@@ -689,6 +718,27 @@ test("F1.1: diagnóstico sob RLS separa históricos sem corrigir nem estimar km"
   assert.deepEqual((await diagnose()).map((r) => r.classe), ["divergente"]);
 });
 
+test("CPK: cadastro a partir da vida 2 preserva a distância conhecida sem completar a carcaça", async () => {
+  const before = (await ok(manager, "frota/summary")).finance;
+  const t = await ok(manager, "frota/tires", "POST", { ...newTire("PARCIAL-2", 10000), life: 2 });
+  const v = await ok(manager, "frota/vehicles", "POST", newVehicle("HST4A54"));
+  await approve(t.id);
+  await ok(tireman, movementPath(t.id), "POST", move(1, "montagem", {
+    vehicle: v.id, position: "1E", odometerKm: 100000,
+  }));
+  await ok(tireman, vehiclePath(v.id) + "/odometer", "POST", { mutationId: id(), km: 101000 });
+  const mounted = await detail(t.id);
+  assert.deepEqual([mounted.tire.km, mounted.tire.km_incomplete, mounted.tire.cpk], [1000, true, null]);
+  assert.equal(mounted.lives[0].cpk, 10000);
+  await ok(tireman, movementPath(t.id), "POST", move(2, "retirada", { odometerKm: 101000 }));
+  const removed = await detail(t.id);
+  assert.deepEqual([removed.tire.km, removed.tire.km_incomplete, removed.tire.cpk], [1000, true, null]);
+  assert.deepEqual(removed.lives.map((l: any) => [l.life, l.km, l.cpk]), [[2, 1000, 10000]]);
+  const after = (await ok(manager, "frota/summary")).finance;
+  assert.equal(after.approved, before.approved + 10000);
+  assert.deepEqual([after.eligible, after.cpk], [before.eligible, before.cpk]);
+});
+
 test("F1.1: limites de vida, custos, sulcos e constraints SQL", async () => {
   const t = await ok(manager, "frota/tires", "POST", { ...newTire("ULTIMA-VIDA"), life: 9 });
   await fail(manager, movementPath(t.id), 422, "POST", move(1, "envio_recapagem"));
@@ -867,6 +917,227 @@ test("F1.2: legado sem prova continua intacto e não recebe decisão automática
   await fail(manager,"frota/costs/"+d.movements[0].id+"/decision",409,"POST",
     {mutationId:id(),decision:"aprovado",note:"Sem comprovante"});
   assert.equal((await admin.query("select cost_cents from tire_lives where tire=$1",[t.id])).rows[0].cost_cents,220000);
+});
+
+test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {
+  const plate = "EST1A10";
+  const vehicle = await ok(manager, "frota/vehicles", "POST", newVehicle(plate, 100000));
+  const tire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-1", 10001));
+  let version = tire.version;
+  version = (await ok(tireman, movementPath(tire.id), "POST",
+    move(version, "montagem", { vehicle: vehicle.id, position: "1E", odometerKm: 100000 }))).version;
+  version = (await ok(tireman, movementPath(tire.id), "POST",
+    move(version, "retirada", { odometerKm: 101000 }))).version;
+  await ok(manager, movementPath(tire.id), "POST", move(version, "descarte", { reason: "Fim da vida" }));
+  const acquisition = (await detail(tire.id)).movements.find((m: any) => m.type === "cadastro");
+  assert.equal(acquisition.cost_state, "pendente");
+  await ok(finance, "frota/costs/" + acquisition.id + "/decision", "POST", {
+    mutationId: id(), decision: "aprovado", note: "Nota inicial conferida",
+  });
+  const path = "frota/costs/" + acquisition.id + "/reversal";
+  const decisionPath = "frota/costs/" + acquisition.id + "/decision";
+  const shares = async (report: string) =>
+    (await ok(manager, "frota/intelligence?report=" + report + period4())).rows
+      .filter((r: any) => r[1] === "ESTORNO-1");
+  assert.equal((await shares("allocation")).length, 1);
+  assert.equal((await shares("attribution")).length, 1);
+  const before = (await ok(manager, "frota/summary")).finance;
+  const body = { mutationId: id(), reason: "Nota cancelada pelo fornecedor" };
+  await fail(manager, path, 403, "POST", body, "AUTOAPROVACAO");
+  await fail(tireman, path, 403, "POST", body);
+  await fail(owner, path, 403, "POST", body);
+  await fail(otherFinance, path, 404, "POST", body);
+  await fail(finance, path, 422, "POST", { mutationId: id(), reason: "abc" });
+  await fail(finance, path, 422, "POST", { mutationId: id(), reason: "Motivo válido", extra: 1 });
+  await fail(finance, "frota/costs/" + id() + "/reversal", 404, "POST", body);
+  const decision = (await admin.query(
+    "select id from tire_cost_decisions where movement=$1", [acquisition.id],
+  )).rows[0];
+  const managerScope = await ok(manager, "me");
+  await assert.rejects(
+    transaction(async (db) => {
+      await setScope(db, managerScope);
+      await db.query("select set_config('app.actor',$1,true)", [managerScope.actor]);
+      await db.query(
+        "insert into tire_cost_reversals(movement,decision,reason,actor) values($1,$2,$3,$4)",
+        [acquisition.id, decision.id, "Estorno direto no banco", managerScope.actor],
+      );
+    }),
+    { code: "42501" },
+  );
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 0);
+  const [reversed, replay] = await Promise.all([
+    ok(finance, path, "POST", body),
+    ok(finance, path, "POST", body),
+  ]);
+  assert.deepEqual(reversed, replay);
+  assert.equal(reversed.movement, acquisition.id);
+  assert.ok(reversed.id);
+  await fail(finance, path, 409, "POST", { ...body, mutationId: id() }, "CONFLITO");
+  const events = await admin.query(
+    "select id,decision,note from tire_cost_decisions where movement=$1 order by at,id",
+    [acquisition.id],
+  );
+  assert.deepEqual(events.rows, [{ id: decision.id, decision: "aprovado", note: "Nota inicial conferida" }]);
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_current where movement=$1",
+    [acquisition.id])).rows[0].n, 0);
+  const trail = await admin.query(
+    "select id,decision,reason from tire_cost_reversals where movement=$1", [acquisition.id],
+  );
+  assert.deepEqual(trail.rows, [{ id: reversed.id, decision: decision.id, reason: body.reason }]);
+  const auditRows = await admin.query(
+    "select detail from audit where action='custo.estorno' and resource=$1", [acquisition.id],
+  );
+  assert.equal(auditRows.rowCount, 1);
+  const auditDetail = typeof auditRows.rows[0].detail === "string"
+    ? JSON.parse(auditRows.rows[0].detail) : auditRows.rows[0].detail;
+  assert.deepEqual([auditDetail.decision, auditDetail.reason], [decision.id, body.reason]);
+  const pending = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id);
+  assert.equal(pending.state, "pendente");
+  assert.equal(pending.decided_at, null);
+  assert.equal(pending.decidable, false);
+  assert.equal((await ok(finance, "frota/costs")).rows.find((r: any) => r.id === acquisition.id).decidable, true);
+  assert.equal(pending.reversals.length, 1);
+  const financeName = (await ok(finance, "me")).name;
+  assert.deepEqual(
+    [pending.reversals[0].id, pending.reversals[0].decision, pending.reversals[0].note,
+      pending.reversals[0].reviewer, pending.reversals[0].reason, pending.reversals[0].actor],
+    [reversed.id, "aprovado", "Nota inicial conferida",
+      financeName, body.reason, financeName],
+  );
+  const afterUndo = await detail(tire.id);
+  const acquisitionUndo = afterUndo.movements.find((m: any) => m.id === acquisition.id);
+  assert.equal(acquisitionUndo.cost_state, "pendente");
+  assert.equal(acquisitionUndo.reversals.length, 1);
+  assert.equal(afterUndo.tire.cost, 0);
+  assert.equal(afterUndo.lives[0].costCents, 0);
+  const summaryUndo = (await ok(manager, "frota/summary")).finance;
+  assert.equal(before.approved - summaryUndo.approved, 10001);
+  assert.equal(summaryUndo.pending - before.pending, 1);
+  assert.equal((await shares("allocation")).length, 0);
+  assert.equal((await shares("attribution")).length, 0);
+  const cpkUndo = (await ok(manager, "frota/intelligence?report=cpk&group=fire" + period4()))
+    .rows.find((r: any) => r[0] === "ESTORNO-1");
+  assert.deepEqual([cpkUndo[2], cpkUndo[7]], [0, null]);
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 1);
+  await ok(finance, decisionPath, "POST", {
+    mutationId: id(), decision: "aprovado", note: "Reconferida após estorno",
+  });
+  const again = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id);
+  assert.equal(again.state, "aprovado");
+  assert.equal(again.note, "Reconferida após estorno");
+  assert.equal(again.reversals.length, 1);
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_decisions where movement=$1",
+    [acquisition.id])).rows[0].n, 2);
+  assert.equal((await admin.query("select count(*)::int n from audit where action='custo.aprovado' and resource=$1",
+    [acquisition.id])).rows[0].n, 2);
+  assert.equal((await shares("allocation")).length, 1);
+  assert.equal((await shares("attribution")).length, 1);
+  const cpkAgain = (await ok(manager, "frota/intelligence?report=cpk&group=fire" + period4()))
+    .rows.find((r: any) => r[0] === "ESTORNO-1");
+  assert.deepEqual([cpkAgain[2], cpkAgain[7]], [1, 0.10001]);
+  const summaryAgain = (await ok(manager, "frota/summary")).finance;
+  assert.deepEqual([summaryAgain.approved, summaryAgain.pending], [before.approved, before.pending]);
+  await ok(manager, "frota/signals", "POST", { action: "evaluate", mutationId: id() });
+  assert.equal((await admin.query(
+    "select 1 from bi_inbox where code='cost' and resource=$1 and resolved is null",
+    [acquisition.id],
+  )).rowCount, 0);
+  // A decisão rejeitada também pode ser estornada, voltando à pendência.
+  const rejectedTire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-REJ", 5000));
+  const rejectedCost = (await detail(rejectedTire.id)).movements[0];
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/decision", "POST", {
+    mutationId: id(), decision: "rejeitado", note: "Documento ilegível",
+  });
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/reversal", "POST", {
+    mutationId: id(), reason: "Nova fotografia anexada",
+  });
+  const reopened = (await ok(manager, "frota/costs")).rows.find((r: any) => r.id === rejectedCost.id);
+  assert.equal(reopened.state, "pendente");
+  assert.equal(reopened.reversals[0].decision, "rejeitado");
+  await ok(finance, "frota/costs/" + rejectedCost.id + "/decision", "POST", {
+    mutationId: id(), decision: "aprovado", note: "Documento legível após reenvio",
+  });
+  assert.equal((await ok(manager, "frota/costs")).rows.find((r: any) => r.id === rejectedCost.id).state, "aprovado");
+  // Em concorrência com identificadores distintos, apenas um estorno vence.
+  const race = await Promise.all([
+    { mutationId: id(), reason: "Estorno concorrente A" },
+    { mutationId: id(), reason: "Estorno concorrente B" },
+  ].map((payload) => request(finance, path, "POST", payload)));
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await ok(manager, "frota/costs")).rows.find((r: any) => r.id === acquisition.id).state, "pendente");
+  assert.equal((await admin.query("select count(*)::int n from tire_cost_reversals where movement=$1",
+    [acquisition.id])).rows[0].n, 2);
+  // Custo sem decisão ativa não tem o que estornar.
+  const pendingTire = await ok(manager, "frota/tires", "POST", newTire("ESTORNO-PEND", 1000));
+  const pendingCost = (await detail(pendingTire.id)).movements[0];
+  await fail(finance, "frota/costs/" + pendingCost.id + "/reversal", 409, "POST",
+    { mutationId: id(), reason: "Sem decisão para estornar" }, "CONFLITO");
+});
+
+test("F1.2: trigger impede duas decisões ativas em inserções diretas concorrentes", async () => {
+  const t = await ok(manager, "frota/tires", "POST", newTire("DECISAO-CORRIDA"));
+  const movement = (await detail(t.id)).movements[0];
+  assert.equal(movement.cost_state, "pendente");
+  const scope = await ok(finance, "me");
+  const first = await pool.connect();
+  const second = await pool.connect();
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  try {
+    for (const db of [first, second]) {
+      await db.query("begin");
+      await setScope(db, scope);
+      await db.query("select set_config('app.actor',$1,true)", [scope.actor]);
+    }
+    const firstPid = (await first.query("select pg_backend_pid()::int pid")).rows[0].pid;
+    const secondPid = (await second.query("select pg_backend_pid()::int pid")).rows[0].pid;
+    const insert = (db: typeof first, decision: string) => db.query(
+      "insert into tire_cost_decisions(movement,decision,note,actor) values($1,$2,'Inserção direta concorrente',$3)",
+      [movement.id, decision, scope.actor],
+    );
+    await insert(first, "aprovado");
+    const pending = insert(second, "rejeitado").then(
+      () => ({ ok: true, code: "" }),
+      (error: { code?: string }) => ({ ok: false, code: error.code ?? "" }),
+    );
+    let blocked = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const waiting = (await admin.query(
+        "select $1::int = any(pg_blocking_pids($2::int)) blocked",
+        [firstPid, secondPid],
+      )).rows[0].blocked;
+      if (waiting) {
+        blocked = true;
+        break;
+      }
+      await pause(10);
+    }
+    await first.query("commit");
+    const outcome = await pending;
+    assert.equal(blocked, true);
+    assert.deepEqual(outcome, { ok: false, code: "23505" });
+    await second.query("rollback");
+    const active = (await admin.query(
+      "select decision from tire_cost_current where movement=$1", [movement.id],
+    )).rows;
+    assert.deepEqual(active, [{ decision: "aprovado" }]);
+    assert.equal((await admin.query(
+      "select count(*)::int n from tire_cost_decisions where movement=$1", [movement.id],
+    )).rows[0].n, 1);
+  } finally {
+    for (const db of [first, second]) {
+      try { await db.query("rollback"); } catch {}
+      db.release();
+    }
+  }
 });
 
 test("F1.2: fila de leituras, replay e decisão exclusiva do gestor sem reapontar aferição", async () => {
@@ -1198,7 +1469,7 @@ test("Consumo considera parciais e exclui intervalos incompletos, pendentes e re
 const period4=()=>{const day=new Date().toISOString().slice(0,10);return "&from="+new Date(Date.now()-30*86400000).toISOString().slice(0,10)+"&to="+day}
 test("BI · escopo da filial, relatórios e formatos protegidos",async()=>{
  const path="frota/intelligence?report="
- for(const report of ["fleet","costs","fuel","maintenance","checks","stock","tires","cpk","allocation","readings","suppliers"]){
+ for(const report of ["fleet","costs","fuel","maintenance","checks","stock","tires","cpk","allocation","attribution","readings","suppliers"]){
  const r=await ok(manager,path+report+period4())
  for(const row of r.rows)assert.equal(row.length,r.columns.length)
  }
@@ -1216,7 +1487,7 @@ test("BI · escopo da filial, relatórios e formatos protegidos",async()=>{
  assert.equal(bytes.subarray(0,2).toString(),fmt==="pdf"?"%P":"PK")
  }
 })
-test("BI · aprovação tardia, maiores restos e dois veículos históricos",async()=>{
+test("BI · aprovação tardia, maiores restos e dois veículos históricos",async(context)=>{
  const t=await ok(manager,"frota/tires","POST",newTire("BI-CENT",10001))
  let version=t.version
  for(const plate of ["BIX4A10","BIX4A11"]){
@@ -1234,6 +1505,99 @@ test("BI · aprovação tardia, maiores restos e dois veículos históricos",asy
  const byFire=await ok(manager,"frota/intelligence?report=cpk&group=fire"+period4())
  assert.equal(byFire.rows.find((r:any)=>r[0]==="BI-CENT")[7],0.05001)
  assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=allocation"+period4())),/BI-CENT/)
+ await context.test("Exportações mantêm critérios, total e centavos do rateio aprovado", checkExports)
+})
+async function checkExports() {
+  const period = period4();
+  for (const report of Object.keys(reports)) {
+    const query = "?report=" + report + period;
+    const view = await ok(manager, "frota/intelligence" + query);
+    async function download(format: string) {
+      const response = await request(manager, "frota/intelligence/" + format + query);
+      assert.equal(response.status, 200, report + " " + format);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      return Buffer.from(await response.arrayBuffer());
+    }
+    const [indicators, criteria] = await readBook(await download("xlsx"));
+    assert.deepEqual(indicators.data[0], view.columns);
+    assert.equal(indicators.data.length - 1, view.total);
+    assert.deepEqual(criteria.data[1], ["Seleção", view.scope]);
+    assert.deepEqual(criteria.data[2], ["Método", view.definition]);
+    assert.deepEqual(criteria.data[3], ["Registros", view.total]);
+    const pdf = execFileSync("pdftotext", ["-", "-"], {
+      input: await download("pdf"), encoding: "utf8",
+    });
+    assert.ok(pdf.includes(view.title), report);
+    assert.ok(pdf.includes(view.total + " registros"), report);
+    if (report === "allocation") {
+      const amounts = indicators.data.filter(row => row[1] === "BI-CENT").map(row => row[6]);
+      assert.deepEqual(amounts.sort(), [50, 50.01]);
+      assert.match(pdf, /BIX4A10/);
+      assert.match(pdf, /BIX4A11/);
+      assert.match(pdf, /50,01/);
+    }
+  }
+}
+
+test("BI · rateio por posição usa hodômetro válido e recorre ao tempo sem marca",async()=>{
+ const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms))
+ const rowsFor=async(fire:string)=>(await ok(manager,"frota/intelligence?report=attribution"+period4())).rows.filter((r:any)=>r[1]===fire)
+ const odometerVehicle=await ok(manager,"frota/vehicles","POST",newVehicle("ATR1A10",100000))
+ const odometerTire=await ok(manager,"frota/tires","POST",newTire("ATRIB-ODO",10001))
+ let version=odometerTire.version
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"montagem",{vehicle:odometerVehicle.id,position:"1E",odometerKm:100000}))).version
+ await pause(5)
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"rodizio",{position:"1D",odometerKm:100400}))).version
+ await pause(5)
+ version=(await ok(tireman,movementPath(odometerTire.id),"POST",move(version,"retirada",{odometerKm:101000}))).version
+ await ok(manager,movementPath(odometerTire.id),"POST",move(version,"descarte",{reason:"Fim da vida"}))
+ assert.equal((await rowsFor("ATRIB-ODO")).length,0)
+ await approve(odometerTire.id,finance)
+ const byOdometer=await rowsFor("ATRIB-ODO")
+ assert.deepEqual(
+  byOdometer.map((r:any)=>[r[3],r[6],Math.round(r[7]*100),r[9]]).sort(),
+  [["1D",600,6001,"Hodômetro"],["1E",400,4000,"Hodômetro"]],
+ )
+ assert.ok(byOdometer.every((r:any)=>r[4]&&r[5]))
+ assert.equal(byOdometer.reduce((n:number,r:any)=>n+r[6],0),1000)
+ assert.equal(byOdometer.reduce((n:number,r:any)=>n+Math.round(r[7]*100),0),10001)
+ const timeVehicle=await ok(manager,"frota/vehicles","POST",newVehicle("ATR1A11",50000))
+ const timeTire=await ok(manager,"frota/tires","POST",newTire("ATRIB-TEMPO",1001))
+ let second=timeTire.version
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"montagem",{vehicle:timeVehicle.id,position:"2EE",odometerKm:50000}))).version
+ await pause(25)
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"rodizio",{position:"2EI"}))).version
+ await pause(45)
+ second=(await ok(tireman,movementPath(timeTire.id),"POST",move(second,"retirada",{odometerKm:51000}))).version
+ await ok(manager,movementPath(timeTire.id),"POST",move(second,"descarte",{reason:"Fim da vida"}))
+ await approve(timeTire.id,finance)
+ const byTime=await rowsFor("ATRIB-TEMPO")
+ assert.equal(byTime.length,2)
+ assert.deepEqual(byTime.map((r:any)=>r[9]),["Tempo","Tempo"])
+ assert.equal(byTime.reduce((n:number,r:any)=>n+r[6],0),1000)
+ assert.equal(byTime.reduce((n:number,r:any)=>n+Math.round(r[7]*100),0),1001)
+ assert.ok(byTime.every((r:any)=>r[6]>0&&r[7]>0))
+ const raw=(await admin.query(
+  "select seq,position,start_at,end_at,km,allocated,source,round(extract(epoch from (end_at-start_at))*1000000)::bigint duration_us from bi_position_allocations where tire=$1 order by seq",
+  [timeTire.id],
+ )).rows
+ assert.deepEqual(raw.map(r=>[Number(r.seq),r.position,r.source]),[[1,"2EE","Tempo"],[2,"2EI","Tempo"]])
+ const durations=raw.map(r=>BigInt(r.duration_us))
+ const total=durations[0]+durations[1]
+ assert.ok(total>0n)
+ const kmBase=durations.map(d=>Number(1000n*d/total))
+ const kmRemainder=durations.map((d,i)=>({i,rem:1000n*d-BigInt(kmBase[i])*total}))
+ const kmExtra=1000-kmBase.reduce((a,b)=>a+b,0)
+ kmRemainder.sort((a,b)=>(b.rem>a.rem?1:b.rem<a.rem?-1:0)||a.i-b.i)
+ for(let j=0;j<kmExtra;j++)kmBase[kmRemainder[j].i]++
+ assert.deepEqual(raw.map(r=>r.km),kmBase)
+ const centsBase=kmBase.map(k=>Math.floor(1001*k/1000))
+ const centsRemainder=kmBase.map((k,i)=>({i,rem:1001*k-centsBase[i]*1000}))
+ const centsExtra=1001-centsBase.reduce((a,b)=>a+b,0)
+ centsRemainder.sort((a,b)=>b.rem-a.rem||a.i-b.i)
+ for(let j=0;j<centsExtra;j++)centsBase[centsRemainder[j].i]++
+ assert.deepEqual(raw.map(r=>r.allocated),centsBase)
+ assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=attribution"+period4())),/ATRIB-/)
 })
 test("BI · alertas pessoais, reprocessamento simultâneo e leitura",async()=>{
  const path="frota/signals", evaluate={action:"evaluate",mutationId:id()}
@@ -1357,7 +1721,7 @@ test("Alertas · worker sem sessão, roteamento, exclusão mútua e recuperaçã
  assert.deepEqual(await active(),[{actor:(await ok(owner,"me")).actor}])
 })
 
-test("Plataforma · identidade separada, contrato, onboarding, limite global, suporte e recuperação",async()=>{
+test("Plataforma · identidade separada, contrato, onboarding, limite global, suporte e recuperação",async(t)=>{
  const path="platform"
  await fail(owner,path,401)
  const auth={email:"owner@test.example",password:process.env.DEMO_PASSWORD,code:process.env.TEST_OPERATOR_CODE}
@@ -1366,6 +1730,20 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const staff=response.headers.get("set-cookie")!.split(";")[0]
  await fail("",path+"/login",401,"POST",auth)
  await fail(staff,"frota/vehicles",401)
+ const intake="platform/demonstrations";
+ const demo={contact:"Equipe",company:"Frota Demo",email:"demo@test.example",subject:"Demonstração",fleet:"11–50",consent:true,website:""};
+ await fail("",intake,401);
+ await fail(manager,intake,401);
+ await fail("",intake,422,"POST",{...demo,consent:false});
+ await fail("",intake,422,"POST",{...demo,website:"spam"});
+ await fail("",intake,422,"POST",{...demo,email:"inválido"});
+ await Promise.all(Array.from({length:5},()=>ok("",intake,"POST",demo)));
+ await fail("",intake,429,"POST",demo);
+ assert.equal((await pool.query("select * from demo_requests")).rowCount,0);
+ const leads=await ok(staff,intake);
+ assert.equal(leads.rows.length,1);
+ assert.equal(leads.rows[0].company,demo.company);
+ assert.equal((await ok(staff,path)).events[0].kind,"demoRead");
  const send=(input:object)=>ok(staff,path,"POST",{mutationId:id(),...input})
  const planData={kind:"plan",name:"Teste anual",capacity:2,days:10,monthly:null,intelligence:false,mutationId:id()}
  const [plan,replay]=await Promise.all([send(planData),send(planData)])
@@ -1434,6 +1812,13 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  assert.equal(await visible(),false)
  await send({kind:"moderate",id:suggestion.id,approve:true,reason})
  assert.equal(await visible(),true)
+ const publishedSize=await send({kind:"publish",category:"sizes",name:"315/80 R22.5"})
+ const publishedModel=await send({kind:"publish",category:"models",name:"X Multi Z",brand:suggestion.id})
+ const publishedRetreader=await send({kind:"publish",category:"retreaders",name:"Recapadora Homologada"})
+ const publishedCatalog=await ok(manager,"frota/catalog")
+ assert.ok(publishedCatalog.sizes.some((v:any)=>v.id===publishedSize.id))
+ assert.ok(publishedCatalog.models.some((v:any)=>v.id===publishedModel.id))
+ assert.ok(publishedCatalog.retreaders.some((v:any)=>v.id===publishedRetreader.id))
  const contract={kind:"contract",tenant,revision:1,status:"suspensa",reason,plan:next.id}
  await send(contract)
  await fail(user,"me",401)
@@ -1454,6 +1839,200 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const log=(await ok(staff,path)).events
  assert.equal(log.filter((x:any)=>x.kind==="contract").length,2)
  assert.equal(JSON.stringify(log).includes(fresh.token),false)
+ await t.test("RC · do contato à conciliação, exportação e suspensão da transportadora",()=>jornada({request,login,ok},admin,staff,leads.rows[0]))
+ await t.test("Retenção LGPD — rascunho, aprovação, bloqueios e evidências", async () => {
+  const boardBefore=await ok(staff,path), retention=boardBefore.retention
+  assert.equal(retention.policies.filter((p:any)=>p.state==="aprovada").length,0)
+  const draft=retention.policies.find((p:any)=>p.state==="rascunho")
+  assert.ok(draft)
+  assert.equal(draft.items.length,retention.definitions.length)
+  const tickBefore=(await pool.query("select retention_tick() result")).rows[0].result
+  assert.deepEqual(tickBefore,{skipped:"sem_politica_aprovada"})
+  await fail(staff,path,409,"POST",{kind:"retentionRun",policy:draft.id,mode:"execucao",mutationId:id()})
+  await fail(staff,path,409,"POST",{kind:"retentionSaveDraft",policy:draft.id,notes:"Incompleto",items:[{dataClass:"leads",retentionDays:90}],mutationId:id()})
+  const unchanged=(await ok(staff,path)).retention.policies.find((p:any)=>p.id===draft.id)
+  assert.equal(unchanged.items.length,retention.definitions.length)
+  const items=draft.items.map((i:any)=>({dataClass:i.data_class,retentionDays:i.retention_days,notes:i.notes}))
+  await send({kind:"retentionSaveDraft",policy:draft.id,notes:"Revisão conferida para ensaio de retenção.",items})
+  const tenantMember=(await admin.query("select m.id,m.tenant,m.branch,m.actor from memberships m where m.tenant=$1 and m.active order by m.role limit 1",[tenant])).rows[0]
+  const seeded=(await admin.query("select m.id member,m.tenant,m.branch,m.actor,v.id vehicle,v.plate from memberships m join organizations o on o.id=m.tenant and o.segment='transportadora' join vehicles v on v.tenant=m.tenant and v.branch=m.branch and v.active where m.active and o.slug='rotaazul' limit 1")).rows[0]
+  assert.ok(seeded)
+  const ownerId=(await admin.query("select id from platform_users where email='owner@test.example'")).rows[0].id
+  const oldLead="retencao-"+id(), recentLead="retencao-"+id()
+  await admin.query("insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version,received_at) values($1,'Contato antigo','Empresa antiga','antigo@example.invalid','11–50','Demonstração','site-1',clock_timestamp()-interval '100 days'),($2,'Contato recente','Empresa recente','recente@example.invalid','11–50','Demonstração','site-1',clock_timestamp()-interval '10 days')",[oldLead,recentLead])
+  const expiredPilot=id(), expiredOther=id(), liveSession=id()
+  await admin.query("insert into sessions(token,member,expires_at,issued) values($1,$2,now()-interval '2 days',now()-interval '3 days'),($3,$4,now()-interval '2 days',now()-interval '3 days'),($5,$2,now()+interval '1 day',now())",[expiredPilot,tenantMember.id,expiredOther,seeded.member,liveSession])
+  const oldPlatformSession="ret-ps-old-"+id(), livePlatformSession="ret-ps-live-"+id()
+  await admin.query("insert into platform_sessions(owner_id,digest,expires_at) values($1,$2,now()-interval '1 day'),($1,$3,now()+interval '1 day')",[ownerId,oldPlatformSession,livePlatformSession])
+  const oldLimit="ret-limit-old-"+id(), recentLimit="ret-limit-recent-"+id()
+  await admin.query("insert into login_limits(key,started_at,hits) values($1,now()-interval '2 days',3),($2,now()-interval '1 hour',1)",[oldLimit,recentLimit])
+  const oldInvite="ret-inv-old-"+id(), recentInvite="ret-inv-recent-"+id(), redeemedInvite="ret-inv-redeemed-"+id()
+  await admin.query("insert into invitations(tenant,branch,email,role,token_hash,expires_at,redeemed_at) values($1,$2,'convite-antigo@example.invalid','gestor',$3,now()-interval '40 days',null),($1,$2,'convite-recente@example.invalid','gestor',$4,now()+interval '10 days',null),($1,$2,'convite-resgatado@example.invalid','gestor',$5,now()+interval '100 days',now()-interval '40 days')",[tenantMember.tenant,tenantMember.branch,oldInvite,recentInvite,redeemedInvite])
+  const usedOldCode="ret-code-old-"+id(), usedRecentCode="ret-code-recent-"+id(), unusedCode="ret-code-unused-"+id()
+  await admin.query("insert into platform_codes(owner_id,digest,used_at) values($1,$2,now()-interval '40 days'),($1,$3,now()-interval '10 days'),($1,$4,null)",[ownerId,usedOldCode,usedRecentCode,unusedCode])
+  const keyAccountOld=id(), keyAccountRecent=id(), oldKeyDigest="ret-key-old-"+id(), recentKeyDigest="ret-key-recent-"+id()
+  await admin.query("insert into accounts(id,email,name,password) values($1,$3,'Chave antiga','x'),($2,$4,'Chave recente','x')",[keyAccountOld,keyAccountRecent,"ret-key-old-"+id()+"@example.invalid","ret-key-recent-"+id()+"@example.invalid"])
+  await admin.query("insert into recovery_keys(actor,digest,expires_at) values($1,$3,now()-interval '40 days'),($2,$4,now()-interval '10 days')",[keyAccountOld,keyAccountRecent,oldKeyDigest,recentKeyDigest])
+  const alertOld="ret-alert-old-"+id(), alertRecent="ret-alert-recent-"+id(), alertOpen="ret-alert-open-"+id()
+  await admin.query("insert into bi_inbox(tenant,branch,actor,code,resource,title,route,priority,created,resolved) values($1,$2,$3,$4,'retencao','Alerta antigo','/frota',1,now()-interval '500 days',now()-interval '400 days'),($1,$2,$3,$5,'retencao','Alerta recente','/frota',1,now()-interval '200 days',now()-interval '100 days'),($1,$2,$3,$6,'retencao','Alerta aberto','/frota',1,now()-interval '500 days',null)",[tenantMember.tenant,tenantMember.branch,tenantMember.actor,alertOld,alertRecent,alertOpen])
+  const closedOrder=id(), oldAttachment=id()
+  await admin.query("insert into orders(id,tenant,branch,number,plate,customer_name,driver,seller,fleet,occurrence,method,assignee_name,status,subtotal,discount,opened_at,completed_at,updated_at) values($1,$2,$3,(select coalesce(max(number),0)+1 from orders where tenant=$2 and branch=$3),'RET0A01','Cliente retenção','Motorista','Vendedor','Operação','Ensaio de retenção','Sistema','Operador','concluida',0,0,now()-interval '900 days',now()-interval '800 days',now()-interval '800 days')",[closedOrder,tenantMember.tenant,tenantMember.branch])
+  await admin.query("insert into attachments(id,tenant,branch,order_id,actor,digest,bytes,at) values($1,$2,$3,$4,$5,$6,decode('ffd8ff','hex'),now()-interval '800 days')",[oldAttachment,tenantMember.tenant,tenantMember.branch,closedOrder,tenantMember.actor,id()])
+  const driverId=id(), driverName="Motorista Retenção", photoShift=id(), driverShift=id(), checkTemplate=id(), checkSeries=id(), checkId=id()
+  await admin.query("insert into fleet_drivers(id,tenant,branch,name,license,suffix,fingerprint,category,expires,availability,at) values($1,$2,$3,$4,decode('deadbeef','hex'),'4321',$5,'E',current_date+365,'inativo',now()-interval '200 days')",[driverId,seeded.tenant,seeded.branch,driverName,id()])
+  await admin.query("insert into fleet_shifts(id,tenant,branch,driver,driver_name,vehicle,plate,at,ended) values($1,$2,$3,$4,$5,$6,$7,now()-interval '810 days',now()-interval '800 days'),($8,$2,$3,$4,$5,$6,$7,now()-interval '110 days',now()-interval '100 days')",[photoShift,seeded.tenant,seeded.branch,driverId,driverName,seeded.vehicle,seeded.plate,driverShift])
+  await admin.query("insert into check_templates(id,tenant,branch,series,version,name,phase,questions) values($1,$2,$3,$4,1,'Retenção','pre','[]'::jsonb)",[checkTemplate,seeded.tenant,seeded.branch,checkSeries])
+  await admin.query("insert into fleet_checks(id,tenant,branch,shift,series,template,operator,observed,answers,issue,severity,photo) values($1,$2,$3,$4,$5,$6,$7,now()-interval '800 days','[]'::jsonb,'Ensaio de retenção','critica',decode('ffd8ff','hex'))",[checkId,seeded.tenant,seeded.branch,photoShift,id(),checkTemplate,seeded.actor])
+  const fuelId=id(), fuelReceipt="ret-"+id()
+  await admin.query("insert into fuel_logs(id,tenant,branch,author,shift,vehicle,plate,observed,km,ml,cents,supplier,receipt,full_tank,photo,at) values($1,$2,$3,$4,$5,$6,$7,now()-interval '800 days',1000,20000,15000,'Posto retenção',$8,true,decode('ffd8ff','hex'),now()-interval '800 days')",[fuelId,seeded.tenant,seeded.branch,seeded.actor,photoShift,seeded.vehicle,seeded.plate,fuelReceipt])
+  const oldAudit=id(), recentAudit=id()
+  await admin.query("insert into audit(id,tenant,branch,actor,action,correlation,at) values($1,$2,$3,$4,'teste.retencao',$1,now()-interval '1900 days')",[oldAudit,tenantMember.tenant,tenantMember.branch,tenantMember.actor])
+  await admin.query("insert into audit(id,tenant,branch,actor,action,correlation,at) values($1,$2,$3,$4,'teste.retencao',$1,now()-interval '10 days')",[recentAudit,tenantMember.tenant,tenantMember.branch,tenantMember.actor])
+  const oldEvent=id(), recentEvent=id()
+  await admin.query("insert into platform_events(id,owner_id,tenant,kind,detail,fingerprint,result,at) values($1,$2,null,'teste.retencao.antigo','{}'::jsonb,$3,'{}'::jsonb,now()-interval '1900 days'),($4,$2,null,'teste.retencao.recente','{}'::jsonb,$5,'{}'::jsonb,now()-interval '10 days')",[oldEvent,ownerId,"ev-old-"+id(),recentEvent,"ev-recent-"+id()])
+  const oldReceipt=id()
+  await admin.query("insert into receipts(tenant,branch,actor,id,digest,result,at) values($1,$2,$3,$4,$5,'{}'::jsonb,now()-interval '1900 days')",[tenantMember.tenant,tenantMember.branch,tenantMember.actor,oldReceipt,id()])
+  const simulation=await send({kind:"retentionRun",policy:draft.id,mode:"simulacao"})
+  assert.equal(simulation.state,"concluida")
+  assert.equal(simulation.mode,"simulacao")
+  assert.equal(simulation.items.length,retention.definitions.length)
+  const simulatedLead=simulation.items.find((x:any)=>x.dataClass==="leads")
+  assert.ok(simulatedLead.candidates>=1)
+  assert.equal(simulatedLead.affected,0)
+  assert.equal(simulatedLead.status,"simulada")
+  assert.equal((await admin.query("select contact from demo_requests where fingerprint=$1",[oldLead])).rows[0].contact,"Contato antigo")
+  assert.equal((await admin.query("select count(*)::int n from audit where id=$1",[oldAudit])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[expiredPilot])).rows[0].n,1)
+  assert.equal((await admin.query("select octet_length(bytes) n from attachments where id=$1",[oldAttachment])).rows[0].n,3)
+  assert.equal((await admin.query("select name from fleet_drivers where id=$1",[driverId])).rows[0].name,driverName)
+  const simulatedFinance=simulation.items.find((x:any)=>x.dataClass==="financeiro")
+  assert.equal(simulatedFinance.status,"revisao_pendente")
+  assert.equal(simulatedFinance.affected,0)
+  const holdLeads=await send({kind:"retentionHold",dataClass:"leads",reason:"Bloqueio global de leads no ensaio"})
+  const holdSessions=await send({kind:"retentionHold",tenant,dataClass:"sessions",reason:"Bloqueio da empresa no ensaio"})
+  assert.ok(holdLeads.id)
+  assert.ok(holdSessions.id)
+  const approved=await send({kind:"retentionApprove",policy:draft.id,reason:"Aprovada para ensaio de retenção"})
+  assert.equal(approved.version,draft.version)
+  await fail(staff,path,409,"POST",{kind:"retentionApprove",policy:draft.id,reason:"Tentativa de aprovar de novo",mutationId:id()})
+  await fail(staff,path,409,"POST",{kind:"retentionSaveDraft",policy:draft.id,notes:"Tentativa após aprovação",items,mutationId:id()})
+  const first=await send({kind:"retentionRun",policy:draft.id,mode:"execucao"})
+  assert.equal(first.state,"concluida")
+  assert.equal(first.items.length,retention.definitions.length)
+  const leadRun=first.items.find((x:any)=>x.dataClass==="leads")
+  assert.equal(leadRun.affected,0)
+  assert.ok(leadRun.held>=1)
+  assert.equal(leadRun.status,"aplicada")
+  assert.equal((await admin.query("select contact from demo_requests where fingerprint=$1",[oldLead])).rows[0].contact,"Contato antigo")
+  const sessionRun=first.items.find((x:any)=>x.dataClass==="sessions")
+  assert.ok(sessionRun.affected>=1)
+  assert.ok(sessionRun.held>=1)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[expiredPilot])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[expiredOther])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[liveSession])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from platform_sessions where digest=$1",[oldPlatformSession])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from platform_sessions where digest=$1",[livePlatformSession])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from login_limits where key=$1",[oldLimit])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from login_limits where key=$1",[recentLimit])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from invitations where token_hash=$1",[oldInvite])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from invitations where token_hash=$1",[redeemedInvite])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from invitations where token_hash=$1",[recentInvite])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from platform_codes where digest=$1",[usedOldCode])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from platform_codes where digest=$1",[usedRecentCode])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from platform_codes where digest=$1",[unusedCode])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from recovery_keys where actor=$1",[keyAccountOld])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from recovery_keys where actor=$1",[keyAccountRecent])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from bi_inbox where code=$1",[alertOld])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from bi_inbox where code=$1",[alertRecent])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from bi_inbox where code=$1",[alertOpen])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from audit where id=$1",[oldAudit])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from audit where id=$1",[recentAudit])).rows[0].n,1)
+  assert.equal((await admin.query("select count(*)::int n from platform_events where id=$1",[oldEvent])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from platform_events where id=$1",[recentEvent])).rows[0].n,1)
+  assert.deepEqual((await admin.query("select octet_length(bytes) n,redacted_at is not null redacted from attachments where id=$1",[oldAttachment])).rows[0],{n:0,redacted:true})
+  assert.equal((await admin.query("select photo is null cleared from fleet_checks where id=$1",[checkId])).rows[0].cleared,true)
+  assert.equal((await admin.query("select photo is null cleared from fuel_logs where id=$1",[fuelId])).rows[0].cleared,true)
+  const anon=(await admin.query("select name,octet_length(license) license,suffix,fingerprint,category,expires=date '1970-01-01' expired,version from fleet_drivers where id=$1",[driverId])).rows[0]
+  assert.deepEqual(anon,{name:"Motorista anonimizado",license:0,suffix:"",fingerprint:"anon:"+driverId,category:"",expired:true,version:2})
+  const shiftNames=(await admin.query("select distinct driver_name from fleet_shifts where driver=$1",[driverId])).rows.map((r:any)=>r.driver_name)
+  assert.deepEqual(shiftNames,["Motorista anonimizado"])
+  const driverRun=first.items.find((x:any)=>x.dataClass==="fleet_drivers")
+  assert.ok(driverRun.affected>=1)
+  assert.ok(driverRun.detail.escalas_anonimizadas>=2)
+  const fin=first.items.find((x:any)=>x.dataClass==="financeiro")
+  assert.equal(fin.status,"revisao_pendente")
+  assert.equal(fin.affected,0)
+  assert.ok(fin.candidates>=1)
+  assert.ok(fin.detail.recibos>=1)
+  assert.equal((await admin.query("select count(*)::int n from receipts where id=$1",[oldReceipt])).rows[0].n,1)
+  const runRow=(await admin.query("select mode,policy_version,policy_state,state,actor from retention_runs where id=$1",[first.run])).rows[0]
+  assert.deepEqual(runRow,{mode:"execucao",policy_version:draft.version,policy_state:"aprovada",state:"concluida",actor:ownerId})
+  assert.equal((await admin.query("select count(*)::int n from retention_run_items where run_id=$1",[first.run])).rows[0].n,retention.definitions.length)
+  assert.equal(JSON.stringify((await admin.query("select detail from retention_run_items where run_id=$1",[first.run])).rows).includes("antigo@example.invalid"),false)
+  const releasedLeads=await send({kind:"retentionRelease",id:holdLeads.id,reason:"Liberado após conferência do ensaio"})
+  assert.equal(releasedLeads.id,holdLeads.id)
+  const releasedSessions=await send({kind:"retentionRelease",id:holdSessions.id,reason:"Liberado após conferência do ensaio"})
+  assert.equal(releasedSessions.id,holdSessions.id)
+  await fail(staff,path,409,"POST",{kind:"retentionRelease",id:holdLeads.id,reason:"Tentativa de liberar novamente",mutationId:id()})
+  const second=await send({kind:"retentionRun",policy:draft.id,mode:"execucao"})
+  assert.equal(second.state,"concluida")
+  const secondLeads=second.items.find((x:any)=>x.dataClass==="leads")
+  assert.ok(secondLeads.affected>=1)
+  assert.equal(secondLeads.held,0)
+  const lead=(await admin.query("select contact,company,email,fingerprint,consent_version,received_at from demo_requests where fingerprint=$1",[oldLead])).rows[0]
+  assert.equal(lead.contact,"")
+  assert.equal(lead.company,"")
+  assert.equal(lead.email,"")
+  assert.equal(lead.fingerprint,oldLead)
+  assert.equal(lead.consent_version,"site-1")
+  assert.ok(lead.received_at)
+  assert.equal((await admin.query("select contact from demo_requests where fingerprint=$1",[recentLead])).rows[0].contact,"Contato recente")
+  const secondSessions=second.items.find((x:any)=>x.dataClass==="sessions")
+  assert.ok(secondSessions.affected>=1)
+  assert.equal(secondSessions.held,0)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[expiredPilot])).rows[0].n,0)
+  assert.equal((await admin.query("select count(*)::int n from sessions where token=$1",[liveSession])).rows[0].n,1)
+  assert.equal(second.items.find((x:any)=>x.dataClass==="fleet_drivers").candidates,0)
+  assert.equal(second.items.find((x:any)=>x.dataClass==="fleet_drivers").affected,0)
+  const after=await ok(staff,path)
+  assert.ok(after.retention.runs.length>=3)
+  assert.ok(after.retention.holds.some((h:any)=>h.id===holdLeads.id&&h.released_at&&h.release_reason))
+  assert.ok(after.retention.holds.some((h:any)=>h.id===holdSessions.id&&h.released_at))
+  const ap=after.retention.policies.find((p:any)=>p.id===draft.id)
+  assert.equal(ap.state,"aprovada")
+  assert.equal(ap.approved_email,"owner@test.example")
+  assert.ok(ap.approved_at)
+  assert.equal(ap.approval_reason,"Aprovada para ensaio de retenção")
+  const tickAfter=(await pool.query("select retention_tick() result")).rows[0].result
+  assert.deepEqual(tickAfter,{skipped:"ja_executado_nas_ultimas_23h"})
+  assert.equal((await pool.query("select count(*)::int n from retention_runs")).rows[0].n,0)
+  await assert.rejects(pool.query("update retention_policies set state='aprovada' where id=$1",[draft.id]),(e:any)=>e.code==="42501")
+  await assert.rejects(pool.query("insert into retention_holds(tenant,data_class,reason,created_by) values(null,'leads','Tentativa direta de bloqueio',$1)",[ownerId]),(e:any)=>e.code==="42501")
+  await assert.rejects(pool.query("delete from audit"),(e:any)=>e.code==="42501")
+  await assert.rejects(pool.query("delete from platform_events"),(e:any)=>e.code==="42501")
+  await assert.rejects(pool.query("select retention_run_internal($1,$2,$3)",["simulacao",draft.id,ownerId]),(e:any)=>e.code==="42501")
+  const review=await send({kind:"retentionNewDraft",notes:"Nova revisão para ampliar prazo de leads."})
+  assert.equal(review.version,2)
+  await fail(staff,path,409,"POST",{kind:"retentionNewDraft",notes:"Rascunho duplicado",mutationId:id()})
+  const reviewBoard=await ok(staff,path)
+  const draft2=reviewBoard.retention.policies.find((p:any)=>p.id===review.id)
+  assert.equal(draft2.state,"rascunho")
+  assert.equal(draft2.items.length,reviewBoard.retention.definitions.length)
+  assert.equal(draft2.items.find((i:any)=>i.data_class==="leads").retention_days,90)
+  assert.equal(reviewBoard.retention.policies.find((p:any)=>p.id===draft.id).state,"aprovada")
+  const items2=draft2.items.map((i:any)=>i.data_class==="leads"?{dataClass:i.data_class,retentionDays:180,notes:i.notes}:{dataClass:i.data_class,retentionDays:i.retention_days,notes:i.notes})
+  await send({kind:"retentionSaveDraft",policy:review.id,notes:"Amplia prazo de leads para 180 dias.",items:items2})
+  await send({kind:"retentionApprove",policy:review.id,reason:"Aprovada revisão para ampliar prazo de leads"})
+  const final=await ok(staff,path)
+  const finalDraft2=final.retention.policies.find((p:any)=>p.id===review.id)
+  assert.equal(finalDraft2.state,"aprovada")
+  assert.equal(finalDraft2.approved_email,"owner@test.example")
+  assert.equal(finalDraft2.items.find((i:any)=>i.data_class==="leads").retention_days,180)
+  assert.equal(final.retention.policies.find((p:any)=>p.id===draft.id).state,"substituida")
+  await fail(staff,path,409,"POST",{kind:"retentionRun",policy:draft.id,mode:"execucao",mutationId:id()})
+  const stats=(await admin.query("select kind,count(*)::int n from platform_events where kind like 'retention%' group by kind")).rows
+  assert.deepEqual(Object.fromEntries(stats.map((r:any)=>[r.kind,r.n])),{retentionApprove:2,retentionHold:2,retentionNewDraft:1,retentionRelease:2,retentionRun:3,retentionSaveDraft:2})
+ })
  await ok(staff,path+"/logout","POST",{})
  await fail(staff,path,401)
 })

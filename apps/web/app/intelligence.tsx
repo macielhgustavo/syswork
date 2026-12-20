@@ -44,6 +44,7 @@ const axes: Record<Report, number> = {
   tires: 4,
   cpk: 7,
   allocation: 6,
+  attribution: 7,
   readings: 5,
   suppliers: 4,
 };
@@ -76,7 +77,9 @@ function Visualization({
         ? row[0] + " · " + row[2]
         : report === "fuel"
           ? row[0] + " · " + row[1]
-          : row[0],
+          : report === "attribution"
+            ? row[0] + " · " + row[3]
+            : row[0],
     amount: row[metric],
   }));
   const sample = values.filter((x) => typeof x.amount === "number");

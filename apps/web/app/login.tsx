@@ -44,6 +44,7 @@ export default function Login({
                 : "Acesse sua oficina ou transportadora."}
           </p>
           <form
+            key={recover ? "recover" : invite ? "invite" : "login"}
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -56,6 +57,7 @@ export default function Login({
                     password: f.get("password"),
                   });
                   if (e.target instanceof HTMLFormElement) e.target.reset();
+                  setShow(false);
                   recovery(false);
                   setError("Senha atualizada. Entre novamente.");
                 } else if (invite) {
@@ -66,6 +68,7 @@ export default function Login({
                     name: f.get("name"),
                     password: f.get("password"),
                   });
+                  setShow(false);
                   location.hash = "";
                   setError("Convite aceito. Entre com seu e-mail.");
                 } else {
@@ -149,6 +152,7 @@ export default function Login({
           </form>
           {!invite && (
             <button
+              disabled={busy}
               type="button"
               onClick={() => {
                 recovery(!recover);
@@ -161,7 +165,7 @@ export default function Login({
           )}
         </div>
         <small className="loginFoot">
-          <LockKeyhole size={14} /> Acesso restrito à organização
+          <LockKeyhole size={14} /> Acesso restrito à organização · <a href="/site">Conheça o Syswork</a>
         </small>
       </section>
       <section className="loginArt">

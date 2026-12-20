@@ -1,4 +1,4 @@
-import {staffLogin,control,setup,recovery} from "../packages/contracts/platform";
+import {demoRequest,staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
@@ -97,10 +97,11 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
       description: "Membership esperada. Obrigatório para o cliente de sync.",
       schema: { type: "string", format: "uuid" },
     });
+  if(path==="/login")parameters.push({name:"X-Syswork-Native",in:"header",required:false,description:"Valor 1 solicita sessão Bearer em vez de cookie.",schema:{type:"string",enum:["1"]}});
   const entry: any = {
     summary,
     operationId: method + "_" + path.replace(/[^a-z0-9]+/gi, "_"),
-    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] }],
+    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] },{ nativeSession: [] }],
     parameters,
     responses: {
       [method === "post" ? "201" : "200"]: {
@@ -148,16 +149,17 @@ endpoint("get", "/health", "Verificar conexão com PostgreSQL", {
   response: obj({ status: s }),
 });
 endpoint("get", "/openapi.json", "Ler contrato da API", { public: true });
-endpoint("post", "/login", "Abrir sessão de oito horas", {
+const sessionResult=obj({ok:flag,accessToken:z.string().regex(/^[0-9a-f]{64}$/).optional()});
+endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   public: true,
   request: "Login",
-  response: ack,
+  response: sessionResult,
 });
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {
   request: obj({ member: id }),
-  response: ack,
+  response: sessionResult,
 });
 endpoint("post", "/invitations", "Gerar convite de uso único por 24 horas", {
   request: "Invitation",
@@ -350,6 +352,9 @@ endpoint("get", "/frota/costs", "Custos da filial, situação e histórico de de
 endpoint("post", "/frota/costs/{id}/decision", "Aprovar ou rejeitar custo do movimento (gestor ou financeiro)", {
   request: fr.costDecision, response: obj({ id, decision: z.enum(["aprovado","rejeitado"]) }),
 });
+endpoint("post", "/frota/costs/{id}/reversal", "Estornar decisão ativa de custo com motivo, preservando histórico e auditoria", {
+  request: fr.costReversal, response: obj({ id, movement: id }),
+});
 endpoint("get", "/frota/catalog", "Catálogo comum de marcas, modelos, medidas e recapadoras", {
   response: z.object({
     brands: z.array(z.looseObject({ id })),
@@ -367,9 +372,11 @@ const biQuery=["from","to","report","unit","vehicle","category","group","page"];
 endpoint("get","/frota/intelligence","Inteligência da frota por período e filial",{query:biQuery,response:z.looseObject({columns:z.array(s),rows:z.array(z.array(z.union([s,z.number(),z.null()]))),total:int})});
 endpoint("get","/frota/intelligence/{format}","Exportar PDF ou XLSX",{params:{format:["pdf","xlsx"]},query:biQuery,binary:"application/octet-stream"});
 endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],response:z.looseObject({unread:int})});
+endpoint("post","/platform/demonstrations","Solicitar contato comercial",{public:true,request:demoRequest,response:z.object({received:z.literal(true)})});
+endpoint("get","/platform/demonstrations","Consultar solicitações comerciais",{query:["page"],response:z.looseObject({})});
 endpoint("post","/platform/login","Acesso da equipe interna",{public:true,request:staffLogin,response:z.looseObject({})});
-endpoint("get","/platform","Contratos e fila de moderação",{query:["page"],response:z.looseObject({})});
-endpoint("post","/platform","Comando administrativo auditado",{request:control,response:z.looseObject({})});
+endpoint("get","/platform","Contratos, moderação, catálogo e evidências de retenção",{query:["page"],response:z.looseObject({})});
+endpoint("post","/platform","Comando administrativo auditado, incluindo rascunho, aprovação, bloqueios e execução de retenção",{request:control,response:z.looseObject({})});
 endpoint("post","/platform/logout","Encerrar sessão interna",{response:z.looseObject({})});
 endpoint("get","/platform/invitations/{tenant}/{branch}","Convites iniciais",{response:z.array(z.looseObject({}))});
 endpoint("get","/activation","Implantação da filial",{response:z.looseObject({})});
@@ -434,7 +441,7 @@ endpoint("post", "/frota/tires/{id}/inspections", "Registrar aferição de sulco
 const doc = {
   openapi: "3.1.0",
   info: {
-    title: "Syswork · API da oficina",
+    title: "Syswork · API de oficina, frota e plataforma",
     version: "0.1.0",
     description:
       "BRL em centavos, quantidade em milésimos, datas ISO 8601. Erros de domínio 422, conflito 409, sessão 401, permissão 403, recurso fora do escopo 404 e taxa 429.",
@@ -443,6 +450,7 @@ const doc = {
   components: {
     securitySchemes: {
       controlSession:{type:"apiKey",in:"cookie",name:"sw_control"},
+      nativeSession: { type:"http",scheme:"bearer",bearerFormat:"opaque" },
       session: { type: "apiKey", in: "cookie", name: "sw_session" },
     },
     schemas: components,

@@ -11,8 +11,8 @@
 
 | Área | Evidência | Pendente |
 |---|---|---|
-| Intelligence | 11 análises exportáveis, filtros, consulta entre filiais autorizadas, série de despesas e coortes de pneus | Custos totais de propriedade, ajuste por rota e carga, comparações externas e dados representativos de produção |
-| Rateio | Fechamento da vida por km comprovados, decisão tardia e maiores restos testados | Estornos de decisões de pneus e atribuição por posição sem hodômetro |
+| Intelligence | 12 análises exportáveis, filtros, consulta entre filiais autorizadas, série de despesas, coortes de pneus e rateio por posição | Custos totais de propriedade, ajuste por rota e carga, comparações externas e dados representativos de produção |
+| Rateio | Fechamento da vida por km comprovados, decisão tardia, maiores restos, estorno append-only de decisões de pneus com trilha e auditoria, e atribuição por posição por hodômetro ou tempo testados | Aceite operacional com dados reais e atribuição em vidas sem segmentos comprovados |
 | Alertas | Worker com retentativas, regras pessoais e roteamento entre gestores ou administradores da filial | Agendador permanente da prévia, falhas exclusivamente locais e links individuais em módulos sem rota |
 | Suprimentos | Perfis comprador e almoxarife, estornos integrais de recebimentos, materiais, avulsos e combustível conciliado | Aceite operacional dos perfis e revisão dos critérios de período |
 | Operação | Ensaio com quatro leitores concorrentes e paginação de análises, movimentos de estoque e alertas | Retenção aprovada, paginação de históricos legados, carga mista, testes físicos e tecnologia assistiva |
@@ -63,7 +63,7 @@ O [registro de verificação](VERIFICACAO.md) separa os resultados locais e os c
 | Frente | Entrega da F1.2 em `main` | Limite de validação |
 |---|---|---|
 | Acesso | Sessão por vínculo ativo, seleção de unidade, revogação, RLS restritiva e chaves compostas de frota | PostgreSQL 17 e HTTP em duas filiais da mesma empresa e em outra empresa sintética |
-| Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK. Quem registrou o custo não decide enquanto houver outro gestor ou financeiro ativo na filial; com um único aprovador, a decisão própria continua permitida | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição, autoaprovação bloqueada na API e na política RLS, e legado sem comprovante |
+| Custos | Operação imediata, decisão única do gestor de frota ou financeiro, justificativa, histórico e CPK por vida e carcaça. Admin consulta. Borracheiro não consulta valores nem CPK. Quem registrou o custo não decide enquanto houver outro gestor ou financeiro ativo na filial; com um único aprovador, a decisão própria continua permitida. Estorno por linha compensatória com motivo preserva a decisão original, expõe trilha e auditoria e devolve o custo à pendência até nova decisão | Testes de aprovação concorrente, nova consulta durante a decisão, repetição, rejeição, autoaprovação bloqueada na API e na política RLS, legado sem comprovante, estorno de decisões aprovadas e rejeitadas, replay, conflito concorrente, duas decisões diretas concorrentes, atribuição por posição por hodômetro ou tempo e recomputação de totais, CPK, rateio e alerta pendente |
 | Navegador | Equipe, filial, veículo, mapa, pneus, montagem, retirada, rodízio livre e atômico, aferição, KM, conserto, recapagem, custos e histórico | Chromium com cinco perfis e dados fictícios. O perfil motorista continua sem acesso à frota |
 | Sincronização | Fila por vínculo para aferições e KM, conflitos com justificativa e revisão exclusiva do gestor | Recarga, reconexão, hodômetro regressivo e versão antiga. Movimentações e decisões exigem rede |
 | Homologação | [Roteiro por perfil](runbooks/homologacao.md) e [evidência local](VERIFICACAO.md) | Pendentes teste em aparelho físico, política de custos e aceite da transportadora |
@@ -149,3 +149,19 @@ A arquitetura mantém Redis/BullMQ e S3 como opções de evolução. A implement
 | Cliente nativo | IN_PROGRESS. Typecheck do workspace e export Android Hermes. Workflow Android APK de teste na integração | Aceite em Android e iOS e API de homologação compatível pendentes |
 | Aceite de release | BLOCKED para produção. Exigir CI, restauração e aceite da transportadora | Conferir Actions do SHA da PR. Sem deploy ou merge neste bloco |
 | Módulos futuros | TODO. [Contratos e critérios](EVOLUCAO-FROTAS.md) e [ADR 004](adr/004-central-e-coleta.md) | Aguardar autorização de escopo |
+
+## Bloco 5.3 · Revisão visual e comercial
+
+Consulte [site, fontes, limites e roteiro de teste](SITE-5-3.md). Acesso em /site e /site/contato. A homologação física do aplicativo continua pendente.
+
+## Integração 0.1.0-rc.2 · release
+
+A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` à linha 5.4, com as migrations `020_demonstracoes.sql` a `024_decisao_movimento_indice.sql`, 88 operações OpenAPI, estorno append-only de decisões de custo e relatório `attribution` (Rateio por posição). Consulte [verificação](VERIFICACAO.md) e [processo de release](runbooks/release.md). A promoção para `main`, tag e produção permanecem BLOCKED até CI do mesmo SHA, autorização explícita e aceite externo.
+
+## Privilégios do catálogo global · em validação
+
+A branch `fix/privilegios-catalogo`, derivada de `release/0.1.0-rc.2` sem alterar `main`, aplica `025_catalogo_privilegios.sql`: remove `INSERT` direto do runtime nas tabelas globais de catálogo e concentra a publicação interna em `publish_catalog_entry`, função `SECURITY DEFINER` que exige sessão interna. Sugestões de transportadoras continuam pendentes em `catalog_requests` até moderação. Testes de integração, E2E, build e ensaio de restauração (25 versões) registrados em [verificação](VERIFICACAO.md). A separação ampla de papéis e a revisão dos grants de identidade seguem pendentes antes de dados reais.
+
+## Retenção e expurgo LGPD · em validação
+
+A branch `feat/retencao-lgpd`, derivada de `fix/privilegios-catalogo` sem alterar `main`, aplica `026_retencao_lgpd.sql`: política versionada com minuta v1 em rascunho, aprovação interna com autor, instante e motivo, bloqueios por empresa/classe, simulação sem mutação, execução serializada, evidência append-only e rotina de worker limitada a uma execução a cada 23 horas. O [ADR 011](adr/011-retencao-lgpd.md) registra a matriz sugerida, os limites (revisão financeira manual, backups fora do banco, revisão jurídica pendente) e o pré-requisito de proprietário com `BYPASSRLS`/superusuário para o expurgo atravessar RLS forçada. O runtime só lê metadados sob sessão interna e executa comandos por funções `SECURITY DEFINER`; escrita direta e exclusão de auditoria/eventos são recusadas. Nenhum prazo é aplicado automaticamente antes da aprovação no console.

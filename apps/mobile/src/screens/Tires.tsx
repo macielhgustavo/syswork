@@ -3,8 +3,9 @@ import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, 
 import {Scanner} from "../Scanner";
 import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
-import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine, Title } from "../components";
+import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine } from "../components";
 import { useLoad } from "../hooks";
+import {useDraft} from "../draft";
 import { enqueue } from "../queue";
 import { colors, font } from "../theme";
 import { fmtCpk, fmtDate, fmtKm, num, text, type Row } from "../types";
@@ -76,7 +77,6 @@ export function TiresScreen({ navigation }: { navigation: Nav }) {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title>Pneus</Title>
           <Scanner open={(id,fireNumber)=>navigation.navigate("TireDetail",{id,fireNumber})}/>
           <Field
             label="Buscar por número de fogo"
@@ -189,7 +189,7 @@ export function TireDetailScreen({
             </View>
             <Muted>{inspected === "—" ? "Sem data de aferição disponível." : inspected}</Muted>
             {queueError ? <Muted>Não foi possível verificar a fila deste aparelho.</Muted> : pending.length > 0 &&
-              <Text style={styles.pending}>Fila deste pneu: {pending.length}{pending.some((item) => item.lastError) ? " · confira os avisos em Sync" : " · veja o andamento em Sync"}</Text>}
+              <Text style={styles.pending}>Fila deste pneu: {pending.length}{pending.some((item) => item.lastError) ? " · confira os avisos em Envios" : " · veja o andamento em Envios"}</Text>}
             {canMeasure && <Button
               label="Nova aferição"
               onPress={() => navigation.navigate("Inspection", {
@@ -317,6 +317,7 @@ export function InspectionScreen({
   const { baseVersion, id, fireNumber } = route.params;
   const validVersion = typeof baseVersion === "number" && Number.isInteger(baseVersion) && baseVersion > 0;
   const permission = !!me && canCollect(me.member);
+  const draft=useDraft("afericao/"+id+"/"+baseVersion,values,setValues);
 
   async function submit() {
     if (submitting.current) return;
@@ -336,7 +337,7 @@ export function InspectionScreen({
     setBusy(true);
     Keyboard.dismiss();
     try {
-      await enqueue(me.member, {
+      await draft.submit(key=>enqueue(me.member, {
         kind: "afericao",
         target: id,
         label: `Aferição pneu ${fireNumber}`,
@@ -346,12 +347,12 @@ export function InspectionScreen({
         grooveInt,
         pressurePsi: Number(values.pressure),
         odometerKm: values.odometer.trim() ? Number(values.odometer) : undefined,
-      });
+      },key));
     } catch {
       submitting.current = false;
       if (active.current) {
         setBusy(false);
-        setFailure("Não foi possível confirmar a gravação no aparelho. Confira a fila em Sync antes de tentar novamente.");
+        setFailure("Não foi possível confirmar a gravação no aparelho. Confira a fila em Envios antes de tentar novamente.");
       }
       return;
     }
@@ -396,10 +397,11 @@ export function InspectionScreen({
         <Text accessibilityRole="header" style={styles.heroTitle}>Pneu {fireNumber}</Text>
         <Text style={styles.heroDetail}>A aferição é salva neste aparelho mesmo sem internet.</Text>
       </View>
-      {saved ? (
+      {draft.warning}
+      {draft.gate??(saved ? (
         <Card>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.cardHeading}>Aferição salva no aparelho</Text>
-          <Muted>Abra Sync para acompanhar o envio ou ver se a coleta precisa de revisão.</Muted>
+          <Muted>Abra Envios para acompanhar o envio ou ver se a coleta precisa de revisão.</Muted>
           <Button label="Voltar à ficha" onPress={() => navigation.goBack()} />
         </Card>
       ) : (
@@ -425,7 +427,7 @@ export function InspectionScreen({
             disabled={busy || !validVersion || !permission}
           />
         </>
-      )}
+      ))}
     </ScrollView>
   );
 }

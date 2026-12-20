@@ -9,6 +9,7 @@ export const reports = {
   tires: "Desempenho dos pneus",
   cpk: "CPK histórico",
   allocation: "Rateio por veículo",
+  attribution: "Rateio por posição",
   readings: "Posições e desgaste",
   suppliers: "Fornecedores de combustível",
 };

@@ -80,6 +80,7 @@ async function publish(entries: [string, string][]) {
   });
 }
 export const protectedStore = {
+  getLegacyItem: legacy,
   async getItem(k: string) {
     const rows = await (
       await database()
@@ -87,7 +88,7 @@ export const protectedStore = {
       "SELECT body FROM chunks WHERE id=? ORDER BY part",
       k,
     );
-    if (!rows.length) return legacy(k);
+    if (!rows.length) return null;
     const raw = await aesDecryptAsync(
       AESSealedData.fromCombined(rows.map((r) => r.body).join("")),
       await secret(),

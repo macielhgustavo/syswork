@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import React, { useRef, useState } from "react";
 import { Modal, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -5,7 +6,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { parseTireLabel } from "../../../packages/domain/tire-qr";
 import { api } from "./api";
 import { Button, Muted, Title, Loading, ErrorBox } from "./components";
-import { colors } from "./theme";
+import { colors, dark } from "./theme";
 export function Scanner({
   open,
 }: {
@@ -74,6 +75,7 @@ export function Scanner({
         <SafeAreaView
           style={{ backgroundColor: colors.bg, flex: 1, padding: 20, gap: 18 }}
         >
+          {show && <StatusBar style={dark ? "light" : "dark"} />}
           <Title>Identificar pneu</Title>
           <Muted>
             Enquadre a etiqueta e confira o número de fogo na ficha.

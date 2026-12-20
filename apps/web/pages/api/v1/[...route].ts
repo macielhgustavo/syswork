@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { request } from "node:http";
 import { waitUntil } from "@vercel/functions";
@@ -28,13 +29,12 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
     "content-type",
     "x-syswork-request",
     "x-syswork-member",
-    "x-forwarded-for",
   ]) {
     const value = req.headers[key];
     if (typeof value === "string") headers[key] = value;
   }
   // Sem o IP real, o limite de login do Nest cairia no endereço local e valeria para todos.
-  headers["x-forwarded-for"] ??= req.socket.remoteAddress || "127.0.0.1";
+  headers["x-forwarded-for"] = req.socket.remoteAddress || "127.0.0.1";
   const upstream = request(
     {
       hostname: "127.0.0.1",
@@ -60,19 +60,30 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
     },
   );
   upstream.on("timeout", () => upstream.destroy());
-  upstream.on("error", () => unavailable(res));
+  upstream.on("error", () => unavailable(res, "proxy"));
   req.pipe(upstream);
 }
 
-function unavailable(res: NextApiResponse) {
-  if (!res.headersSent)
-    res
-      .status(503)
-      .json({
-        code: "INDISPONIVEL",
-        message: "API temporariamente indisponível.",
-      });
-  else res.end();
+function unavailable(res: NextApiResponse, stage: "proxy" | "config" | "runtime") {
+  const correlationId = res.getHeader("x-request-id") || randomUUID();
+  // Campos controlados. Nunca registrar URL, parâmetros, conteúdo de exceção ou valores de configuração.
+  console.error(JSON.stringify({
+    event: "api.indisponivel",
+    stage,
+    correlationId,
+    ...(stage === "config" && {
+      databaseConfigured: Boolean(process.env.DATABASE_URL),
+      signingKeyConfigured: Boolean(process.env.PHOTO_SIGNING_KEY),
+    }),
+  }));
+  if (res.headersSent) return res.end();
+  res.setHeader("x-request-id", correlationId);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(503).json({
+    code: "INDISPONIVEL",
+    message: "API temporariamente indisponível.",
+    correlationId,
+  });
 }
 
 export default async function handler(
@@ -82,7 +93,7 @@ export default async function handler(
   if (process.env.VERCEL !== "1") return proxy(req, res);
 
   if (!process.env.DATABASE_URL || !process.env.PHOTO_SIGNING_KEY)
-    return unavailable(res);
+    return unavailable(res, "config");
 
   try {
     // Compartilhar apenas a aplicação. Sessão e escopo RLS são por transação.
@@ -110,9 +121,7 @@ export default async function handler(
           .catch(() => console.error("worker.indisponivel")),
       );
     }
-  } catch (error) {
-    const code = (error as { code?: string }).code;
-    console.error("api.indisponivel", code || (error as Error).name);
-    unavailable(res);
+  } catch {
+    unavailable(res, "runtime");
   }
 }
