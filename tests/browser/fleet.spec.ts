@@ -192,6 +192,9 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await review.getByLabel("Justificativa").fill("Valor conferido na nota");
   await review.getByRole("button",{name:"Confirmar decisão"}).click();
   await expect(finance.getByText("Correção registrada na auditoria.")).toBeVisible();
+  await click(finance,"Ver histórico");
+  await expect(finance.getByText(/Compensações vigentes:.*40,00/)).toBeVisible();
+  await expect(finance.getByText(/Original:.*200,00.*Compensação:.*40,00/)).toBeVisible();
   await tire(finance,"PIL-B");
   await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1550");
   await tire(manager, "PIL-A");

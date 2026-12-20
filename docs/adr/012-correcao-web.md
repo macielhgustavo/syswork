@@ -9,6 +9,8 @@ Em **Custos → Correções de hodômetro e custos**, administrativo, gestor ou 
 - **Fechamento:** só o mês atual no fuso da filial é elegível na demonstração. Meses anteriores e vidas encerradas ficam bloqueados. O mês civil não constitui regra contábil aprovada. Reabertura, múltiplas compensações na mesma decisão, correção de segmentos encerrados e reprocessamento de relatórios já emitidos exigem definição financeira.
 - **Concorrência:** simular, propor e aprovar recalculam os efeitos no servidor. Mudança de valor, alvo ou impacto invalida a prévia. Recusar a proposta desatualizada antes de reenviar. Repetir o mesmo UUID e corpo devolve o recibo.
 
+Na versão de operação, a faixa de km derivada das leituras efetivas, abastecimentos e movimentações integra a prévia. Mudanças nessa faixa também exigem nova simulação. Propostas de km anteriores sem faixa devem ser recusadas e refeitas. O histórico de custos apresenta originais, diferença líquida das compensações vigentes e total aprovado na seleção. Uma decisão estornada mantém a evidência da proposta com indicação de que não afeta mais o CPK.
+
 ## Ensaio de aceite da transportadora
 
 Usar duas sessões de navegador com perfis distintos, dados sintéticos e a mesma filial. Registrar placa, número de fogo, versão, km e CPK de referência. Simular, recusar, reenviar e aprovar. Conferir a ficha, Central, custos e auditoria. Tentar o replay, outra filial, uma leitura superveniente e uma vida encerrada. Conciliar a planilha com o valor efetivo e registrar as diferenças antes de aprovar o calendário e o piloto.

@@ -722,7 +722,7 @@ export class Frota {
     return fleet(req, "fleet_cost_view", async (db, a) => ({
       rows: (await db.query(
         `select m.id,m.tire,m.life,t.fire_number,m.type,coalesce(d.adjusted,m.cost_cents) cost_cents,
-        m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
+        m.cost_cents original_cents,m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
         ${costReversals} reversals,
         (m.actor<>$1 or not exists (select 1 from memberships o where o.tenant=m.tenant
           and o.branch=m.branch and o.active and o.role in ('gestor_frota','financeiro')

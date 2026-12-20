@@ -993,6 +993,14 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
   assert.equal((await detail(t.id)).movements.find((x:any)=>x.id===m.id).cost_cents,12000);
   assert.equal((await ok(manager,path)).rows.find((x:any)=>x.impact.label==="AJUSTE-09").original,10000);
+  const current=async()=>(await ok(finance,"frota/costs")).rows.find((x:any)=>x.id===m.id);
+  assert.equal((await current()).original_cents,10000);
+  assert.equal((await current()).cost_cents,12000);
+  await ok(finance,`frota/costs/${m.id}/reversal`,"POST",{mutationId:id(),reason:"Cancelamento da nota conferida"});
+  assert.equal((await current()).state,"pendente");
+  assert.equal((await ok(manager,path)).rows.find((x:any)=>x.impact.label==="AJUSTE-09").reversed,true);
+  await ok(finance,`frota/costs/${m.id}/decision`,"POST",{mutationId:id(),decision:"aprovado",note:"Conferido valor original"});
+  assert.equal((await current()).cost_cents,10000);
   const fresh=await ok(manager,"frota/vehicles","POST",newVehicle("AJU1B10"));
   const target=(await ok(manager,path)).options.find((x:any)=>x.label==="AJU1B10").target;
   const input={kind:"km",target,proposed:100100,reason:"Correção na leitura inicial"};
@@ -1004,6 +1012,9 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   await fail(manager,`${path}/${proposal.id}/review`,409,"POST",{...check,mutationId:id()});
   await ok(manager,`${path}/${proposal.id}/review`,"POST",{...check,accepted:false,mutationId:id()});
   assert.equal((await ok(manager,"frota/vehicles/"+fresh.id)).vehicle.odometer_km,100200);
+  const closed=(await admin.query(`insert into odometer_readings(tenant,branch,vehicle,km,source,actor,at)
+    select tenant,branch,vehicle,99000,'manual',actor,now()-interval '2 months' from odometer_readings where id=$1 returning id`,[target])).rows[0];
+  await fail(owner,path+"/preview",409,"POST",{...input,target:closed.id,proposed:99500});
 });
 
 test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {

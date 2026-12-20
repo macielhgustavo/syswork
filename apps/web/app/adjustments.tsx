@@ -15,6 +15,7 @@ type Option = {
   original: number;
 };
 type Impact = Option & {
+  limits?: { minimum: number; maximum: number };
   proposed: number;
   effects: {
     fire: string;
@@ -33,6 +34,8 @@ type Row = {
   at: string;
   accepted: boolean | null;
   can_review: boolean;
+  reversed: boolean;
+  reviewed_at: string | null;
   review: string;
   reviewer: string;
 };
@@ -47,6 +50,12 @@ function Summary({ item }: { item: Impact }) {
         {item.label} · {amount(item, item.original)} →{" "}
         {amount(item, item.proposed)}
       </strong>
+      {item.limits && (
+        <p>
+          Limites pelas marcas registradas: {distance(item.limits.minimum)} a{" "}
+          {distance(item.limits.maximum)}.
+        </p>
+      )}
       {item.historical && (
         <p>
           Marca intermediária: mantém o hodômetro atual e a distância dos
@@ -203,13 +212,17 @@ export function Adjustments() {
       {data.rows.map((r) => (
         <article className="panel formPanel" key={r.id}>
           <Summary item={r.impact} />
+          {r.reversed && (
+            <p>Decisão de origem estornada · sem efeito no CPK atual.</p>
+          )}
           <p>
             {r.author} · {dateTime(r.at, me.timezone)} · {r.reason}
           </p>
           {r.accepted !== null ? (
             <p>
               {r.accepted ? "Aprovada" : "Recusada"} por {r.reviewer} ·{" "}
-              {r.review}
+              {r.review}{" "}
+              {r.reviewed_at && `· ${dateTime(r.reviewed_at, me.timezone)}`}
             </p>
           ) : !r.can_review ? (
             <p>Aguardando conferência</p>
@@ -229,7 +242,7 @@ export function Adjustments() {
                 Decisão
                 <select required name="decision" defaultValue="">
                   <option value="">Selecione</option>
-                  <option value="yes">Aprovar correção</option>
+                  {!r.reversed && <option value="yes">Aprovar correção</option>}
                   <option value="no">Recusar correção</option>
                 </select>
               </label>

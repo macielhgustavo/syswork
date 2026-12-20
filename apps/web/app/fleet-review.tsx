@@ -36,6 +36,7 @@ type Cost = {
   state: string;
   author: string;
   cost_cents: number;
+  original_cents?: number;
   at: string;
   decided_at?: string;
   reviewer?: string;
@@ -61,6 +62,9 @@ export function Costs({ tire }: { tire?: string }) {
       .includes(query.trim().toLowerCase()),
   );
   if (order === "amount") rows.sort((a, b) => b.cost_cents - a.cost_cents);
+  const selected = rows.filter((c) => c.state === "aprovado");
+  const original = selected.reduce((sum,c)=>sum+(c.original_cents ?? c.cost_cents),0);
+  const effective = selected.reduce((sum,c)=>sum+c.cost_cents,0);
   return (
     <>
       <div className="pageHead">
@@ -134,6 +138,12 @@ export function Costs({ tire }: { tire?: string }) {
           <option value="amount">Maior valor</option>
         </select>
       </div>
+      {all && selected.length > 0 && (
+        <div className="odEvidence">
+          <strong>Aprovados na seleção · {brl(effective)}</strong>
+          <span>Originais: {brl(original)} · Compensações vigentes: {brl(effective-original)}</span>
+        </div>
+      )}
       <div className="fleetGrid">
         {rows.map((c) => (
           <article key={c.id} className="panel formPanel">
@@ -141,6 +151,9 @@ export function Costs({ tire }: { tire?: string }) {
               <a href={"#/pneus/" + c.tire}>{c.fire_number}</a>
               <strong>{brl(c.cost_cents)}</strong>
             </div>
+            {c.original_cents != null && c.original_cents !== c.cost_cents && (
+              <small>Original: {brl(c.original_cents)} · Compensação: {brl(c.cost_cents-c.original_cents)}</small>
+            )}
             <b>
               {eventName(c.type)} · Vida {c.life} ·{" "}
               {c.state === "sem_evidencia" ? "Sem comprovação" : c.state}

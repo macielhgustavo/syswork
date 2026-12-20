@@ -43,6 +43,7 @@ export async function adjustments(db: Db, a: Actor) {
     await db.query(
       `select p.id,p.original,p.proposed,p.reason,p.impact,p.at,
     u.name author,r.accepted,r.reason review,w.name reviewer,r.at reviewed_at,
+    exists(select from tire_cost_reversals x where x.decision=p.decision) reversed,
     p.actor<>$1 and (case when p.reading is null then 'financeiro' else 'gestor_frota' end)=$2 can_review
     from fleet_adjustments p join accounts u on u.id=p.actor
     left join fleet_adjustment_reviews r on r.adjustment=p.id left join accounts w on w.id=r.actor
@@ -88,21 +89,33 @@ export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
     422,
     "Informe um valor diferente do original.",
   );
+  let limits: { minimum: number; maximum: number } | undefined;
   if (km) {
-    const invalid = await db.query(
-      `with origin as (select at,coalesce(observed_at,at) stamp from odometer_readings where id=$2)
-      select 1 from effective_readings x,origin o where x.vehicle=$1 and x.id<>$2
-        and ((x.at<o.at and x.km>$3) or (x.at>o.at and x.km<$3))
-      union all select 1 from fuel_logs f,origin o where vehicle=$1 and state not in ('rejeitado','estornado')
-        and ((observed<=o.stamp and km>$3) or (observed>=o.stamp and km<$3))
-      union all select 1 from tire_movements m,origin o where m.vehicle=$1
-        and ((m.at<=o.at and m.odometer_km>$3) or (m.at>=o.at and m.odometer_km<$3))`,
-      [lock.id, p.target, p.proposed],
+    // Decisões financeiras e ajustes de km leem a mesma base de CPK.
+    await db.query(
+      `select l.tire from tire_lives l join tires t on t.id=l.tire and t.life=l.life
+      where t.vehicle=$1 order by l.tire for update of l`,
+      [lock.id],
     );
+    const bounds = await db.query<{ minimum: number; maximum: number }>(
+      `with origin as (select at,coalesce(observed_at,at) stamp from odometer_readings where id=$2),
+      marks as (
+        select x.km,x.at<=o.at earlier,x.at>=o.at later from effective_readings x,origin o
+          where x.vehicle=$1 and x.id<>$2
+        union all select f.km,f.observed<=o.stamp,f.observed>=o.stamp from fuel_logs f,origin o
+          where f.vehicle=$1 and f.state not in ('rejeitado','estornado')
+        union all select m.odometer_km,m.at<=o.at,m.at>=o.at from tire_movements m,origin o where m.vehicle=$1
+      ) select coalesce(max(km) filter(where earlier),0) minimum,
+        coalesce(min(km) filter(where later),$3::int) maximum from marks`,
+      [lock.id, p.target, MAX_KM],
+    );
+    limits = bounds.rows[0];
     requireThat(
-      !invalid.rowCount,
+      p.proposed >= limits.minimum && p.proposed <= limits.maximum,
       409,
-      "Correção incompatível com leitura ou abastecimento.",
+      limits.minimum > limits.maximum
+        ? "Histórico inconsistente. Confira as marcas do veículo."
+        : `Respeite as leituras, movimentações e abastecimentos: ${limits.minimum} a ${limits.maximum} km.`,
     );
   }
   const lives = (
@@ -146,6 +159,7 @@ export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
   requireThat(km || effects.length === 1, 409, "Vida indisponível.");
   const impact = {
     ...item,
+    ...(limits && { limits }),
     stamp: item.stamp.toISOString(),
     proposed: p.proposed,
     effects,
