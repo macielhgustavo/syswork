@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 export const config = { maxDuration: 60 };
@@ -19,6 +19,20 @@ export default async function outbox(
   )
     return res.status(401).end();
 
-  const { drain } = await import("../../../../worker/src/drain");
-  res.status(200).json(await drain());
+  const correlationId = randomUUID();
+  const started = Date.now();
+  res.setHeader("X-Request-Id", correlationId);
+  try {
+    const { drain } = await import("../../../../worker/src/drain");
+    const result = await drain();
+    console.info(JSON.stringify({
+      event: "outbox.completed", correlationId, durationMs: Date.now() - started, ...result,
+    }));
+    res.status(200).json(result);
+  } catch {
+    console.error(JSON.stringify({
+      event: "outbox.failed", correlationId, durationMs: Date.now() - started,
+    }));
+    res.status(503).json({ code: "INDISPONIVEL", correlationId });
+  }
 }

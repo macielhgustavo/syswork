@@ -32,7 +32,7 @@ test("Site · seis geometrias, navegação pública, teclado e acessibilidade", 
     "Cada quilômetro",
   );
   await expect(page.locator(".sw-sensor")).toContainText("4,2 mm");
-  for (const width of [1440, 820, 390, 320]) {
+  for (const width of [1440, 1024, 820, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 860 });
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -56,6 +56,9 @@ test("Site · seis geometrias, navegação pública, teclado e acessibilidade", 
     if (width === 1440 || width === 390) await check(page);
   }
   await page.getByRole("button", { name: "Abrir menu" }).click();
+  await expect(page.locator("#sw-links a").first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#sw-links a").nth(1)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Abrir menu" })).toBeFocused();
   await page.getByRole("link", { name: "Explorar plataforma" }).click();
@@ -64,7 +67,16 @@ test("Site · seis geometrias, navegação pública, teclado e acessibilidade", 
     await expect(page.locator(".sw-drawing button")).toHaveCount(
       positionsOf(layout, 1).length,
     );
-    await page.locator(".sw-drawing button").last().press("Enter");
+    const buttons = page.locator(".sw-drawing button");
+    const codes = await buttons.evaluateAll((nodes) =>
+      nodes.map((n) => n.textContent?.trim()),
+    );
+    expect(codes).toEqual(positionsOf(layout, 1).map((p) => p.code));
+    await buttons.last().press("Enter");
+    await expect(buttons.last()).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.locator('.sw-drawing button[aria-pressed="true"]'),
+    ).toHaveCount(1);
     await expect(page.locator(".sw-read")).toContainText("Estepe");
   }
   await page.getByLabel("Configuração").selectOption("cavalo_6x2");

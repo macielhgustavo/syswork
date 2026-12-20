@@ -374,3 +374,52 @@ test("o rascunho só é baixado no commit que publica a coleta",async()=>{
  assert.equal(data.get(key),"null");
  assert.equal((await make().loadQueue("a")).length,1);
 });
+
+test("fila sem ponteiro: qualquer fragmento impede sobrescrita e envio", async () => {
+  for (const suffix of [".0", ".1", ".0.copy", ".1.copy"]) {
+    const { make, data } = fixture();
+    const q = make();
+    await q.enqueue("a", km);
+    await q.enqueue("a", { ...km, km: 200 });
+    const fragment = "syswork.queue.a" + suffix;
+    for (const key of data.keys()) if (key !== fragment) data.delete(key);
+    const before = new Map(data);
+    await assert.rejects(q.flushQueue("a"), /Ponteiro/);
+    await assert.rejects(q.enqueue("a", km), /Ponteiro/);
+    assert.deepEqual(data, before);
+  }
+});
+
+test("fila: recibo de conflito sem UUID preserva a leitura para nova tentativa", async () => {
+  const { make } = fixture();
+  const q = make(async () => ({ id: "?", state: "conflito" }));
+  const [first] = await q.enqueue("a", km);
+  const result = await q.flushQueue("a");
+  assert.equal(result.conflicts, 0);
+  assert.equal(result.remaining[0].lastError, "Confirmação inválida.");
+  const retry = make(async (_, body) => {
+    assert.equal(body.mutationId, first.mutationId);
+    return ack();
+  });
+  assert.equal((await retry.flushQueue("a")).sent, 1);
+});
+
+test("migração: lote antigo não substitui a réplica atual quando falta o original", async () => {
+  const old = fixture();
+  await old.make().enqueue("a", km);
+  const current = fixture();
+  const boot = () => createOutbox(
+    { ...current.store, getLegacyItem: old.store.getItem },
+    randomUUID,
+    ack,
+  );
+  const q = boot();
+  assert.equal((await q.loadQueue("a")).length, 1);
+  await q.enqueue("a", { ...km, km: 200 });
+  await q.enqueue("a", { ...km, km: 300 });
+  const key = "syswork.queue.a";
+  current.data.delete(key + ".0");
+  assert.deepEqual((await boot().loadQueue("a")).map((i) => i.km), [100, 200, 300]);
+  current.data.delete(key);
+  await assert.rejects(boot().loadQueue("a"), /Ponteiro/);
+});

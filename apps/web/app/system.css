@@ -117,7 +117,7 @@
 .chartWell {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   background:
     radial-gradient(var(--axis) 0.9px, transparent 1.1px) center/17px 17px,
     var(--paper);

@@ -61,7 +61,9 @@ function Navigation({ contact = false }: { contact?: boolean }) {
         document.getElementById("sw-menu")?.focus();
       }
     };
-    if (open) window.addEventListener("keydown", close);
+    if (!open) return;
+    document.querySelector<HTMLAnchorElement>("#sw-links a")?.focus();
+    window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [open]);
   return (

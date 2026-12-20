@@ -16,8 +16,14 @@ const suffix = randomUUID().replaceAll("-", ""),
   dst = "sw_drill_dst_" + suffix,
   dir = mkdtempSync(path.join(tmpdir(), "syswork-drill-")),
   file = path.join(dir, "private.dump");
-const docker = (args, options = {}) =>
-  execFileSync("docker", ["compose", "exec", "-T", "db", ...args], options);
+// No laboratório sem Compose, derive também o destino das ferramentas da URL validada.
+const pgTool = (args, options = {}) =>
+  process.env.SYSWORK_NATIVE_PG === "1"
+    ? execFileSync(args[0], ["-h", u.hostname, "-p", u.port || "5432", ...args.slice(1)], {
+        ...options,
+        env: { PATH: process.env.PATH, PGPASSWORD: decodeURIComponent(u.password) },
+      })
+    : execFileSync("docker", ["compose", "exec", "-T", "db", ...args], options);
 const owner = new pg.Client({ connectionString: u.href });
 await owner.connect();
 const created = [];
@@ -31,6 +37,7 @@ const connect = async (name) => {
 async function fingerprint(db) {
   const out = {};
   for (const table of [
+    "demo_requests",
     "platform_users","platform_codes","platform_sessions","platform_plans","subscriptions","platform_events","support_grants","recovery_keys","fleet_usage","catalog_requests",
     "organizations",
     "branches",
@@ -105,6 +112,9 @@ async function fingerprint(db) {
     for (const row of rows) digest.update(row.record + "\n");
     out[table] = { rows: rows.length, sha256: digest.digest("hex") };
   }
+  const tables = await db.query("select tablename from pg_tables where schemaname=current_schema()");
+  for (const { tablename } of tables.rows)
+    if (!Object.hasOwn(out, tablename)) throw Error("Tabela sem reconciliação: " + tablename);
   return out;
 }
 try {
@@ -115,7 +125,7 @@ try {
   }
   const first = openSync(file, "wx", 0o600);
   try {
-    docker(["pg_dump", "-U", "syswork_owner", "-Fc", "syswork"], {
+    pgTool(["pg_dump", "-U", "syswork_owner", "-Fc", "syswork"], {
       stdio: ["ignore", first, "inherit"],
     });
   } finally {
@@ -124,7 +134,7 @@ try {
   function restore(name) {
     const input = openSync(file, "r");
     try {
-      docker(
+      pgTool(
         [
           "pg_restore",
           "--exit-on-error",
@@ -245,13 +255,15 @@ try {
       insert into subscriptions(tenant,plan,status) select $1,id,'ativa' from tier returning id
     ) insert into platform_events(id,owner_id,tenant,kind,detail,fingerprint,result)
       select gen_random_uuid(),staff.id,$1,'restore','{}','fixture',jsonb_build_object('contract',sub.id) from staff,sub`,[tenant]);
+    await source.query(`insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version)
+      values ($1,'Teste','Empresa sintética','restore@example.invalid','11–50','Demonstração','site-1')`, [suffix]);
     original = await fingerprint(source);
   } finally {
     await source.end();
   }
   const fd = openSync(file, "w", 0o600);
   try {
-    docker(["pg_dump", "-U", "syswork_owner", "-Fc", src], {
+    pgTool(["pg_dump", "-U", "syswork_owner", "-Fc", src], {
       stdio: ["ignore", fd, "inherit"],
     });
   } finally {
@@ -264,6 +276,20 @@ try {
     const actual = await fingerprint(restored);
     if (JSON.stringify(original) !== JSON.stringify(actual))
       throw Error("Reconciliação divergente.");
+    // As migrations 007/008 protegem novas escritas mas preservam dados legados.
+    // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
+    const pending = await restored.query(`
+      select format('alter table %I.%I validate constraint %I', n.nspname, t.relname, c.conname) as ddl
+      from pg_constraint c join pg_class t on t.oid=c.conrelid
+      join pg_namespace n on n.oid=t.relnamespace
+      where n.nspname=current_schema() and not c.convalidated and c.contype in ('f','c')
+      order by t.relname,c.conname`);
+    await restored.query("begin");
+    try {
+      for (const { ddl } of pending.rows) await restored.query(ddl);
+    } finally {
+      await restored.query("rollback");
+    }
     const bad = (
       await restored.query(
         "select count(*)::int n from orders o where o.subtotal<>(select coalesce(sum(i.amount),0) from items i where i.order_id=o.id)",
@@ -278,7 +304,7 @@ try {
     if (mismatch.rowCount) throw Error("Custo de manutenção divergente após a restauração.");
     const lives = (
       await restored.query(
-        "select count(*)::int n from tires t where t.life<>(select max(l.life) from tire_lives l where l.tire=t.id)",
+        "select count(*)::int n from tires t where t.life is distinct from (select max(l.life) from tire_lives l where l.tire=t.id)",
       )
     ).rows[0].n;
     if (lives) throw Error("Vida do pneu divergente das vidas registradas.");
@@ -292,6 +318,7 @@ try {
       JSON.stringify(
         {
           result: "restaurado",
+          legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(
             Object.entries(actual).map(([k, v]) => [k, v.rows]),

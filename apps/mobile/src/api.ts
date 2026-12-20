@@ -142,7 +142,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const data: unknown = await res.json().catch(() => null);
   if (memberId !== context || credential !== token)
     throw new ApiError(409, "Sessão alterada. Tente novamente.");
-  if (res.ok && (!data || typeof data !== "object"))
+  if (res.url && new URL(res.url).origin !== new URL(API_URL).origin)
+    throw new ApiError(502, "A homologação foi redirecionada. Verifique o acesso à API.");
+  if ((res.ok || res.status === 401 || res.status === 403) && (!data || typeof data !== "object"))
     throw new ApiError(502, "Resposta incompatível. Confira a versão da API.");
   if (!res.ok) {
     if (

@@ -478,7 +478,8 @@ const level = (min: number | null, warn: number) =>
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
  b.name brand,m.name model,s.name size,l.cost,l.unverified,
- run.km is null as km_incomplete, (l.km+coalesce(run.km,0))::int km,
+ (run.km is null or l.partial_history) as km_incomplete,
+ run.km is null as period_incomplete, (l.km+coalesce(run.km,0))::int km,
  i.min_groove,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
@@ -488,7 +489,13 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
    when t.position in ('E1','E2') then 0
    when v.odometer_km>=t.mounted_km then v.odometer_km-t.mounted_km
    end km offset 0) run
- left join lateral (select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,coalesce(sum(km),0)::int km from fleet_life_totals where tire=t.id) l on true
+ left join lateral (
+   select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,
+     coalesce(sum(km),0)::int km,
+     -- As vidas são únicas e não negativas. A carcaça exige toda a série de 0 até a atual.
+     count(*)<>t.life+1 or max(life)<>t.life as partial_history
+   from fleet_life_totals where tire=t.id
+ ) l on true
  left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
 
 function hideFinancialFields<T extends object, K extends keyof T>(
@@ -872,7 +879,7 @@ export class Frota {
           if (!showCosts) return { life: l.life, km: l.km };
           const { unverified, legacy } = lives[i];
           return { ...l, unverified, legacy, reconciled:lives[i].reconciled,
-            cpk: unverified || (tire.km_incomplete && l.life === tire.life) ? null : l.cpk };
+            cpk: unverified || (tire.period_incomplete && l.life === tire.life) ? null : l.cpk };
         }),
         movements: (
           await db.query(
