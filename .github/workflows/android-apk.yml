@@ -139,7 +139,7 @@ jobs:
           path: artifacts/comparacao.apk
           retention-days: 1
   emulador:
-    needs: [entradas, apk]
+    needs: [entradas, apk, rc3]
     if: >-
       always() && !cancelled() && needs.entradas.result == 'success' &&
       (github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4') &&
@@ -159,6 +159,11 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ needs.entradas.outputs.origem || github.run_id }}
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.rc3.result == 'success'
+        with:
+          name: syswork-rc3-https
+          path: external
       - name: Inicializar Android e PostgreSQL descartáveis
         run: |
           set -eu
@@ -202,6 +207,12 @@ jobs:
           adb shell settings put secure show_ime_with_hard_keyboard 0
           adb shell settings put global animator_duration_scale 0
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+          if [[ "$GITHUB_HEAD_REF" == 'integration/bloco-05-4' ]]; then
+            (cd external && sha256sum -c SHA256SUMS)
+            adb install external/Syswork-RC3.apk
+            adb shell am start -W -n br.com.syswork.rc3/.MainActivity
+            python3 scripts/android-smoke.py rc3
+          fi
           adb reverse tcp:3000 tcp:3101
           curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:3101/api/v1/health
           versions=(depois)

@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 out = Path("captures") / sys.argv[1]
 out.mkdir(exist_ok=True, parents=True)
 before = sys.argv[1]=="antes"
+external = sys.argv[1]=="rc3"
+package_name = "br.com.syswork.rc3" if external else "br.com.syswork.homolog"
 
 
 def adb(*args):
@@ -39,7 +41,7 @@ def wait_for_launcher(root):
         raise AssertionError("Não reiniciar o launcher fora de um AVD")
     print("Encerrando Pixel Launcher travado no AVD")
     adb("shell","am","force-stop","com.google.android.apps.nexuslauncher")
-    adb("shell","am","start","-W","-n","br.com.syswork.homolog/.MainActivity")
+    adb("shell","am","start","-W","-n",package_name + "/.MainActivity")
     return True
 
 
@@ -49,7 +51,7 @@ def ensure_foreground():
         window = adb("shell","dumpsys","window","windows").decode()
         if not any("mCurrentFocus=" in line for line in window.splitlines()):
             window = adb("shell","dumpsys","window").decode()
-        if any("mCurrentFocus=" in line and "br.com.syswork.homolog" in line for line in window.splitlines()):
+        if any("mCurrentFocus=" in line and package_name in line for line in window.splitlines()):
             return
         try:
             if wait_for_launcher(hierarchy()):
@@ -57,7 +59,7 @@ def ensure_foreground():
                 continue
         except (ET.ParseError, subprocess.SubprocessError):
             pass
-        adb("shell","am","start","-W","-n","br.com.syswork.homolog/.MainActivity")
+        adb("shell","am","start","-W","-n",package_name + "/.MainActivity")
         time.sleep(2)
     raise AssertionError("O Android não manteve o aplicativo em primeiro plano")
 
@@ -71,7 +73,7 @@ def find(label, field=None, tab=False, edit=False):
             continue
         if wait_for_launcher(root):
             continue
-        if not any(node.get("package")=="br.com.syswork.homolog" for node in root.iter("node")):
+        if not any(node.get("package")==package_name for node in root.iter("node")):
             ensure_foreground()
             continue
         fields = []
@@ -89,7 +91,7 @@ def find(label, field=None, tab=False, edit=False):
         for node in root.iter("node"):
             if node.get("class")=="android.widget.EditText":
                 print("Campo",node.get("bounds"),"tamanho",len(node.get("text","")))
-            elif node.get("class")=="android.widget.TextView" and node.get("package")=="br.com.syswork.homolog":
+            elif node.get("class")=="android.widget.TextView" and node.get("package")==package_name:
                 print("Rótulo",re.sub(r"[0-9a-f]{24,}","[oculto]",node.get("text",""))[:100])
     raise AssertionError("Elemento ausente: " + label)
 
@@ -109,6 +111,13 @@ try:
     find("campo",1)
 finally:
     capture("01-login")
+if external:
+    # Sem conta de demonstração ou segredo da prévia no runner.
+    revision = Path("external/commit.txt").read_text().strip()
+    find("HOMOLOGAÇÃO.*RC.3.*" + revision[:7])
+    print("Login externo identificou a revisão", revision)
+    sys.exit(0)
+
 password = next(line.split("=",1)[1] for line in Path(".env").read_text().splitlines() if line.startswith("DEMO_PASSWORD="))
 for i, value in enumerate(["gestor@rotaazul.example", password]):
     for attempt in range(3):
@@ -155,7 +164,7 @@ try:
     find("TX-0101")
 finally:
     capture("03-pneus")
-(out/"memoria.txt").write_bytes(adb("shell","dumpsys","meminfo","br.com.syswork.homolog"))
+(out/"memoria.txt").write_bytes(adb("shell","dumpsys","meminfo",package_name))
 if not before:
     tap(find("Veículos",tab=True))
     tap(find("RTA1B23"))
@@ -182,7 +191,7 @@ if not before:
 
 
 def restart():
-    package = "br.com.syswork.homolog"
+    package = package_name
     adb("shell", "am", "force-stop", package)
     adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
     find("Operação no pátio")
