@@ -77,6 +77,7 @@ async function fingerprint(db) {
     "tire_cost_reversals",
     "fleet_adjustments",
     "fleet_adjustment_reviews",
+    "operation_pulse",
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
@@ -310,6 +311,7 @@ try {
       "update retention_runs set state='concluida',finished_at=clock_timestamp() where id=$1",
       [retentionRun],
     );
+    await source.query("select record_operation('worker',true)");
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -329,6 +331,29 @@ try {
     const actual = await fingerprint(restored);
     if (JSON.stringify(original) !== JSON.stringify(actual))
       throw Error("Reconciliação divergente.");
+    const roles = await restored.query(`
+      select has_table_privilege('syswork_identity','sessions','INSERT')
+        and not has_table_privilege('syswork_runtime','sessions','INSERT')
+        and not has_column_privilege('syswork_runtime','sessions','token','SELECT')
+        and not has_table_privilege('syswork_identity','tires','SELECT')
+        and not has_function_privilege('syswork_runtime','web_login_record(text)','EXECUTE')
+        and has_function_privilege('syswork_identity','web_login_record(text)','EXECUTE')
+        and not exists(select from pg_roles where rolname in ('syswork_identity','syswork_runtime')
+          and (rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication)) ok`);
+    if (!roles.rows[0].ok) throw Error("Separação de papéis divergente após restauração.");
+    await restored.query("begin");
+    try {
+      await restored.query("set local role syswork_runtime");
+      await restored.query("select set_config('app.tenant',$1,true),set_config('app.branch',$2,true),set_config('app.actor',$3,true)",
+        [sample.tenant,sample.branch,sample.actor]);
+      const scope = await restored.query(`select
+        exists(select from tires where id=$1) and
+        not exists(select from tires where tenant<>$2 or branch<>$3) and
+        not exists(select from retention_holds) ok`,[sample.tire,sample.tenant,sample.branch]);
+      if (!scope.rows[0].ok) throw Error("Isolamento divergente após restauração.");
+    } finally {
+      await restored.query("rollback");
+    }
     // As migrations 007/008 protegem novas escritas mas preservam dados legados.
     // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
     const pending = await restored.query(`
