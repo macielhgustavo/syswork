@@ -19,7 +19,7 @@ jobs:
       - run: npm run db:generate && npm run db:migrate && npm run db:seed
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npx playwright install --with-deps chromium
-      - run: npm run api:spec:check && npm run lint && npm run build && npm test && npm run test:e2e
+      - run: npm run api:spec:check && npm run lint && npm run typecheck --workspace @syswork/mobile && npm run build && npm test && npm run test:e2e
         env:
           CAPTURE_DOCS: "1"
       - uses: actions/upload-artifact@v4

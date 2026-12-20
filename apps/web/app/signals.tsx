@@ -9,6 +9,28 @@ import {
   type Inbox,
 } from "../../../packages/intelligence/contracts";
 import { dateTime } from "./fleet-shared";
+function guidance(r: Rules): Record<keyof typeof categories, string> {
+  const mm = (value: number) => (value / 10).toLocaleString("pt-BR") + " mm";
+  return {
+    groove: `Último mínimo da vida abaixo de ${mm(r.groove)}. Confira o pneu no pátio. Seu limite pessoal pode ser mais conservador que o mapa.`,
+    pressure:
+      r.psi === null
+        ? "Confira a leitura e a regra de pressão vigente."
+        : `Última leitura abaixo de ${r.psi} psi. Repita a medição e consulte a especificação do veículo. Uma leitura não comprova vazamento.`,
+    wear: `Diferença entre os extremos da mesma leitura de pelo menos ${mm(r.spread)}. Repita os três pontos antes de investigar a causa.`,
+    service: `Confira a agenda e o hodômetro. A regra considera vencimento por km ou janela de ${r.days} dias. Um prazo não confirma falha mecânica.`,
+    check:
+      "Não há envio correspondente ao modelo e turno. Confira pendências offline antes de solicitar nova inspeção.",
+    license: `Data cadastrada vencida ou dentro de ${r.days} dias. Verifique se existe renovação ainda não registrada.`,
+    fuel: `Queda de pelo menos ${r.drop}% com três ou mais intervalos anteriores. Confira carga, rota e registros antes de atribuir uma causa.`,
+    stock:
+      "Saldo disponível abaixo do mínimo após reservas. Confira compras em aberto antes de pedir reposição.",
+    cost: "O valor aguarda decisão e fica fora do CPK. Revise a evidência e a autoria antes de decidir.",
+    sync: "A leitura aguarda conferência. Compare a versão e a posição de coleta com o histórico antes de corrigir.",
+    purchase:
+      "Pedido de outro responsável ainda sem aprovação. Confira saldo, preço e necessidade antes de decidir.",
+  };
+}
 export default function Signals() {
   const { me, revision } = useWork(),
     [history, past] = useState(false),
@@ -261,6 +283,19 @@ export default function Signals() {
                 </span>
                 <div>
                   <a href={"#/" + x.route}>{x.title}</a>
+                  {!x.resolved && (
+                    <details className="sigReason">
+                      <summary>Por que revisar?</summary>
+                      <p>{guidance(data.rules)[x.code]}</p>
+                      <small>
+                        Regra atual ·{" "}
+                        {data.last
+                          ? "última avaliação em " +
+                            dateTime(data.last, me.timezone)
+                          : "avaliação sem data"}
+                      </small>
+                    </details>
+                  )}
                   <small>
                     {categories[x.code]} · {dateTime(x.created, me.timezone)}
                     {x.resolved &&

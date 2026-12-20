@@ -265,10 +265,10 @@ export function HomeScreen({
         </View>
         {data?.finance && (
           <Card>
-            <RowLine label="CPK dos pneus" value={fmtCpk(data.finance.cpk)} />
+            <RowLine label="CPK dos pneus" value={fmtCpk(data.finance.includedCost === 0 ? null : data.finance.cpk)} />
             <Muted>
-              {data.finance.eligible} de {data.tires} com km válidos · apenas
-              custos aprovados
+              {data.finance.eligible} de {data.tires} com km válidos ·
+              {data.finance.unpaid ? ` ${data.finance.unpaid} sem custo aprovado` : " apenas custos aprovados"}
             </Muted>
             <RowLine
               label="Custos pendentes"

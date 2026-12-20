@@ -549,6 +549,25 @@ const measurement = () => ({
   mutationId: id(), grooveExt: 90, grooveCenter: 82, grooveInt: 85, pressurePsi: 105,
 });
 
+test("Signature: envio tardio preserva os extremos fora da janela de vinte aferições",async()=>{
+  const t=await mk(manager,"SERIE-RC4");
+  const now=Date.now();
+  for(let i=0;i<=20;i++){
+    const result=await ok(tireman,"frota/readings","POST",{
+      ...measurement(),kind:"afericao",target:t.id,baseVersion:t.version,
+      observedAt:new Date(now-i*1000).toISOString(),grooveExt:60+i
+    });
+    assert.equal(result.state,"registrada");
+  }
+  const record=await ok(tireman,tirePath(t.id));
+  assert.equal(record.inspections.length,20);
+  assert.equal(record.inspections[0].groove_ext,60);
+  assert.equal(record.inspections[19].groove_ext,79);
+  assert.equal(record.endpoints.find((e:{boundary:string})=>e.boundary==="first").groove_ext,80);
+  assert.equal(record.endpoints.find((e:{boundary:string})=>e.boundary==="last").groove_ext,60);
+  assert.equal(record.tire.spread,25);
+});
+
 test("F1.1: aferição concorrente lê a posição sob lock ou recusa versão antiga", async () => {
   for (const order of ["aferir antes", "aferir depois", "versão antiga"]) {
     const p = await pair();
@@ -749,6 +768,8 @@ test("F1.2: filial ativa limita leitura e escrita no PostgreSQL, troca e revoga�
   const second = change.headers.get("set-cookie")!.split(";")[0];
   const target = await ok(second, "me");
   const empty=await ok(second,"frota/summary");
+  const basis=await ok(second,"frota/cpk-basis");
+  assert.deepEqual([basis.total,basis.distance,basis.amount,basis.cpk,basis.rows],[0,0,0,null,[]]);
   assert.deepEqual([empty.vehicles,empty.tires,empty.finance.cpk,empty.finance.approved,empty.conflicts],[0,0,null,0,0]);
   assert.equal(first.tenant, target.tenant);
   assert.notEqual(first.branch, target.branch);
@@ -981,12 +1002,28 @@ test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()
   const cost=eligible.reduce((acc:number,r:any)=>acc+r.cost,0);
   assert.equal(before.finance.cpk,distance?Math.round(cost*1000/distance):null);
   assert.equal(before.finance.eligible,eligible.length);
+  assert.equal(before.finance.includedCost,cost);
+  assert.equal(before.finance.unpaid,eligible.filter((r:any)=>!r.cost).length);
   await admin.query(`with added as (
     insert into tires (tenant,branch,fire_number,model,size)
     select $1,$2,'VOLUME-'||n,$3,$4 from generate_series(1,201) n returning tenant,id)
     insert into tire_lives(tenant,tire,life) select tenant,id,0 from added`,[tenant,branch,model,size]);
   assert.equal((await ok(manager,"frota/tires")).rows.length,200);
   const after=await ok(manager,"frota/summary");
+  await fail(tireman,"frota/cpk-basis",403);
+  await fail(manager,"frota/cpk-basis?page=0",422);
+  const basis=await ok(manager,"frota/cpk-basis");
+  assert.deepEqual([basis.cpk,basis.eligible,basis.amount,basis.distance,basis.total],
+    [after.finance.cpk,eligible.length,cost,distance,after.tires]);
+  const excluded=await ok(manager,"frota/cpk-basis?group=excluidos");
+  assert.equal(excluded.matches,after.tires-eligible.length);
+  assert.ok(excluded.rows.every((r:{basis:string})=>r.basis!=="incluido"));
+  assert.equal(excluded.cpk,basis.cpk);
+  const outside=await ok(other,"frota/cpk-basis");
+  const ids=new Set(basis.rows.map((r:{id:string})=>r.id));
+  assert.ok(outside.rows.every((r:{id:string})=>!ids.has(r.id)));
+  const nextPage=await ok(manager,"frota/cpk-basis?page=2");
+  assert.equal(new Set([...basis.rows,...nextPage.rows].map(r=>r.id)).size,40);
   assert.equal(after.tires,before.tires+201);
   assert.equal(after.storage,before.storage+201);
   assert.equal(after.finance.cpk,before.finance.cpk);
@@ -1256,6 +1293,10 @@ test("BI · aprovação tardia, maiores restos e dois veículos históricos",asy
  const items=await shares()
  assert.deepEqual(items.map((r:any)=>r[0]).sort(),["BIX4A10","BIX4A11"])
  assert.deepEqual(items.map((r:any)=>Math.round(r[6]*100)).sort(),[5000,5001])
+ const matched=await ok(manager,"frota/intelligence?report=cpk&group=peerModel"+period4());
+ assert.ok(matched.rows.some((r:any)=>r[0].includes("Vida 0") && r[2]>0));
+ const recap=await ok(manager,"frota/intelligence?report=cpk&group=peerRetreader"+period4());
+ assert.ok(recap.rows.every((r:any)=>!r[0].includes("Vida 0")));
  const byFire=await ok(manager,"frota/intelligence?report=cpk&group=fire"+period4())
  assert.equal(byFire.rows.find((r:any)=>r[0]==="BI-CENT")[7],0.05001)
  assert.doesNotMatch(JSON.stringify(await ok(other,"frota/intelligence?report=allocation"+period4())),/BI-CENT/)

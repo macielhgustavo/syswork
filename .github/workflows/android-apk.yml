@@ -1,7 +1,7 @@
 name: Android APK de teste
 on:
   pull_request:
-    branches: ["integration/bloco-05-1", "integration/bloco-05-3"]
+    branches: ["integration/bloco-05-1", "integration/bloco-05-3","integration/bloco-05-4"]
     paths: ["scripts/android-smoke.py", "apps/mobile/**", "packages/contracts/**", "packages/domain/**", "package.json", "package-lock.json", ".github/workflows/android-apk.yml"]
   push:
     branches: ["integration/bloco-03","feat/mobile-nativo", "integration/bloco-01", "integration/bloco-02"]
@@ -15,7 +15,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-        ((github.base_ref == 'integration/bloco-05-1' && github.head_ref == 'integration/bloco-05-2') ||
+        ((github.base_ref == 'integration/bloco-05-4' && github.head_ref == 'integration/product-signature') ||
+         (github.base_ref == 'integration/bloco-05-1' && github.head_ref == 'integration/bloco-05-2') ||
          (github.base_ref == 'integration/bloco-05-3' && github.head_ref == 'integration/bloco-05-4')))
     runs-on: ubuntu-latest
     outputs:
@@ -26,7 +27,7 @@ jobs:
           fetch-depth: 0
       - name: Procurar compilação da mesma PR com fontes idênticas
         id: reuse
-        if: github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4'
+        if: github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4' || github.head_ref == 'integration/product-signature'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -37,7 +38,7 @@ jobs:
           while read -r id sha number; do
             [[ ( "$number" == "$PR" || -z "$number" ) && "$id" != "$GITHUB_RUN_ID" ]] || continue
             git merge-base --is-ancestor "$sha" HEAD || continue
-            if [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 ]]; then
+            if [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 || "$GITHUB_HEAD_REF" == integration/product-signature ]]; then
               # Só reutilizar pacote validado desta PR, com fontes, dependências e etapa de build idênticas.
               [[ "$number" == "$PR" ]] || continue
               git diff --quiet "$sha" HEAD -- apps/mobile packages package.json package-lock.json tsconfig.json || continue
@@ -48,7 +49,7 @@ jobs:
               git diff --quiet "$sha" HEAD -- apps packages package.json package-lock.json tsconfig.json || continue
             fi
             names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired==false) | .name') || continue
-            if grep -qx syswork-preview-apk <<<"$names" && { [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 ]] || grep -qx referencia-visual-51 <<<"$names"; }; then
+            if grep -qx syswork-preview-apk <<<"$names" && { [[ "$GITHUB_HEAD_REF" == integration/bloco-05-4 || "$GITHUB_HEAD_REF" == integration/product-signature ]] || grep -qx referencia-visual-51 <<<"$names"; }; then
               echo "origem=$id" >>"$GITHUB_OUTPUT"
               break
             fi
@@ -60,7 +61,7 @@ jobs:
     timeout-minutes: 45
     env:
       CI: "true"
-      EXPO_PUBLIC_API_URL: ${{ (contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4"]'), github.head_ref || github.ref_name) || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
+      EXPO_PUBLIC_API_URL: ${{ (contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4","integration/product-signature"]'), github.head_ref || github.ref_name) || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,7 +114,7 @@ jobs:
           mkdir -p artifacts
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk artifacts/syswork-preview.apk
       - name: Verificar manifesto e endereço de homologação
-        if: contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4"]'), github.head_ref || github.ref_name)
+        if: contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4","integration/product-signature"]'), github.head_ref || github.ref_name)
         run: |
           test "$EXPO_PUBLIC_API_URL" = 'http://127.0.0.1:3000/api/v1'
           grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
@@ -142,7 +143,7 @@ jobs:
     needs: [entradas, apk, rc3]
     if: >-
       always() && !cancelled() && needs.entradas.result == 'success' &&
-      (github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4') &&
+      (github.head_ref == 'integration/bloco-05-2' || github.head_ref == 'integration/bloco-05-4' || github.head_ref == 'integration/product-signature') &&
       (needs.apk.result == 'success' || needs.entradas.outputs.origem != '')
     runs-on: ubuntu-latest
     timeout-minutes: 20

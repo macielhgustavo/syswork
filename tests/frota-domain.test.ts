@@ -136,3 +136,20 @@ test("F1.1: CPK da carcaça pode ultrapassar o limite de km de uma vida", () => 
   assert.deepEqual(result.byLife.map((l) => l.cpk), [28, 9]);
   assert.throws(() => cpk(1, 100000001));
 });
+
+import {check,contrast} from "../apps/web/app/signature";
+test("triagem é inclusiva em 2 mm e não interpreta ausência como normal",()=>{
+  const base={min_groove:51,level:"ok"};
+  assert.equal(check({...base,spread:19}),null);
+  assert.equal(check({...base,spread:20})?.label,"Repetir");
+  assert.equal(check({...base,min_groove:null})?.label,"Aferir");
+  assert.equal(check({min_groove:15,level:"critico",spread:20})?.priority,"Alta");
+});
+test("comparação não atribui ao eixo uma leitura anterior ao rodízio em outra posição",()=>{
+  const slot=(code:string,min_groove:number)=>({code,axle:1,tire:{id:code,vehicle:"A",inspected_vehicle:"A",size:"295",life:0,min_groove,inspected_at:"2026-01-01",inspected_position:code}} as Parameters<typeof contrast>[0]);
+  const a=slot("1E",59),b=slot("1D",38);
+  assert.equal(contrast(a,b),21);
+  assert.equal(contrast(a,{...b,axle:2}),null);
+  assert.equal(contrast(a,{...b,tire:{...b.tire!,life:1}}),null);
+  assert.equal(contrast(a,{...b,tire:{...b.tire!,inspected_position:"2D"}}),null);
+});
