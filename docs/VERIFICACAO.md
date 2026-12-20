@@ -1,5 +1,26 @@
 # Registro de verificação
 
+## Privilégios do catálogo global · 20/12/2026
+
+Branch `fix/privilegios-catalogo`, sobre `release/0.1.0-rc.2` (`c64a138`), sem alterar `main`.
+
+- `025_catalogo_privilegios.sql` revoga `INSERT` em `tire_brands`, `tire_models`, `tire_sizes` e `retreaders` de `syswork_runtime` e de `PUBLIC`; o runtime mantém apenas `SELECT`. A publicação interna passa pela função `SECURITY DEFINER` `publish_catalog_entry`, com `search_path` fixado no schema da migração, execução restrita ao runtime e exigência de `internal_session()`; sem sessão interna a chamada é recusada com `42501`.
+- `publish()` em `apps/api/src/platform.ts` continua validando o conteúdo com `catalogEntry` e chama a função para publicar diretamente ou aprovar uma sugestão. O caminho da transportadora permanece restrito a inserir `catalog_requests` pendentes, moderadas pelo console interno; o seed usa a conexão proprietária e não é afetado.
+- Testes novos em `tests/frota-api.test.ts` provam que a role de runtime não consegue inserir diretamente nas quatro tabelas nem chamar a função sem sessão interna (`42501`), que nenhum registro é criado nesses casos, e que a publicação interna de marca (via moderação), medida, modelo e recapadora continua visível no catálogo da transportadora.
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 25 migrations aplicadas em banco limpo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 100 de 106. As 6 falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1508/1527` e `tests/jornada.ts:264` via `tests/frota-api.test.ts:1842` (ferramenta ausente neste Windows), sem falha de asserção; o contador inclui subtestes ligados ao mesmo erro |
+| `npm run test:e2e` | 21 de 21, incluindo console da plataforma |
+| `npm run test:vercel` | 21 de 21 |
+| `npm run db:restore-drill` | Restaurado e verificado, 25 versões de schema |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
+
 ## Estorno de decisões de custo e rateio por posição · 19/12/2026
 
 Integrado à linha candidata 5.4 (`0.1.0-rc.2`) sobre `020_demonstracoes.sql`, com as migrações `021_estorno_decisao.sql`, `022_rateio_posicao.sql`, `023_estorno_concorrencia.sql` e `024_decisao_movimento_indice.sql` aplicadas em sequência.
