@@ -47,14 +47,14 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
     "MEDICAO",
     await page.evaluate(async () => {
       const slots = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(".slot"),
+        document.querySelectorAll<SVGGElement>(".slot"),
       );
       const samples: number[] = [];
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       for (let i = 0; i < 30; i++) {
         await frame();
         const t = performance.now();
-        slots[i % slots.length].click();
+        slots[i % slots.length].dispatchEvent(new MouseEvent("click",{bubbles:true}));
         await frame();
         samples.push(performance.now() - t);
       }
