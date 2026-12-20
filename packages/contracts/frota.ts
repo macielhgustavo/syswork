@@ -159,6 +159,15 @@ export const costDecision = z.strictObject({
   note: name(500),
 });
 
+export const adjustment = z.strictObject({
+  kind: z.enum(["km","custo"]), target: uuid,
+  proposed: z.number().int().min(0).max(100_000_000),
+  reason: z.string().trim().min(8).max(300),
+});
+export const adjustmentSubmit = adjustment.extend({mutationId:uuid, preview:z.string().length(64)});
+export const adjustmentReview = z.strictObject({
+  mutationId:uuid, accepted:z.boolean(), reason:z.string().trim().min(8).max(300),
+});
 export const costReversal = z.strictObject({
   mutationId: uuid,
   reason: z

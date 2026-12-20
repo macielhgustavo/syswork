@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, Req, Param, Query } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
 import * as f from "../../../packages/contracts/frota";
+import { adjustments, previewAdjustment, propose, review } from "./adjustments";
 import { uuid } from "../../../packages/contracts";
 import type { Db } from "../../../packages/db";
 import { can, type Action } from "../../../packages/domain";
@@ -572,10 +573,10 @@ export class Frota {
           case when $3 then (select count(*)::int from fleet_conflicts
             where resolved_at is null and (actor=$4 or $5)) end conflicts,
           case when $6 then (select json_build_object(
-            'approved',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado'),0),
+            'approved',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado'),0),
             'pending',count(*) filter(where m.submitted_at is not null and d.id is null),
-            'current',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
-            'previous',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
+            'current',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
+            'previous',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
           ) from tire_movements m left join tire_cost_current d on d.movement=m.id where m.cost_cents>0)
           end finance,
           case when $6 then (select json_build_object('eligible',count(*),
@@ -705,10 +706,22 @@ export class Frota {
     });
   }
 
+  @Get("adjustments") adjustments(@Req() req: Request) {
+    return fleet(req,"fleet_cost_view",adjustments);
+  }
+  @Post("adjustments/preview") simulate(@Req() req: Request,@Body() raw: unknown) {
+    return fleet(req,"fleet_cost_view",(db,a)=>previewAdjustment(db,a,f.adjustment.parse(raw)));
+  }
+  @Post("adjustments") propose(@Req() req: Request,@Body() raw: unknown) {
+    return fleet(req,"fleet_cost_view",(db,a)=>propose(db,a,f.adjustmentSubmit.parse(raw)));
+  }
+  @Post("adjustments/:id/review") review(@Req() req: Request,@Param("id") id:string,@Body() raw: unknown) {
+    return fleet(req,"fleet_decide",(db,a)=>review(db,a,uuid.parse(id),f.adjustmentReview.parse(raw)));
+  }
   @Get("costs") async costs(@Req() req: Request) {
     return fleet(req, "fleet_cost_view", async (db, a) => ({
       rows: (await db.query(
-        `select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
+        `select m.id,m.tire,m.life,t.fire_number,m.type,coalesce(d.adjusted,m.cost_cents) cost_cents,
         m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
         ${costReversals} reversals,
         (m.actor<>$1 or not exists (select 1 from memberships o where o.tenant=m.tenant
@@ -982,7 +995,7 @@ export class Frota {
           ) pair where l.tire=$1`,[id])).rows,
         movements: (
           await db.query(
-            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents," + costState + " as cost_state," + costReversals + " as reversals,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_current d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
+            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,coalesce(d.adjusted,m.cost_cents) cost_cents," + costState + " as cost_state," + costReversals + " as reversals,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_current d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
             [id],
           )
         ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state", "reversals")),

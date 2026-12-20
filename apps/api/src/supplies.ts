@@ -78,7 +78,7 @@ async function execute(db: Db, a: Actor, c: Supply) {
         f.vehicle,
       ]);
       const conflict = await db.query(
-        `select 1 from odometer_readings where vehicle=$1 and
+        `select 1 from effective_readings where vehicle=$1 and
       ((coalesce(observed_at,at)<=$2 and km>$3) or (coalesce(observed_at,at)>=$2 and km<$3)) limit 1`,
         [f.vehicle, f.observed, f.km],
       );

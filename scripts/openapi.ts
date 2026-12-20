@@ -340,6 +340,10 @@ endpoint(
   "Pendências operacionais ativas sem duplicação por entidade",
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
+endpoint("get","/frota/adjustments","Correções da filial em demonstração",{response:z.looseObject({})});
+endpoint("post","/frota/adjustments/preview","Simular impacto na vida do pneu",{request:fr.adjustment,response:z.looseObject({})});
+endpoint("post","/frota/adjustments","Propor correção com prévia conferida",{request:fr.adjustmentSubmit,response:obj({id})});
+endpoint("post","/frota/adjustments/{id}/review","Decidir correção como segundo operador",{request:fr.adjustmentReview,response:obj({id})});
 const fleetKinds = { kind: [...fr.catalogKinds] };
 endpoint("post", "/frota/readings", "Sincronizar aferição ou hodômetro com o identificador original", {
   request: fr.reading, response: obj({ id, state: z.enum(["registrada","conflito"]) }),

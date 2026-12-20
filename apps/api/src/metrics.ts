@@ -57,7 +57,7 @@ export function queryFor(f: Filters) {
         "Grupo|Ativos|Disponíveis|Disp. %|Com km|Km medidos|Com custo|R$/km direto|km/l|Corretivas/10 mil km|Ciclos",
         direct +
           `,
- km as materialized (select vehicle,min(at) a,max(at) z,max(km)-min(km) distance from odometer_readings,p where ${scope("at")} group by vehicle having max(at)>min(at) and max(km)>min(km)),
+ km as materialized (select vehicle,min(at) a,max(at) z,max(km)-min(km) distance from effective_readings,p where ${scope("at")} group by vehicle having max(at)>min(at) and max(km)>min(km)),
  cost as materialized (select e.vehicle,sum(fuel+work) amount from expenses e join km k using(vehicle) where stamp between a and z group by e.vehicle),
  failures as materialized (select o.vehicle,count(*) n from maintenance_orders o join km k using(vehicle) where plan is null and o.at between a and z group by o.vehicle),
  offroad as (select distinct vehicle from maintenance_orders where status<>'concluida' and (severity='critica' or status<>'aberta')),
