@@ -195,8 +195,8 @@ export function DemoMap() {
                     onClick={() => select(item.index)}
                     aria-pressed={item.index === index}
                     aria-label={
-                      "Analisar leitura " +
-                      (sameAxle.indexOf(item) + 1) +
+                      "Analisar " +
+                      item.code +
                       " do eixo " +
                       current.axle +
                       ", " +

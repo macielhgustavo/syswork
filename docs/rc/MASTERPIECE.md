@@ -39,3 +39,44 @@ Escalas de 1 a 3 em ordem crescente. I é impacto percebido, F é frequência es
 | 23 | Formulários com pouca indicação de estado | 2 | 3 | 1 | 1 | Validação visual e foco |
 | 24 | Site com salto entre foto e demonstração | 3 | 2 | 2 | 1 | Ensaio editorial de leitura do eixo |
 | 25 | Produto comercial com imagens da revisão anterior | 3 | 2 | 1 | 1 | Novas capturas e ampliação |
+
+## 2 · Superfícies de assinatura
+
+- Central. O valor crítico leva ao ativo. No recorte de um veículo, o foco aproxima o gráfico da posição no desenho. A leitura depende das medições registradas.
+- Estação. Localizar o crítico, alternar camadas, confrontar o eixo e comparar dois pneus antes de avaliar a prévia de rodízio. A indicação de sentido continua visível com movimento reduzido. A confirmação e o servidor permanecem responsáveis pela troca.
+- Perfil. O corte da banda mostra as três leituras registradas. A distribuição dos quilômetros por vida acompanha os registros disponíveis. Selecionar uma medição permite relacionar o gráfico com a trajetória. Custos levam às decisões do pneu conforme o acesso.
+- Intelligence. Barras selecionáveis detalham a linha, com comparação do período e acesso à placa. A navegação de volta conserva o recorte. A falta de denominador impede tratar um indicador ausente como zero.
+
+## 3 · Interação
+
+Revisão em Chromium a 1440, 768 e 390 px. Ajustes de contraste na ficha, ordem das ações, foco em tabelas, limpeza de filtros e acompanhamento do resultado ativo pela busca. As listagens usam a navegação compartilhada. Login, gestão de acessos, console e operações críticas preservam os fluxos anteriores. O teste atlas percorre a investigação e o retorno.
+
+## 4 · Site e desempenho
+
+Fotografias e geometrias preservadas. A demonstração contrasta as posições de um mesmo eixo com dados ilustrativos. Diferenças indicam o que conferir. Não determinam a causa. O estepe fica fora da comparação. Novas capturas da central e do Intelligence.
+
+Ensaio local com PostgreSQL descartável, mesma filial sintética, builds otimizados Web Excellence (A) e Masterpiece do ciclo 4 (B), Chromium 1440 × 960. Ordem ABBAABBA, página nova por rodada. Em RTA1B23, após 600 ms de estabilização, disparar um clique por quadro, percorrendo circularmente as posições, 120 vezes. Taxa calculada pelo intervalo total entre quadros. Observar deslocamentos sem entrada recente durante o trecho. Contar leituras de detalhe até 500 ms depois.
+
+| Medida | A | B |
+|---|---:|---:|
+| FPS por execução | 59,0 / 60 / 60 / 60 | 59,5 / 60 / 60 / 60 |
+| p95 do intervalo por execução em ms | 16,8 / 16,8 / 16,7 / 16,7 | 16,8 / 16,7 / 16,7 / 16,7 |
+| Soma de deslocamentos no trecho | 0,28776 | 0,09771 |
+| Leituras de detalhe por série | 1 | 1 |
+| Mediana até o campo de pressão em ms | 754 | 759,5 |
+| JS estático de todas as rotas em bytes, sem compressão | 2.112.560 | 2.123.323 |
+
+Busca a partir de manutenção com Ctrl+K, TX-0105 a 60 ms por caractere, ação Aferir e campo de pressão visível. Seis repetições por execução. Variação de 5,5 ms sem ganho demonstrado. A árvore vetorial reutiliza partes estáveis e o painel reserva espaço para as leituras. Queda de 66% na soma de deslocamentos, métrica do ensaio distinta do CLS de campo. O patamar anterior de 57,1 FPS não se repetiu na referência. O limite de 60 Hz e as entradas simuladas impedem extrapolar para outros equipamentos. JS agregado inclui trechos carregados sob demanda.
+
+## 5 · Revisão final e reprodução
+
+A revisão encontrou uma linha de eixo com uma posição isolada no tablet. A grade passou a duas colunas nessa largura. O nome acessível de cada leitura agora inclui a posição estampada. O teste do site percorre as seis configurações e verifica a seleção por teclado, o destaque no desenho e o retorno à posição crítica.
+
+Roteiro da demonstração na base enriquecida local, sem enviar formulários.
+
+1. Abrir a central e localizar RTA1B23, posição 2DI, TX-0105.
+2. Ampliar o mapa, examinar camadas, comparar com 2EE e cancelar a prévia da troca.
+3. Explorar o histórico, a recomendação, o período no Intelligence e a cobertura do CPK parcial.
+4. Buscar TX-0105 e abrir a aferição para nova conferência no pátio.
+
+A base enriquecida inclui decisões de custo e leituras adicionais. Usar bases novas para npm test, npm run test:e2e e npm run test:vercel. As prévias independentes usam componentes reais e recortes sintéticos congelados. Sem persistência de operações, autenticação real ou garantia de todos os filtros e exportações. O vídeo registra o web conectado ao banco local. Permanecem pendentes a homologação externa autorizada, a validação em dispositivos físicos e os itens anteriores de segurança e homologação. Nenhuma implantação em produção.
