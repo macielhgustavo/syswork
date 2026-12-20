@@ -65,7 +65,7 @@ A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` ao candidato
 - Revisão independente de segurança: XSS, CORS, autorização por objeto, uploads, segredos e retenção de logs.
 - CSP com nonce, separação de papéis e grants, MFA/WebAuthn, recuperação assistida e dupla aprovação.
 - Catálogo global: a branch `fix/privilegios-catalogo` removeu `INSERT` direto do runtime em `tire_brands`, `tire_models`, `tire_sizes` e `retreaders` e passou a publicação interna por função `SECURITY DEFINER` com sessão interna (migração 025). A revisão ampla de papéis, grants de identidade e separação de conexões permanece pendente.
-- LGPD: aviso de privacidade e contratos definitivos, papéis de controlador e operador, direitos do titular, resposta a incidentes, retenção e expurgo automático certificado. Hoje são minutas e não há rotina automática de eliminação, inclusive de leads do site.
+- LGPD: aviso de privacidade e contratos definitivos, papéis de controlador e operador, direitos do titular, resposta a incidentes, retenção e expurgo automático certificado. A branch `feat/retencao-lgpd` traz o motor versionado (migration 026) com matriz em rascunho, aprovação interna explícita, bloqueios e evidências, sem expurgo até aprovação e com revisão financeira manual; as definições jurídicas e contratuais permanecem pendentes antes de dados reais.
 - Backup externo cifrado, restauração periódica ensaiada, monitoramento e alertas, RPO/RTO e plantão aprovados.
 - Cobrança real: planos e assinaturas atuais são simulados; preço, contrato e cobrança ficam fora do ensaio.
 

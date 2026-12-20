@@ -2,7 +2,7 @@
 
 ## Interfaces
 
-Next App Router serve / (entrada e operação por hash), /plataforma, /site e /site/contato. O Pages Router expõe o cron e encaminha /api/v1 ao Nest local ou à instância incorporada na Vercel. Esta tabela deriva de docs/openapi.json. A coluna indica autenticação declarada. A verificação de função e objeto exige consultar o controlador e a política SQL. O cron separado exige Bearer próprio. 87 operações, 75 caminhos.
+Next App Router serve / (entrada e operação por hash), /plataforma, /site e /site/contato. O Pages Router expõe o cron e encaminha /api/v1 ao Nest local ou à instância incorporada na Vercel. Esta tabela deriva de docs/openapi.json. A coluna indica autenticação declarada. A verificação de função e objeto exige consultar o controlador e a política SQL. O cron separado exige Bearer próprio. 88 operações, 76 caminhos.
 
 | Método | Recurso em /api/v1 | Autenticação declarada |
 |---|---|---|
@@ -55,6 +55,7 @@ Next App Router serve / (entrada e operação por hash), /plataforma, /site e /s
 | POST | /frota/conflicts/{id}/resolve | session ou nativeSession |
 | GET | /frota/costs | session ou nativeSession |
 | POST | /frota/costs/{id}/decision | session ou nativeSession |
+| POST | /frota/costs/{id}/reversal | session ou nativeSession |
 | GET | /frota/catalog | session ou nativeSession |
 | POST | /frota/catalog/{kind} | session ou nativeSession |
 | GET | /frota/intelligence | session ou nativeSession |
@@ -94,15 +95,15 @@ Next App Router serve / (entrada e operação por hash), /plataforma, /site e /s
 | POST | /frota/tires/{id}/movements | session ou nativeSession |
 | POST | /frota/tires/{id}/inspections | session ou nativeSession |
 
-## PostgreSQL 17 após migration 020
+## PostgreSQL 17 após migration 026
 
-Catálogo do banco descartável. RLS forçada em 53 de 69 tabelas. Ausência de RLS requer considerar grants e uso interno, especialmente em accounts, memberships e sessões. FKs listam destinos distintos, sem implicar cardinalidade. Os índices incluem PK e unicidade. Ver DDL em packages/db/migrations para colunas, chaves compostas e predicados.
+Catálogo do banco descartável. RLS habilitada em 60 de 76 tabelas e forçada em 54. As seis tabelas de retenção têm RLS habilitada sem FORCE, com escrita direta revogada do runtime e comandos por funções SECURITY DEFINER. Ausência de RLS requer considerar grants e uso interno, especialmente em accounts, memberships e sessões. FKs listam destinos distintos, sem implicar cardinalidade. Os índices incluem PK e unicidade. Ver DDL em packages/db/migrations para colunas, chaves compostas e predicados.
 
 | Tabela | RLS | FORCE | Índices | Referências |
 |---|---|---|---:|---|
 |accounts|não|não|2|-|
 |attachments|sim|sim|3|accounts, branches, orders|
-|audit|sim|sim|4|accounts, branches|
+|audit|sim|sim|5|accounts, branches|
 |benchmark_consents|sim|sim|2|accounts, organizations|
 |bi_inbox|sim|sim|4|memberships|
 |bi_jobs|sim|sim|2|memberships|
@@ -127,9 +128,9 @@ Catálogo do banco descartável. RLS forçada em 53 de 69 tabelas. Ausência de 
 |fleets|sim|sim|4|customers|
 |fuel_logs|sim|sim|5|fleet_shifts, memberships, vehicles|
 |fuel_reversals|sim|sim|2|fuel_logs, memberships|
-|invitations|sim|sim|3|branches|
+|invitations|sim|sim|4|branches|
 |items|sim|sim|3|branches, orders, services|
-|login_limits|não|não|1|-|
+|login_limits|não|não|2|-|
 |maintenance_orders|sim|sim|6|branches, fleet_checks, maintenance_plans, memberships, vehicles|
 |maintenance_plans|sim|sim|3|branches, maintenance_services, vehicles|
 |maintenance_services|sim|sim|3|branches|
@@ -140,27 +141,34 @@ Catálogo do banco descartável. RLS forçada em 53 de 69 tabelas. Ausência de 
 |organizations|não|não|2|-|
 |outbox|sim|sim|4|branches, orders|
 |payments|sim|sim|4|accounts, branches, orders, payments|
-|platform_codes|não|não|2|platform_users|
-|platform_events|sim|sim|2|organizations, platform_users|
+|platform_codes|não|não|3|platform_users|
+|platform_events|sim|sim|3|organizations, platform_users|
 |platform_plans|sim|sim|2|-|
-|platform_sessions|não|não|2|platform_users|
+|platform_sessions|não|não|3|platform_users|
 |platform_users|não|não|2|-|
 |policies|sim|sim|1|branches|
 |purchases|sim|sim|2|depots, materials, memberships, vendors|
 |receipts|sim|sim|1|accounts, branches|
-|recovery_keys|não|não|3|accounts|
+|recovery_keys|não|não|4|accounts|
+|retention_class_definitions|sim|não|1|-|
+|retention_holds|sim|não|3|organizations, platform_users, retention_class_definitions|
+|retention_policies|sim|não|4|platform_users|
+|retention_policy_items|sim|não|1|retention_class_definitions, retention_policies|
+|retention_run_items|sim|não|1|retention_class_definitions, retention_runs|
+|retention_runs|sim|não|2|platform_users, retention_policies|
 |retreaders|não|não|2|-|
 |revisions|sim|sim|3|branches, orders|
 |schema_versions|não|não|1|-|
 |service_prices|sim|sim|1|accounts, services|
 |services|sim|sim|3|branches|
-|sessions|não|não|3|memberships|
+|sessions|não|não|4|memberships|
 |stock_entries|sim|sim|5|depots, maintenance_orders, materials, memberships, purchases|
 |stock_reversals|sim|sim|3|memberships, stock_entries|
 |subscriptions|sim|sim|2|organizations, platform_plans|
 |support_grants|sim|sim|1|memberships|
 |tire_brands|não|não|2|-|
-|tire_cost_decisions|sim|sim|2|accounts, tire_movements|
+|tire_cost_decisions|sim|sim|3|accounts, tire_movements|
+|tire_cost_reversals|sim|sim|3|accounts, tire_cost_decisions, tire_movements|
 |tire_inspections|sim|sim|3|accounts, branches, tire_lives, tires, vehicles|
 |tire_lives|sim|sim|1|retreaders, tires|
 |tire_models|não|não|2|tire_brands|

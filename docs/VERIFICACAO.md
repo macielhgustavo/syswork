@@ -1,5 +1,27 @@
 # Registro de verificação
 
+## Retenção e expurgo LGPD · 20/12/2026
+
+Branch `feat/retencao-lgpd`, derivada de `fix/privilegios-catalogo` (`5bc22f8`), sem alterar `main`.
+
+- `026_retencao_lgpd.sql` cria `retention_class_definitions`, `retention_policies`, `retention_policy_items`, `retention_holds`, `retention_runs` e `retention_run_items`, a coluna `attachments.redacted_at`, índices de expurgo e funções `SECURITY DEFINER` com `search_path` fixado. O runtime recebe apenas `SELECT` nas tabelas de retenção sob RLS que exige `internal_session()`, mais `EXECUTE` nos comandos internos e em `retention_tick`; escritas diretas de runtime são recusadas com `42501`.
+- A política v1 nasce em rascunho com 15 classes. Aprovação exige operador interno ativo, motivo e registra autor e instante; versões aprovadas são imutáveis e a nova aprovação substitui a anterior. Bloqueios por empresa e/ou classe suspendem o expurgo e são liberados com motivo. Toda execução ou simulação registra contagens agregadas por classe em evidências append-only, sem dados pessoais.
+- `retention_execute` e o worker (`retention_tick`) só executam com política aprovada; o tick é limitado a uma execução a cada 23 horas e a execução é serializada por advisory lock. O financeiro permanece apenas para revisão manual (`revisar`), sem eliminação automática; backups ficam fora do escopo do motor.
+- O teste de integração novo em `tests/frota-api.test.ts` cobre rascunho inicial, tick sem aprovação, simulação sem mutação, bloqueios global e por empresa, aprovação e imutabilidade, execução com evidências e auditoria, anonimização de leads e motoristas, limpeza de sessões, limites, convites, códigos, chaves, auditoria, eventos, alertas, fotos e anexos, negação de escrita direta pelo runtime, tick em 23 h e nova versão de política. O ensaio de restauração inclui as seis tabelas e registros sintéticos de retenção.
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 26 migrations aplicadas em banco limpo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 101 de 107. As 6 falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1508/1527` e `tests/jornada.ts:264` via `tests/frota-api.test.ts:1842` (ferramenta ausente neste Windows), sem falha de asserção de domínio; o teste de retenção passou |
+| `npm run test:e2e` | 21 de 21 |
+| `npm run test:vercel` | 21 de 21 |
+| `npm run db:restore-drill` | Restaurado e verificado, 26 versões de schema e 76 tabelas no fingerprint |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
+
 ## Privilégios do catálogo global · 20/12/2026
 
 Branch `fix/privilegios-catalogo`, sobre `release/0.1.0-rc.2` (`c64a138`), sem alterar `main`.
