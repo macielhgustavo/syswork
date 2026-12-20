@@ -11,6 +11,8 @@ Base `feat/retencao-lgpd` (`788ef81`, PR 17) e alterações web e de servidor se
 | Continuidade | [Backup cifrado e ensaio](../runbooks/backup-restore.md) | Destino externo aprovado, agendamento, PITR, restauração no provedor, plantão, RPO/RTO medidos |
 | Homologação web | Testes de navegador com API separada e adaptador local | Prévia HTTPS isolada e protegida, teste de origem, TLS, sessão, cron e restore remoto; aceite do operador e piloto assistido |
 
+Registrar as três decisões no [roteiro de aceite financeiro, jurídico e de segurança](ACEITES-P1-WEB.md).
+
 ## Ordem de implantação em homologação
 
 1. Obter autorização para uma prévia específica deste SHA e um PostgreSQL separado. Seguir [Overdrive](OVERDRIVE.md) substituindo a referência da prévia pela branch consolidada. Nunca reutilizar o banco da RC nem copiar dados de clientes.

@@ -20,7 +20,9 @@ Decisão técnica em validação na branch `feat/retencao-lgpd`, derivada de `fi
 | `fleet_check_photos` | `limpar_binario` | 24 meses (730 dias) | `fleet_checks.observed` | Define `photo = null`, mantendo o checklist |
 | `fuel_log_photos` | `limpar_binario` | 24 meses (730 dias) | `fuel_logs.observed` | Define `photo = null`, mantendo o lançamento |
 | `fleet_drivers` | `anonimizar` | 90 dias | maior `fleet_shifts.ended` do motorista ou `fleet_drivers.at` | Exige `availability='inativo'`, sem escala aberta e último registro operacional anterior ao corte. Anonimiza nome, CNH, categoria, validade, sufixo e impressão digital; pseudonimiza `driver_name` das escalas e preserva histórico |
-| `financeiro` | `revisar` | 5 anos após encerramento do exercício (1825 dias, minuta) | `at` de decisões, estornos, abastecimentos, pagamentos e recibos | **Não exclui nada automaticamente**: apenas registra contagens para revisão jurídica/contábil |
+| `financeiro` | `revisar` | 1.825 dias por evento (minuta) | `at` de decisões de custo, estornos de custo, abastecimentos com valor positivo, pagamentos e recibos | **Não exclui nada automaticamente**: apenas registra contagens para revisão jurídica/contábil |
+
+O corte implementado não usa encerramento de exercício. A contagem não inclui propostas e decisões de correção da migration 027. O tratamento dessas evidências e o marco inicial de guarda dependem do [aceite financeiro e jurídico](../rc/ACEITES-P1-WEB.md). Os prazos em dias são parâmetros técnicos, não uma declaração de prazos legais.
 
 Backups ficam fora do escopo do banco: a janela sugerida de 30 dias, a cópia externa cifrada e o PITR continuam pendentes de infraestrutura e aprovação. A retenção de logs técnicos do item de privacidade mantém a revisão contratual antes de produção.
 

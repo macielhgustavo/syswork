@@ -4,6 +4,8 @@ Base 122df66. Migração 018_platform.sql após a 017. Esta etapa não contrata 
 
 ## Fronteiras de confiança
 
+**Atualização da migration 030:** a descrição de papel único abaixo é histórica. A API agora usa dois pools no mesmo processo, `syswork_runtime` e `syswork_identity`. A administração de migrations é separada. Ver [operação web](../runbooks/operacao-web.md) e [revisão independente pendente](../rc/ACEITES-P1-WEB.md).
+
 A página /plataforma usa o cookie HttpOnly sw_control, restrito a /api/v1/platform por 30 minutos, com SameSite Strict e Secure em HTTPS. As tabelas de identidades internas são independentes de accounts, memberships e sessions. O login requer senha e código aleatório de uso único de 128 bits, consumido atomicamente. Os códigos só ficam no banco como SHA-256. Senhas usam o mesmo procedimento do produto com bcrypt de custo 12 após SHA-256. Não repassar o cookie do cliente para autenticar o console. As mutações exigem o cabeçalho do cliente, origem permitida e uma chave UUID. Não registrar corpos de login, chaves ou links em telemetria.
 
 Em ambiente autorizado e terminal privado, o mantenedor fornece DATABASE_ADMIN_URL com search_path correto, SYSWORK_OPERATOR e SYSWORK_OPERATOR_PASSWORD por um cofre de segredos e executa `node --import tsx scripts/provision-platform.ts`. Não copiar a URL administrativa para a aplicação. Cada operador recebe 12 códigos para guardar separados da senha. Para substituir um operador, desativar a identidade e revogar suas sessões pelo procedimento de administração de banco antes de provisionar outra. Não existe conta interna padrão na instalação. O ensaio de navegador cria uma identidade descartável exclusivamente no banco de teste.
