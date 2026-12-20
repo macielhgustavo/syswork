@@ -176,34 +176,52 @@ function Hero({ resetMap }: { resetMap: () => void }) {
   );
 }
 function IntelligenceView() {
+  const [central, change] = useState(false);
+  const title = central ? "Central de operações" : "Syswork Intelligence";
+  const picture = central ? "/site/painel.webp" : "/site/intelligence.webp";
+  const caption = central
+    ? "Prioridade de inspeção e condições da frota"
+    : "Intelligence comparando a quilometragem por veículo";
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <figure>
+      <div
+        className="sw-switch"
+        role="group"
+        aria-label="Telas reais da demonstração"
+      >
+        <button aria-pressed={!central} onClick={() => change(false)}>
+          Intelligence
+        </button>
+        <button aria-pressed={central} onClick={() => change(true)}>
+          Central de operações
+        </button>
+      </div>
       <button
         className="sw-expand"
-        aria-label="Ampliar Syswork Intelligence"
+        aria-label={"Ampliar " + title}
         aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}
       >
         <img
-          src="/site/intelligence.webp"
+          src={picture}
           width="1440"
-          height="1196"
+          height="960"
           loading="lazy"
-          alt="Intelligence comparando a quilometragem por veículo"
+          alt={caption}
         />
         <span>
           <Maximize2 size={16} /> Ampliar
         </span>
       </button>
-      <figcaption>Ambiente de demonstração · dados sintéticos</figcaption>
+      <figcaption aria-live="polite">{caption} · dados sintéticos</figcaption>
       <dialog
         ref={dialog}
-        aria-label="Syswork Intelligence ampliado"
+        aria-label={title + " em detalhe"}
         className="sw-view"
       >
         <div>
-          <strong>Intelligence · dados sintéticos</strong>
+          <strong>{title} · dados sintéticos</strong>
           <button
             type="button"
             aria-label="Fechar imagem"
@@ -218,11 +236,11 @@ function IntelligenceView() {
           aria-label="Detalhe da tela, role para explorar"
         >
           <img
-            src="/site/intelligence.webp"
+            src={picture}
             width="1440"
-            height="1196"
+            height="960"
             loading="lazy"
-            alt="Comparativo de quilometragem e dados da frota por veículo"
+            alt={caption}
           />
         </div>
       </dialog>

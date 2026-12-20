@@ -68,16 +68,74 @@ const options = (o: Record<string, string>) =>
       {l}
     </option>
   ));
+function PlateComparison({
+  query,
+  result,
+  metric,
+}: {
+  query: string;
+  result: Result;
+  metric: number;
+}) {
+  const { data, error } = useRead<Result>(
+    "frota/intelligence?" + query + "&page=0",
+  );
+  const dates = new URLSearchParams(query);
+  const date = (key: string) => dates.get(key)?.split("-").reverse().join("/");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p role="status">Consultando período anterior…</p>;
+  if (data.total > data.rows.length)
+    return <p>Filtre uma placa para comparar o período completo.</p>;
+  const label = result.columns[metric];
+  return (
+    <div className="periodDiff">
+      <div>
+        <b>Período anterior</b> · {date("from")} a {date("to")} · {label}
+      </div>
+      {result.rows.map((row) => {
+        const old = data.rows.find((v) => v[0] === row[0])?.[metric] ?? null;
+        const value = row[metric];
+        const delta =
+          typeof old === "number" && typeof value === "number"
+            ? value - old
+            : null;
+        return (
+          <div key={String(row[0])}>
+            <b>{row[0]}</b>
+            <span>
+              {formatted(old, label)} → {formatted(value, label)}
+            </span>
+            <strong>
+              {delta === null
+                ? "Sem par"
+                : (delta > 0 ? "+" : "") +
+                  formatted(delta, label) +
+                  (label.includes("%") ? " p.p." : "")}
+            </strong>
+          </div>
+        );
+      })}
+      <small>
+        Diferença absoluta por placa. Ausências ficam sem comparação. Confira a
+        cobertura de km e custos antes de interpretar a variação.
+      </small>
+    </div>
+  );
+}
+
 function Visualization({
+  plateQuery,
   result: r,
   report,
   page,
 }: {
+  plateQuery?: string;
   result: Result;
   report: Report;
   page: number;
 }) {
   const [metric, choose] = useState(axes[report]);
+  const [compare, showComparison] = useState(false);
   const reduced = useReducedMotion();
   const values = r.rows.map((row) => ({
     name:
@@ -131,53 +189,103 @@ function Visualization({
               </div>
             ))}
           </div>
-          <div
-            className="biChart"
-            role="group"
-            aria-label={r.columns[metric] + ". Valores na tabela abaixo."}
-          >
-            <ResponsiveContainer width="100%" height={218}>
-              <BarChart data={values} margin={{ left: 0, right: 8, top: 10 }}>
-                <CartesianGrid
-                  vertical={false}
-                  stroke="var(--line)"
-                  strokeDasharray="3 4"
+          {plateQuery && values.length <= 8 ? (
+            <div className="barLedger">
+              {values.map(({ name, amount }) => {
+                const vehicle = r.vehicles.find((v) => v.plate === name);
+                const max = Math.max(...nums.map(Math.abs), 0);
+                return (
+                  <div key={String(name)}>
+                    {vehicle ? (
+                      <a href={"#/painel/" + vehicle.id}>{name} ↗</a>
+                    ) : (
+                      <b>{name}</b>
+                    )}
+                    <span aria-hidden="true">
+                      <i
+                        style={{
+                          width:
+                            typeof amount === "number" && max
+                              ? (Math.abs(amount) * 100) / max + "%"
+                              : "0%",
+                        }}
+                      />
+                    </span>
+                    <strong>
+                      {amount === null
+                        ? "Sem dado"
+                        : formatted(amount, r.columns[metric])}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              className="biChart"
+              role="group"
+              aria-label={r.columns[metric] + ". Valores na tabela abaixo."}
+            >
+              <ResponsiveContainer width="100%" height={218}>
+                <BarChart data={values} margin={{ left: 0, right: 8, top: 10 }}>
+                  <CartesianGrid
+                    vertical={false}
+                    stroke="var(--line)"
+                    strokeDasharray="3 4"
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={18}
+                    tickFormatter={(v) => String(v).slice(0, 16)}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) =>
+                      v.toLocaleString("pt-BR", { notation: "compact" })
+                    }
+                  />
+                  <Tooltip
+                    cursor={{ fill: "var(--soft)" }}
+                    contentStyle={{
+                      background: "var(--panel)",
+                      borderColor: "var(--line)",
+                      borderRadius: 8,
+                    }}
+                    formatter={(n) => formatted(Number(n), r.columns[metric])}
+                  />
+                  <Bar
+                    dataKey="amount"
+                    name={r.columns[metric]}
+                    fill="var(--primary)"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={54}
+                    isAnimationActive={false}
+                    animationDuration={280}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          {plateQuery && (
+            <>
+              <button
+                aria-expanded={compare}
+                onClick={() => showComparison(!compare)}
+              >
+                {compare ? "Ocultar comparação" : "Comparar período anterior"}
+              </button>
+              {compare && (
+                <PlateComparison
+                  metric={metric}
+                  query={plateQuery}
+                  result={r}
                 />
-                <XAxis
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  minTickGap={18}
-                  tickFormatter={(v) => String(v).slice(0, 16)}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) =>
-                    v.toLocaleString("pt-BR", { notation: "compact" })
-                  }
-                />
-                <Tooltip
-                  cursor={{ fill: "var(--soft)" }}
-                  contentStyle={{
-                    background: "var(--panel)",
-                    borderColor: "var(--line)",
-                    borderRadius: 8,
-                  }}
-                  formatter={(n) => formatted(Number(n), r.columns[metric])}
-                />
-                <Bar
-                  dataKey="amount"
-                  name={r.columns[metric]}
-                  fill="var(--primary)"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={54}
-                  isAnimationActive={false}
-                  animationDuration={280}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+              )}
+            </>
+          )}
         </>
       ) : (
         <p className="biQuiet">
@@ -202,6 +310,7 @@ export default function Intelligence({
     new Intl.DateTimeFormat("sv-SE", { timeZone: me.timezone }).format(
       Date.now() + offset * 86400000,
     );
+  const [order, sort] = useState<{ key: string; col: number; dir: number }>();
   const [memory, toggle] = useState(false);
   const [report, select] = useState<Report>("fleet"),
     [group, setGroup] = useState("plate"),
@@ -225,10 +334,40 @@ export default function Intelligence({
     ...(vehicle && withPlate && { vehicle }),
     ...(category && report === "maintenance" && { category }),
   };
+  const since = Date.parse(from),
+    until = Date.parse(to),
+    day = 86400000;
+  const plateQuery =
+    report === "fleet" && group === "plate" && !unit && since <= until
+      ? new URLSearchParams({
+          ...selection,
+          from: new Date(2 * since - until - day).toISOString().slice(0, 10),
+          to: new Date(since - day).toISOString().slice(0, 10),
+        }).toString()
+      : undefined;
   const params = new URLSearchParams(selection).toString();
   const { data: r, error: problem } = useRead<Result>(
     "frota/intelligence?" + params + "&page=" + page,
   );
+  const activeOrder = order?.key === params + page ? order : undefined;
+  const rows = r?.rows.slice() ?? [];
+  if (activeOrder) {
+    const { col, dir } = activeOrder;
+    rows.sort((a, b) => {
+      const x = a[col],
+        y = b[col];
+      return x === null
+        ? y === null
+          ? 0
+          : 1
+        : y === null
+          ? -1
+          : dir *
+            (typeof x === "number" && typeof y === "number"
+              ? x - y
+              : String(x).localeCompare(String(y), "pt-BR", { numeric: true }));
+    });
+  }
   const [lists, remember] = useState<Result>();
   if (r && r !== lists) remember(r);
   const visible = Object.entries(reports).filter(
@@ -477,6 +616,7 @@ export default function Intelligence({
           {!library && (
             <Visualization
               key={params + page}
+              plateQuery={plateQuery}
               report={report}
               result={r}
               page={page}
@@ -485,7 +625,7 @@ export default function Intelligence({
           <section className="panel biData">
             <div className="biSplit">
               <h2>{library ? r.title : "Dados da análise"}</h2>
-              <span>{r.total} registros</span>
+              <span>{r.total} registros · ordenação por página</span>
             </div>
             {tire && (
               <p className="biCriteria">
@@ -507,15 +647,44 @@ export default function Intelligence({
               <table>
                 <thead>
                   <tr>
-                    {r.columns.map((c) => (
-                      <th scope="col" key={c}>
-                        {c}
+                    {r.columns.map((c, col) => (
+                      <th
+                        scope="col"
+                        key={c}
+                        aria-sort={
+                          activeOrder?.col === col
+                            ? activeOrder.dir === 1
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <button
+                          title="Ordenar esta página"
+                          onClick={() =>
+                            sort({
+                              key: params + page,
+                              col,
+                              dir:
+                                activeOrder?.col === col ? -activeOrder.dir : 1,
+                            })
+                          }
+                        >
+                          {c}{" "}
+                          <span aria-hidden="true">
+                            {activeOrder?.col === col
+                              ? activeOrder.dir === 1
+                                ? "↑"
+                                : "↓"
+                              : "↕"}
+                          </span>
+                        </button>
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {r.rows.map((row, i) => (
+                  {rows.map((row, i) => (
                     <tr key={i}>
                       {row.map((v, j) => (
                         <td key={j}>

@@ -89,5 +89,13 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
   await expect(page.locator(".quickTools a").first()).toContainText("TX-0105");
   await search.press("Enter");
   await expect(page.locator(".sigJourney")).toBeVisible();
+  await page.goto("/#/intelligence");
+  await page.getByRole("button", { name: "Comparar período anterior" }).click();
+  await expect(page.locator(".periodDiff")).toContainText("RTA1B23");
+  await page.locator(".biData th button").first().click();
+  await expect(page.locator(".biData th").first()).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
   expect(errors).toEqual([]);
 });

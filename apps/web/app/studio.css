@@ -672,3 +672,140 @@
   background: var(--soft);
   outline: 1px solid var(--edge);
 }
+.shell .navGroup a[hidden] {
+  display: none;
+}
+.shell .foldNav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  width: 100%;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  font: inherit;
+  min-height: 20px;
+  height: auto;
+}
+.shell .foldNav[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.shell .foldNav:hover {
+  color: white;
+}
+.crumb a {
+  color: var(--primary);
+  font-weight: 600;
+}
+.biData th button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+}
+.biData th[aria-sort]:not([aria-sort="none"]) button,
+.biData th button:hover {
+  color: var(--primary);
+}
+.bi .biPlot .biStats {
+  background: var(--rail);
+  color: white;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.bi .biPlot .biStats > div {
+  background: transparent;
+  border-color: #ffffff28;
+  color: white;
+}
+.bi .biPlot .biStats span {
+  color: var(--rail-muted);
+}
+.bi .biPlot .biStats strong {
+  color: white;
+  letter-spacing: -0.032em;
+}
+.barLedger,
+.periodDiff {
+  display: grid;
+  margin: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
+.barLedger > div,
+.periodDiff > div:not(:first-child) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 90px 1fr minmax(92px, auto);
+  gap: 15px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.barLedger strong,
+.periodDiff strong {
+  text-align: right;
+}
+.barLedger a {
+  color: var(--primary);
+  font-weight: 650;
+}
+.barLedger span {
+  height: 12px;
+  background: var(--inset);
+  border-radius: 2px;
+}
+.barLedger i {
+  display: block;
+  background: var(--primary);
+  height: 100%;
+  border-radius: 2px;
+}
+.periodDiff small {
+  margin-top: 10px;
+}
+@media (max-width: 580px) {
+  .barLedger > div,
+  .periodDiff > div:not(:first-child) {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .barLedger span,
+  .periodDiff span {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .crumb a {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .barLedger i {
+    transition: width var(--interact) ease;
+  }
+  .foldNav svg {
+    transition: transform var(--interact);
+  }
+}
+.shell .foldNav {
+  text-align: left;
+  line-height: 1.4;
+}
+.biData .biScroll th button {
+  white-space: nowrap;
+  min-width: max-content;
+}
+.biData .biScroll tr > :first-child {
+  z-index: 1;
+}
+.biData .biScroll th:first-child button {
+  white-space: normal;
+  min-width: 0;
+}

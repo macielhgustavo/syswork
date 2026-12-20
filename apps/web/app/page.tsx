@@ -99,6 +99,7 @@ export default function Page() {
     [toast, setToast] = useState(""),
     [authMsg, setAuth] = useState(""),
     [mobile, setMobile] = useState(false),
+    [folded, fold] = useState<string[]>([]),
     [collapsed, setCollapsed] = useState(false),
     [dark, setDark] = useState(false),
     [profile, setProfile] = useState(false);
@@ -346,7 +347,8 @@ export default function Page() {
   let content;
   if (!allowed(section))
     content = <Empty>Seu perfil não permite esta consulta.</Empty>;
-  else if (fleet) content = <Fleet section={section} id={id} inspect={intent==="aferir"} />;
+  else if (fleet)
+    content = <Fleet section={section} id={id} inspect={intent === "aferir"} />;
   else if (section === "nova" && can(me.role, "draft")) content = <Editor />;
   else if (section === "local") {
     const q = queue.find((x) => x.id === id);
@@ -450,11 +452,36 @@ export default function Page() {
               .filter((g) => g.items.some(([key]) => allowed(key)))
               .map((g) => (
                 <div className="navGroup" key={g.label}>
-                  <small>{g.label}</small>
+                  <small>
+                    {collapsed ? (
+                      g.label
+                    ) : (
+                      <button
+                        className="foldNav"
+                        aria-expanded={!folded.includes(g.label)}
+                        onClick={() =>
+                          fold((prev) =>
+                            prev.includes(g.label)
+                              ? prev.filter((k) => k !== g.label)
+                              : [...prev, g.label],
+                          )
+                        }
+                      >
+                        {g.label}
+                        <ChevronRight size={12} />
+                      </button>
+                    )}
+                  </small>
                   {g.items
                     .filter(([key]) => allowed(key))
                     .map(([key, name, Icon]) => (
                       <a
+                        hidden={
+                          !collapsed &&
+                          folded.includes(g.label) &&
+                          section !== key &&
+                          !(section === "painel" && id && key === "veiculos")
+                        }
                         title={name}
                         aria-label={name}
                         aria-current={
@@ -530,10 +557,18 @@ export default function Page() {
               <Building2 size={16} />
               <span>{me.unit}</span>
               <ChevronRight size={14} />
-              <b>{title}</b>
+              {fleet && id && ["painel", "pneus"].includes(section) ? (
+                <a href={section === "painel" ? "#/veiculos" : "#/pneus"}>
+                  {section === "painel" ? "Veículos" : "Pneus"} /{" "}
+                  {section === "painel" ? "Mapa" : "Perfil"}
+                </a>
+              ) : (
+                <b>{title}</b>
+              )}
             </div>
             <div className="actions">
-              <CommandMenu key={me.member+me.unit+me.role}
+              <CommandMenu
+                key={me.member + me.unit + me.role}
                 links={menu.flatMap((group) =>
                   group.items
                     .filter(([k]) => allowed(k))

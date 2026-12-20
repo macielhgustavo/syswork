@@ -5,7 +5,7 @@ const read = (p) => readFileSync(p, "utf8");
 const data = (path, type) =>
   "data:" + type + ";base64," + readFileSync(path).toString("base64");
 const assets = Object.fromEntries(
-  ["campo", "frota", "cabine", "estrada", "intelligence"].map((k) => [
+  ["campo", "frota", "cabine", "estrada", "intelligence", "painel"].map((k) => [
     k,
     data("apps/web/public/site/" + k + ".webp", "image/webp"),
   ]),
@@ -23,6 +23,8 @@ const code = read("apps/web/app/site/experience.tsx")
     '"url(/site/" + photos[n] + ".webp)"',
     '"url("+assets[photos[n]]+")"',
   )
+  .replaceAll('"/site/painel.webp"', "assets.painel")
+  .replaceAll('"/site/intelligence.webp"', "assets.intelligence")
   .replace(/src="\/site\/(\w+)\.webp"/g, "src={assets.$1}");
 if (code.includes("url(/site/")) throw Error("Revisar caminhos das fotos");
 const result = await build({
