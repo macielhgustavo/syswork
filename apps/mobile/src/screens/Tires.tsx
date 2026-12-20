@@ -295,13 +295,20 @@ function measureErrors(values: MeasurementValues): Partial<Record<MeasurementFie
   return errors;
 }
 
-export function InspectionScreen({
-  navigation,
-  route,
-}: {
+type InspectionProps = {
   navigation: Nav;
   route: { params: { id: string; fireNumber: string; baseVersion?: number; round?: Round } };
-}) {
+};
+export function InspectionScreen(props: InspectionProps) {
+  const {id,baseVersion,round}=props.route.params;
+  // A aba pode continuar montada ao iniciar a sequência de outro veículo.
+  return <InspectionForm key={[id,baseVersion,round?.index,round?.plate].join("/")} {...props} />;
+}
+
+function InspectionForm({
+  navigation,
+  route,
+}: InspectionProps) {
   const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
   const [values, setValues] = useState<MeasurementValues>({ ext: "", center: "", int: "", pressure: "", odometer: "" });
   const [attempted, setAttempted] = useState(false);
@@ -430,6 +437,10 @@ export function InspectionScreen({
             {input("pressure", "110", "odometer")}
             {input("odometer", "452310")}
           </Card>
+          {round && <Card>
+            <Text style={styles.cardHeading}>Confira {fireNumber} · {round.steps[round.index].code}</Text>
+            <Muted>{[values.ext,values.center,values.int].map(x=>x||"—").join(" / ")} mm · {values.pressure || "—"} psi{values.odometer ? " · "+values.odometer+" km" : ""}</Muted>
+          </Card>}
           {failure ? <ErrorBox message={failure} /> : null}
           <Button
             label={busy ? "Salvando no aparelho…" : "Salvar aferição"}

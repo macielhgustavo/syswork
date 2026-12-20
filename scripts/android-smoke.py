@@ -273,3 +273,37 @@ if not before:
     find("Externo")
     print("Sequência, pátio até formulário (3 toques)", time.monotonic()-started)
     capture("12-sequencia")
+
+    # Mesma tarefa nos dois caminhos. Cronometrar apenas a passagem de uma
+    # confirmação local até o formulário seguinte, incluindo esperas do ADB.
+    def save_first():
+        for label, value in [("Externo", "7"), ("Central", "6"), ("Interno", "7")]:
+            tap(find(label, edit=True))
+            adb("shell", "input", "text", value)
+        adb("shell", "input", "swipe", "520", "1750", "520", "300", "600")
+        tap(find(r"Pressão \(psi\)", edit=True))
+        adb("shell", "input", "text", "103")
+        tap(find("Salvar aferição"))
+        find("Aferição salva no aparelho")
+
+    save_first()
+    started = time.monotonic()
+    tap(find("Próxima · 1D"))
+    find("Externo")
+    print("Sequência até segunda posição (1 toque)", time.monotonic()-started)
+    find("TX-0102")
+    capture("13-proxima")
+    restart()
+    tap(find("Aferir pneu"))
+    tap(find("TX-0101"))
+    tap(find("Nova aferição"))
+    find("Externo")
+    save_first()
+    started = time.monotonic()
+    tap(find("Voltar à ficha"))
+    find("FICHA DO PNEU")
+    adb("shell","input","keyevent","4")
+    tap(find("TX-0102"))
+    tap(find("Nova aferição"))
+    find("Externo")
+    print("Individual até segunda posição (4 toques)", time.monotonic()-started)

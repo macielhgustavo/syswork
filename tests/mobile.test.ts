@@ -426,7 +426,7 @@ test("migração: lote antigo não substitui a réplica atual quando falta o ori
 
 import { roundSteps } from "../apps/mobile/src/round";
 test("ronda mantém versão e ordem sem repetir pendências, estepes ou posições inconsistentes", () => {
-  const slot=(code:string)=>({code,tire:{position:code,id:code,fire_number:"TX-"+code,version:3,status:"montado"}});
+  const slot=(code:string)=>({code,axle:1,tire:{position:code,id:code,fire_number:"TX-"+code,version:3,status:"montado"}});
   const steps=roundSteps([slot("1E"),slot("1D"),slot("1D"),{...slot("E1"),kind:"estepe"},
     {...slot("2D"),code:"2E"},{code:"3D"},slot("3E")],
     [{target:"1E",kind:"afericao"},{target:"3E",kind:"km"}]);
