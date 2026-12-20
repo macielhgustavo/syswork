@@ -87,7 +87,69 @@ async function publish(
     ])
   ).rows[0];
 }
-async function execute(db: Db, c: z.infer<typeof control>) {
+async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
+  if (c.kind === "retentionNewDraft") {
+    return (
+      await db.query("select retention_new_draft($1,$2) result", [
+        c.notes,
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionSaveDraft") {
+    return (
+      await db.query("select retention_save_draft($1,$2,$3::jsonb,$4) result", [
+        c.policy,
+        c.notes,
+        JSON.stringify(c.items),
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionApprove") {
+    return (
+      await db.query("select retention_approve($1,$2,$3) result", [
+        c.policy,
+        c.reason,
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionHold") {
+    return (
+      await db.query(
+        "select retention_hold($1::uuid,$2::text,$3,$4,$5,$6) result",
+        [
+          c.tenant ?? null,
+          c.dataClass ?? null,
+          c.reason,
+          c.authority ?? "",
+          c.reference ?? "",
+          owner,
+        ],
+      )
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionRelease") {
+    const result = (
+      await db.query("select retention_release($1,$2,$3) result", [
+        c.id,
+        c.reason,
+        owner,
+      ])
+    ).rows[0].result;
+    requireThat(result, 409, "Bloqueio indisponível ou já liberado.");
+    return result;
+  }
+  if (c.kind === "retentionRun") {
+    return (
+      await db.query("select retention_run_internal($1,$2,$3) result", [
+        c.mode,
+        c.policy,
+        owner,
+      ])
+    ).rows[0].result;
+  }
   if (c.kind === "plan") {
     await db.query("select pg_advisory_xact_lock(hashtextextended($1,52))", [
       c.name,
@@ -410,12 +472,23 @@ export class Platform {
       .min(0)
       .max(10000)
       .parse(raw ?? 0);
-    return internal(req, async (db) => ({
-      plans: (
+    return internal(req, async (db) => {
+      const retentionItems = (
         await db.query(
-          "select * from platform_plans order by name,version desc",
+          "select i.policy,i.data_class,i.retention_days,i.notes,d.action,d.label,d.description from retention_policy_items i join retention_class_definitions d using(data_class) order by d.label",
         )
-      ).rows,
+      ).rows;
+      const policies = (
+        await db.query(
+          "select p.id,p.version,p.state,p.notes,p.created_at,p.updated_at,p.approved_at,p.approval_reason,cr.email created_email,ap.email approved_email from retention_policies p left join platform_users cr on cr.id=p.created_by left join platform_users ap on ap.id=p.approved_by order by p.version desc",
+        )
+      ).rows;
+      return {
+        plans: (
+          await db.query(
+            "select * from platform_plans order by name,version desc",
+          )
+        ).rows,
       clients: (
         await db.query(
           `select o.id,o.name,o.slug,o.active,s.plan,s.status,s.trial_end,s.revision,coalesce(f.total,0) used,eligible(o.id) eligible from organizations o left join subscriptions s on s.tenant=o.id left join fleet_usage f on f.id=o.id where o.segment='transportadora' order by o.name,o.id`,
@@ -449,7 +522,29 @@ export class Platform {
           [page * 25],
         )
       ).rows,
-    }));
+      retention: {
+        definitions: (
+          await db.query(
+            "select data_class,action,label,description from retention_class_definitions order by label",
+          )
+        ).rows,
+        policies: policies.map((p) => ({
+          ...p,
+          items: retentionItems.filter((i) => i.policy === p.id),
+        })),
+        holds: (
+          await db.query(
+            "select h.id,h.tenant,o.name tenant_name,h.data_class,d.label data_label,h.reason,h.authority,h.reference,h.created_at,h.released_at,h.release_reason,cr.email created_email,ru.email released_email from retention_holds h left join organizations o on o.id=h.tenant left join platform_users cr on cr.id=h.created_by left join platform_users ru on ru.id=h.released_by left join retention_class_definitions d on d.data_class=h.data_class order by h.created_at desc,h.id desc limit 50",
+          )
+        ).rows,
+        runs: (
+          await db.query(
+            "select r.id,r.mode,r.policy,r.policy_version,r.policy_state,r.state,r.started_at,r.finished_at,r.error_code,u.email actor_email,coalesce((select jsonb_agg(jsonb_build_object('data_class',i.data_class,'action',i.action,'retention_days',i.retention_days,'candidates',i.candidates,'affected',i.affected,'held',i.held,'status',i.status,'detail',i.detail) order by i.data_class) from retention_run_items i where i.run_id=r.id),'[]'::jsonb) items from retention_runs r left join platform_users u on u.id=r.actor order by r.started_at desc,r.id desc limit 15",
+          )
+        ).rows,
+      },
+    };
+    });
   }
   @Get("invitations/:tenant/:branch") invites(
     @Req() req: Request,
@@ -491,7 +586,7 @@ export class Platform {
         );
         return old.result;
       }
-      const result = await execute(db, c);
+      const result = await execute(db, c, owner);
       const safe = { ...result };
       delete safe.token;
       delete safe.counts;

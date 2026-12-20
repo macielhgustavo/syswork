@@ -73,6 +73,14 @@ class Errors implements ExceptionFilter {
         status === 404 ? "Rota não encontrada." : "Solicitação inválida.";
     } else if ((e as { code?: string }).code === "P0051") {
       status=409; code="FAIXA"; message="Limite de veículos ativos atingido ou assinatura indisponível.";
+    } else if ((e as { code?: string }).code === "P0002") {
+      status = 409;
+      code = "CONFLITO";
+      message = "Operação indisponível no estado atual.";
+    } else if ((e as { code?: string }).code === "22023") {
+      status = 422;
+      code = "ENTRADA";
+      message = "Confira os campos informados.";
     } else if ((e as { code?: string }).code === "23505") {
       status = 409;
       code = "DUPLICADO";

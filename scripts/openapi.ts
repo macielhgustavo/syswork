@@ -375,8 +375,8 @@ endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],resp
 endpoint("post","/platform/demonstrations","Solicitar contato comercial",{public:true,request:demoRequest,response:z.object({received:z.literal(true)})});
 endpoint("get","/platform/demonstrations","Consultar solicitações comerciais",{query:["page"],response:z.looseObject({})});
 endpoint("post","/platform/login","Acesso da equipe interna",{public:true,request:staffLogin,response:z.looseObject({})});
-endpoint("get","/platform","Contratos e fila de moderação",{query:["page"],response:z.looseObject({})});
-endpoint("post","/platform","Comando administrativo auditado",{request:control,response:z.looseObject({})});
+endpoint("get","/platform","Contratos, moderação, catálogo e evidências de retenção",{query:["page"],response:z.looseObject({})});
+endpoint("post","/platform","Comando administrativo auditado, incluindo rascunho, aprovação, bloqueios e execução de retenção",{request:control,response:z.looseObject({})});
 endpoint("post","/platform/logout","Encerrar sessão interna",{response:z.looseObject({})});
 endpoint("get","/platform/invitations/{tenant}/{branch}","Convites iniciais",{response:z.array(z.looseObject({}))});
 endpoint("get","/activation","Implantação da filial",{response:z.looseObject({})});

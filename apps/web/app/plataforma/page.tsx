@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Requests } from "./requests";
+import { Retention, type RetentionBoard } from "./retention";
 import { Inbox } from "lucide-react";
 import { Brand } from "../../../../packages/ui";
 import { api, message, ApiError } from "../../lib/model";
@@ -61,6 +62,7 @@ type Board = {
     detail: Record<string, string>;
     result: { previous?: { status: string; plan: string } };
   })[];
+  retention: RetentionBoard;
 };
 const tabs = [
   ["Transportadoras", Building2],
@@ -68,6 +70,7 @@ const tabs = [
   ["Catálogo", BookOpenCheck],
   ["Auditoria", History],
   ["Comercial", Inbox],
+  ["Retenção", ShieldCheck],
 ] as const;
 const labels: Record<string, string> = {
   demoRead: "Consulta comercial",
@@ -89,6 +92,12 @@ const labels: Record<string, string> = {
   moderate: "Moderação",
   publish: "Publicação",
   plan: "Versão de plano",
+  retentionNewDraft: "Rascunho de retenção",
+  retentionSaveDraft: "Rascunho de retenção atualizado",
+  retentionApprove: "Política de retenção aprovada",
+  retentionHold: "Bloqueio de retenção",
+  retentionRelease: "Bloqueio de retenção liberado",
+  retentionRun: "Execução de retenção",
 };
 const date = (v: string) =>
   new Date(v).toLocaleString("pt-BR", {
@@ -427,6 +436,14 @@ export default function Control() {
         {alerts}
         <fieldset disabled={busy} key={tab}>
           {tab === 4 && <Requests />}
+          {tab === 5 && (
+            <Retention
+              data={board.retention}
+              tenants={clients}
+              busy={busy}
+              command={(data) => command(data)}
+            />
+          )}
           {tab === 0 && (
             <>
               <div className="meter">

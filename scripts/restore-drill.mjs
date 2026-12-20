@@ -38,6 +38,7 @@ async function fingerprint(db) {
   const out = {};
   for (const table of [
     "demo_requests",
+    "retention_class_definitions","retention_policies","retention_policy_items","retention_holds","retention_runs","retention_run_items",
     "platform_users","platform_codes","platform_sessions","platform_plans","subscriptions","platform_events","support_grants","recovery_keys","fleet_usage","catalog_requests",
     "organizations",
     "branches",
@@ -95,11 +96,17 @@ async function fingerprint(db) {
               ? "tenant,branch,external_id"
               : table === "schema_versions"
                 ? "name"
-                : table === "receipts"
-                  ? "tenant,branch,actor,id"
-                  : table === "tire_lives"
-                    ? "tenant,tire,life"
-                    : "id";
+                : table === "retention_class_definitions"
+                  ? "data_class"
+                  : table === "retention_policy_items"
+                    ? "policy,data_class"
+                    : table === "retention_run_items"
+                      ? "run_id,data_class"
+                      : table === "receipts"
+                        ? "tenant,branch,actor,id"
+                        : table === "tire_lives"
+                          ? "tenant,tire,life"
+                          : "id";
     const rows = (
       await db.query(
         "select row_to_json(t)::text record from (select * from " +
@@ -272,6 +279,27 @@ try {
       select gen_random_uuid(),staff.id,$1,'restore','{}','fixture',jsonb_build_object('contract',sub.id) from staff,sub`,[tenant]);
     await source.query(`insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version)
       values ($1,'Teste','Empresa sintética','restore@example.invalid','11–50','Demonstração','site-1')`, [suffix]);
+    await source.query(`insert into retention_holds(tenant,data_class,reason,created_by)
+      select $1,'sessions','Bloqueio sintético do ensaio de restauração',id
+      from platform_users where email='restore@test.example'`, [tenant]);
+    const retentionRun = (
+      await source.query(
+        `insert into retention_runs(mode,policy,policy_version,policy_state,actor)
+         select 'simulacao',p.id,p.version,'rascunho',u.id
+         from (select id,version from retention_policies order by version limit 1) p,
+              (select id from platform_users where email='restore@test.example') u
+         returning id`,
+      )
+    ).rows[0].id;
+    await source.query(
+      `insert into retention_run_items(run_id,data_class,action,retention_days,candidates,affected,held,status,detail)
+       values($1,'leads','anonimizar',90,0,0,0,'simulada','{}'::jsonb)`,
+      [retentionRun],
+    );
+    await source.query(
+      "update retention_runs set state='concluida',finished_at=clock_timestamp() where id=$1",
+      [retentionRun],
+    );
     original = await fingerprint(source);
   } finally {
     await source.end();
