@@ -21,6 +21,8 @@ jobs:
       - run: npm run db:generate && npm run db:migrate && npm run db:seed
       - name: Database privilege gate
         run: node scripts/security-db.mjs
+      - name: Restore drill and authentication reconciliation
+        run: npm run db:restore-drill
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npx playwright install --with-deps chromium
       - run: npm run api:spec:check && npm run lint && npm run build && npm test && npm run test:e2e
@@ -32,7 +34,6 @@ jobs:
           name: capturas-web
           path: captures/
       - run: npm run test:vercel
-      - run: npm run db:restore-drill
 
   estudos:
     if: github.ref == 'refs/heads/integration/bloco-05-3'
