@@ -128,6 +128,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       signal: controller.signal,
       headers,
       credentials: "omit",
+      redirect: "error",
     });
   } catch {
     throw new ApiError(
@@ -142,7 +143,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const data: unknown = await res.json().catch(() => null);
   if (memberId !== context || credential !== token)
     throw new ApiError(409, "Sessão alterada. Tente novamente.");
-  if (res.ok && (!data || typeof data !== "object"))
+  if (res.url && new URL(res.url).origin !== new URL(API_URL).origin)
+    throw new ApiError(502, "A API retornou outra origem. Confira o destino configurado.");
+  if ((res.ok || res.status === 401 || res.status === 403) && (!data || typeof data !== "object"))
     throw new ApiError(502, "Resposta incompatível. Confira a versão da API.");
   if (!res.ok) {
     if (

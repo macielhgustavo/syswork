@@ -34,3 +34,11 @@ test("RC exige branch, banco e schema exclusivos e rejeita privilégios sobre ou
   for (const override of [{ VERCEL_ENV:"production" }, { VERCEL_GIT_COMMIT_REF:"main" }, { SYSWORK_DB_SCHEMA:"syswork" }])
     assert.equal(validDeployment(db, {...env,...override}), false);
 });
+
+test("preview não aceita credenciais do runtime de produção mesmo com schema correspondente", () => {
+  const db = { role: "syswork_runtime", database: "syswork", schema: "syswork", creates: false, legacy: true };
+  const env = { SYSWORK_DB_SCHEMA: "syswork", VERCEL_ENV: "production" };
+  assert.ok(validDeployment(db, env));
+  assert.equal(validDeployment(db, { ...env, VERCEL_ENV: "preview" }), false);
+  assert.equal(validDeployment({ ...db, creates: true }, env), false);
+});

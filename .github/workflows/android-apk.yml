@@ -21,8 +21,9 @@ jobs:
     outputs:
       origem: ${{ steps.reuse.outputs.origem }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Procurar compilação da mesma PR com fontes idênticas
         id: reuse
@@ -62,14 +63,15 @@ jobs:
       CI: "true"
       EXPO_PUBLIC_API_URL: ${{ (contains(fromJSON('["integration/bloco-05-2","integration/bloco-05-4"]'), github.head_ref || github.ref_name) || github.ref_name == 'integration/bloco-02' || github.ref_name == 'integration/bloco-03') && 'http://127.0.0.1:3000/api/v1' || 'https://syswork.vercel.app/api/v1' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "17"
@@ -99,7 +101,7 @@ jobs:
           PY
       - name: Use current React Native JNI signature for SVG
         run: node apps/mobile/svg-jni.mjs
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Build release APK
         run: |
           wrapper=gradle/wrapper/gradle-wrapper.properties
@@ -119,7 +121,7 @@ jobs:
           grep -q br.com.syswork.homolog apps/mobile/android/app/build.gradle
           unzip -p artifacts/syswork-preview.apk assets/index.android.bundle > /tmp/syswork.bundle
           grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/syswork.bundle
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: syswork-preview-apk
           path: artifacts/syswork-preview.apk
@@ -132,7 +134,7 @@ jobs:
           cd apps/mobile/android
           ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ../../../artifacts/comparacao.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.head_ref == 'integration/bloco-05-2'
         with:
           name: referencia-visual-51
@@ -147,12 +149,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: artifacts
           pattern: ${{ github.head_ref == 'integration/bloco-05-4' && 'syswork-preview-apk' || '*' }}
@@ -221,7 +225,7 @@ jobs:
             # Remover exclusivamente a instalação de teste no AVD desta execução.
             adb uninstall br.com.syswork.homolog
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: android-capturas

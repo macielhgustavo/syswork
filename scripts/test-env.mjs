@@ -79,6 +79,7 @@ try {
   created = true;
   await run("--import", ["tsx","packages/db/migrate.ts"]);
   await run("--import", ["tsx","packages/db/seed.ts"]);
+  if (mode === "integration") await run("scripts/security-db-negative.mjs", []);
   const fixtures=new pg.Client({connectionString:env.DATABASE_ADMIN_URL});
   await fixtures.connect()
   try{

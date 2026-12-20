@@ -44,8 +44,11 @@ export function validDeployment(db: {
   role: string; schema: string; database: string;
   creates: boolean; legacy: boolean;
 }, env: Partial<NodeJS.ProcessEnv>) {
-  if (db.schema !== env.SYSWORK_DB_SCHEMA) return false;
-  if (db.schema !== "sw_rc54") return db.role === "syswork_runtime";
+  if (db.schema !== env.SYSWORK_DB_SCHEMA || db.creates) return false;
+  // Previews only use the explicitly approved, isolated RC destination. Never
+  // accept production runtime credentials simply because the schema matches.
+  if (db.schema !== "sw_rc54")
+    return env.VERCEL_ENV !== "preview" && db.role === "syswork_runtime";
   return env.VERCEL_ENV === "preview" &&
     env.VERCEL_GIT_COMMIT_REF === "integration/bloco-05-4" &&
     db.database === "syswork_homolog" && db.role === "syswork_rc54" &&

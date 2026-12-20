@@ -13,8 +13,17 @@ module.exports = ({ config }) => {
       microphonePermission: false,
     },
   ]);
+  // A fila cifrada e o material local de autenticação não devem ser copiados
+  // automaticamente para backups da conta Android. O loopback é exclusivo do teste USB.
+  config.android.allowBackup = false;
+  config.android.blockedPermissions = Array.from(new Set([
+    ...(config.android.blockedPermissions || []), "android.permission.RECORD_AUDIO",
+  ]));
   if (process.env.EXPO_PUBLIC_API_URL !== "http://127.0.0.1:3000/api/v1")
-    return config;
+    return withAndroidManifest(config, (c) => {
+      c.modResults.manifest.application[0].$["android:usesCleartextTraffic"] = "false";
+      return c;
+    });
   config.name = "Syswork · Homologação";
   config.android.package = "br.com.syswork.homolog";
   config.scheme = "syswork-homolog";
