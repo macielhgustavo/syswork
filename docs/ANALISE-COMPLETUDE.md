@@ -45,7 +45,7 @@ A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` ao candidato
 
 ### 2. Lacunas funcionais conhecidas
 
-- Retificação retroativa de hodômetro já aceito e compensação formal de custo de pneu: não iniciadas, apontadas como P1 na auditoria da RC.
+- Retificação de leituras manuais e compensação de custo aprovado em demonstração na [consolidação P1 web](rc/P1-WEB.md). Ainda faltam aceite financeiro, calendário de fechamento e tratamento das movimentações que alteram segmentos encerrados.
 - Rateio e CPK para vidas sem segmentos comprovados.
 - Custo total de propriedade, ajuste por rota e carga, comparações externas e benchmarking.
 - Backlog do PRD: formulários e workflows dinâmicos, orçamentos e portal, financeiro e estoque avançados, contratos/SLA, DSL de automações e webhooks, segundo segmento setorial.

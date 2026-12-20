@@ -162,6 +162,10 @@ A branch `release/0.1.0-rc.2` integra `feat/estorno-rateio-posicao` à linha 5.4
 
 A branch `fix/privilegios-catalogo`, derivada de `release/0.1.0-rc.2` sem alterar `main`, aplica `025_catalogo_privilegios.sql`: remove `INSERT` direto do runtime nas tabelas globais de catálogo e concentra a publicação interna em `publish_catalog_entry`, função `SECURITY DEFINER` que exige sessão interna. Sugestões de transportadoras continuam pendentes em `catalog_requests` até moderação. Testes de integração, E2E, build e ensaio de restauração (25 versões) registrados em [verificação](VERIFICACAO.md). A separação ampla de papéis e a revisão dos grants de identidade seguem pendentes antes de dados reais.
 
+## Consolidação P1 web
+
+Ver [situação por frente](rc/P1-WEB.md) para a combinação local de Overdrive, rateio e retenção, correções de km e custos em demonstração, proteção da identidade e recuperação.
+
 ## Retenção e expurgo LGPD · em validação
 
 A branch `feat/retencao-lgpd`, derivada de `fix/privilegios-catalogo` sem alterar `main`, aplica `026_retencao_lgpd.sql`: política versionada com minuta v1 em rascunho, aprovação interna com autor, instante e motivo, bloqueios por empresa/classe, simulação sem mutação, execução serializada, evidência append-only e rotina de worker limitada a uma execução a cada 23 horas. O [ADR 011](adr/011-retencao-lgpd.md) registra a matriz sugerida, os limites (revisão financeira manual, backups fora do banco, revisão jurídica pendente) e o pré-requisito de proprietário com `BYPASSRLS`/superusuário para o expurgo atravessar RLS forçada. O runtime só lê metadados sob sessão interna e executa comandos por funções `SECURITY DEFINER`; escrita direta e exclusão de auditoria/eventos são recusadas. Nenhum prazo é aplicado automaticamente antes da aprovação no console.

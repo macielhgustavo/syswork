@@ -1,5 +1,15 @@
 # Registro de verificação
 
+## P1 web · 20/12/2026
+
+Branch local `feat/p1-web-consolidado`, aplicação em `e2f0690`. Windows, PostgreSQL 17 local e dados sintéticos. [Critérios e pendências externas](rc/P1-WEB.md).
+
+- Lint, TypeScript e build aprovados. Contrato gerado e verificado: 93 operações.
+- `npm run test:unit`: 39/39. `npm test`: 113/113, incluindo permissões, proposta, marca intermediária, aprovação concorrente, recusa quando muda a prévia e vida encerrada. Para os PDFs foi usado um adaptador temporário local que salva a entrada padrão em arquivo temporário, executa o `pdftotext` Xpdf 4.06 do Git para Windows em UTF-8 e apaga o arquivo. O CI usa Poppler.
+- `npm run test:e2e` e `npm run test:vercel`: 24/24 cada, incluindo correção do conserto de R$ 200 para R$ 240 e conferência do CPK de R$ 0,1500 para R$ 0,1550/km. O segundo comando usa o adaptador local.
+- `npm run db:restore-drill`: 29 migrations, 78 tabelas, incluiu proposta e decisão sintéticas, restauração e conferência em 1.591 ms. Em ensaio separado, exportação cifrada com chave GPG descartável, decifragem e leitura do catálogo com `pg_restore --list`. Sem ensaio externo.
+- `npm audit --omit=dev`: zero vulnerabilidades reportadas.
+
 ## Retenção e expurgo LGPD · 20/12/2026
 
 Branch `feat/retencao-lgpd`, derivada de `fix/privilegios-catalogo` (`5bc22f8`), sem alterar `main`.
