@@ -21,6 +21,8 @@ export const dimensions = {
   unit: "Filial",
 };
 export const tireDimensions = {
+  peerModel: "Medida e vida por marca e modelo",
+  peerRetreader: "Medida e vida por recapadora",
   model: "Marca e modelo",
   brand: "Marca",
   size: "Medida",
@@ -56,6 +58,8 @@ export const filters = z
         "type",
         "fire",
         "retreader",
+        "peerModel",
+        "peerRetreader",
       ])
       .optional(),
     page: z.coerce.number().int().min(0).max(400).default(0),

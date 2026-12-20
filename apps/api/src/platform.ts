@@ -713,12 +713,12 @@ export class Activation {
     await rate("backup/" + req.ip, 10);
     return scoped(req, async (db, a) => {
       const user = (
-        await db.query("select password from accounts where id=$1 for share", [
+        await db.query("select password from accounts where id=$1 and active for share", [
           a.actor,
         ])
       ).rows[0];
       requireThat(
-        await verifyPassword(password, user.password),
+        user && await verifyPassword(password, user.password),
         403,
         "Confirme sua senha.",
       );
@@ -735,27 +735,36 @@ export class Activation {
     const c = recovery.parse(raw);
     await rate("recover/" + req.ip, 10);
     return transaction(async (db) => {
-      const r = (
-        await db.query(
-          "delete from recovery_keys where digest=$1 and expires_at>clock_timestamp() returning actor",
-          [digest(c.token)],
-        )
-      ).rows[0];
-      requireThat(r, 403, "Chave inválida ou expirada.");
+      // Mesmo sentido de bloqueio da emissão: conta antes de chave. A
+      // segunda utilização volta a conferir o digest depois de obter o lock.
+      const hash = digest(c.token);
+      const invalid = "Chave inválida ou expirada.";
+      const r = (await db.query(
+        `select u.id actor from accounts u join recovery_keys k on k.actor=u.id
+         where u.active and k.digest=$1 and k.expires_at>clock_timestamp()
+         for update of u`, [hash],
+      )).rows[0];
+      requireThat(r, 403, invalid);
+      const m = (await db.query(
+        `select m.tenant,m.branch from memberships m
+         join organizations o on o.id=m.tenant
+         join branches b on b.id=m.branch and b.tenant=m.tenant
+         where m.actor=$1 and m.active and b.active and o.active and eligible(o.id)
+         order by m.id limit 1 for share of m,b,o`, [r.actor],
+      )).rows[0];
+      requireThat(m, 403, invalid);
+      const consumed = await db.query(
+        "delete from recovery_keys where actor=$1 and digest=$2 and expires_at>clock_timestamp()",
+        [r.actor, hash],
+      );
+      requireThat(consumed.rowCount === 1, 403, invalid);
       await db.query("update accounts set password=$1 where id=$2", [
-        await hashPassword(c.password),
-        r.actor,
+        await hashPassword(c.password), r.actor,
       ]);
       await db.query(
         "delete from sessions using memberships m where member=m.id and m.actor=$1",
         [r.actor],
       );
-      const m = (
-        await db.query(
-          "select tenant,branch from memberships where actor=$1 order by id limit 1",
-          [r.actor],
-        )
-      ).rows[0];
       await setScope(db, m);
       await db.query(
         "insert into audit(actor,action,correlation) values($1,'conta.recuperada',gen_random_uuid())",

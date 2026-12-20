@@ -683,7 +683,6 @@ aside .navGroup a.active svg {
   }
   @keyframes openPage {
     from {
-      opacity: 0.72;
       transform: translateY(3px);
     }
   }

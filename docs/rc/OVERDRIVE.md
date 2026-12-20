@@ -1,0 +1,32 @@
+# Project Overdrive · operação web
+
+Base [Masterpiece](MASTERPIECE.md) 5aa4a8d. Preservam-se os limites de [Web Excellence](WEB-EXCELLENCE.md), [RC.4](RC4.md), [RC.3](RC3.md), [operação e recuperação](operacao.md) e [auditoria](auditoria.md).
+
+## Percurso e critérios
+
+1. Na central, selecionar a placa. O desenho e as barras destacam a posição. O recorte usa os pneus do veículo selecionado. Comparações exigem duas posições distintas com sulco, data e montagem correspondente no mesmo eixo de rodagem, veículo, medida e vida. A faixa de 2 mm reaproveita a referência de revisão do mapa. É uma triagem entre leituras que podem ter datas diferentes. Não prova a causa.
+2. Abrir o par. O endereço leva os identificadores de veículo e pneus. O desenho usa somente posições retornadas pela API da filial. Se a composição tiver mudado, conferir o aviso e selecionar novamente. Retornar pelo navegador recupera posição, camada e referência. A intenção de movimentação é descartada ao sair.
+3. Conferir perfil, comparação e histórico. Abrir a aferição pela posição marcada. Confirmar número de fogo e medidas no formulário existente. O envio mantém fila, versão e idempotência. Nenhum clique em um gráfico grava uma operação.
+4. Na sincronização, a saída da fila não comprova aceitação. A conferência cruza a mutação com os conflitos visíveis e procura o instante observado no histórico recente do pneu consultado no servidor. A coincidência de horário é um indício, não uma chave única. O contrato fornece até 20 aferições e não expõe o identificador da mutação nessa lista. Uma ausência no recorte exige verificar a fila e a ficha antes de tentar novamente. Em caso de conflito, o gestor usa a resolução existente.
+5. No CPK, consultar cobertura e decisões por pneu. Custos aguardando análise estão fora do numerador. Subtotais de decisões consideram somente os registros consultados. A memória da filial continua independente da janela analítica. Na ficha, leitura de montagem anterior é identificada separadamente. Sem regra de prazo disponível, mostrar a data e evitar declarar uma leitura vencida.
+
+Os filtros ficam na entrada do histórico com escopo de empresa, membro, filial e perfil. Os links com pré-filtro de texto dependem da navegação na mesma aba. Um clique modificado abre o destino padrão. A busca da paleta aguarda 105 ms após a última edição. Os resultados continuam dependentes da API autenticada. Até 200 pneus podem ser retornados pelo inventário por pesquisa. Os filtros na lista incidem sobre o recorte recebido.
+
+## Ensaios locais
+
+PostgreSQL descartável. A empresa A foi cadastrada pelo console, com convite aceito e sem registros operacionais. B parte de três veículos e 19 pneus, com custos parciais e leituras ausentes. C acrescenta 47 placas pela importação validada, com 344 leituras sintéticas de km distribuídas em oito semanas em 43 veículos. Quatro cadastros ficaram sem hodômetro. A cobertura de pneus, abastecimentos e manutenção permanece concentrada nos veículos iniciais. A base serve à revisão de uso e de lacunas, sem pretensão de simular carga de produção.
+
+Comparação inicial em Chromium a 1440 × 960, builds otimizados, banco clonado por versão. A sequência alternou Masterpiece e Overdrive em ABBAABBA. Quatro páginas novas por versão, seis repetições em cada uma a partir de manutenção. Ctrl+K, TX-0105 com 60 ms por caractere, ação Aferir e espera pelo campo de pressão. Mediana de 760,5 para 643 ms. Na seleção de 120 posições a um clique sintético por quadro, mediana de 60 FPS em ambas, uma consulta de detalhe por série. As medições locais não substituem testes de campo.
+
+Os testes de navegador em overdrive.spec.ts usam a aplicação conectada e verificam retomada, restrições visíveis para o borracheiro e leitura persistida. Rodar npm test, npm run test:e2e e npm run test:vercel com bancos de teste separados e um build web prévio. O último ensaio executa o adaptador local, sem publicar. A prévia independente usa recortes de leitura, sem autenticação, gravação, sincronização real ou garantia de todas as dimensões e exportações.
+
+## Homologação futura · somente após autorização
+
+1. O responsável deve obter liberação da revisão de segurança para o destino, o mecanismo de segredos, a branch e os acessos. Confirmar custo zero. Sem essa liberação, manter o ambiente local. Não alterar a proteção de implantação, os aliases ou a homologação 5.4.
+2. Criar ambiente Preview protegido e dedicado a integration/overdrive. Restringir colaboradores e acesso. Provisionar banco PostgreSQL descartável independente, sem cópia de clientes ou de credenciais. Usar o schema public nesse banco novo e o papel limitado syswork_runtime, como exigido por packages/db/connection.ts. Não reutilizar sw_rc54 nem mudar a verificação de destino para aceitar outro papel.
+3. Em executor administrativo autorizado e isolado, verificar host, banco e usuário antes de aplicar as migrações do próprio commit. Usar o usuário administrativo só nessa etapa. Carregar exclusivamente os dados sintéticos com APP_MODE=demo e senha inédita de pelo menos 12 caracteres pelo mecanismo autorizado. Conferir RLS e ausência de acesso cruzado. Não expor credenciais ou convites em logs, capturas ou artefatos.
+4. No gestor de configuração autorizado, limitar todas as variáveis ao Preview dessa branch. APP_ORIGIN deve ser a origem HTTPS exata da prévia, sem caminho. APP_MODE=demo e SYSWORK_DB_SCHEMA=public. Definir DATABASE_URL da conta de execução com TLS verificado, PHOTO_SIGNING_KEY e CRON_SECRET novos e exclusivos. Não configurar DATABASE_ADMIN_URL, DEMO_PASSWORD ou SYSWORK_DISPOSABLE_DB na aplicação. Nunca usar prefixo NEXT_PUBLIC para segredos.
+5. Conferir SHA, destino Preview e domínio. Usar /api/v1/health e validar sessão, cookies seguros, negação sem autenticação, separação entre filiais e papéis, recuperação, cadastro, aferição, sincronização, decisões e CPK com dados descartáveis. Interromper se a saúde, o escopo ou o isolamento falharem. Não publicar link público nem desativar proteção.
+6. Encerramento pelo proprietário autorizado. Retirar acesso e variáveis exclusivos, revogar sessões e segredos da prévia, desligar o ambiente. A remoção do banco depende de autorização separada. Não promover para produção.
+
+Bloqueadores de aceite incluem a própria autorização externa, homologação de dispositivos e redes reais, restauração no provedor escolhido, segurança e rotinas de contingência das versões anteriores. O CI não constitui aceite comercial.

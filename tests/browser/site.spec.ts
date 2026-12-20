@@ -82,6 +82,16 @@ test("Site · seis geometrias, navegação pública, teclado e acessibilidade", 
   await page.getByLabel("Configuração").selectOption("cavalo_6x2");
   await page.getByRole("button", { name: /2DI/ }).click();
   await expect(page.locator(".sw-read")).toContainText("Crítico");
+  await page.getByRole("button",{name:/Conferir a dianteira/}).click();
+  await page.getByRole("button",{name:/Localizar menor sulco/}).click();
+  await expect(page.locator(".sw-read")).toContainText("Crítico");
+  const axle = page.locator(".sw-positions");
+  await expect(axle.getByRole("button")).toHaveCount(4);
+  await axle.getByRole("button", { name: /Analisar 2EE/ }).press("Enter");
+  await expect(page.locator(".sw-read")).toContainText("2EE");
+  await expect(page.locator('.sw-drawing button[aria-pressed="true"]')).toHaveText("2EE");
+  await axle.getByRole("button", { name: /Analisar 2DI/ }).click();
+  await expect(page.locator(".sw-read")).toContainText("Crítico");
   await page.locator(".sw-sensor").click();
   await expect(page.locator(".sw-read")).toContainText("1D");
   await page

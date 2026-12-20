@@ -108,11 +108,9 @@ export class Auth {
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
-      const old = await db.query("delete from sessions where token=$1 and expires_at>clock_timestamp() returning issued",[sessionHash(req)]);
-      requireThat(old.rowCount,401,"Entre novamente.");
       const native = !!nativeToken(req);
       await audit(db, a, native && member===a.member ? "sessao.renovada" : "unidade.trocada", a.member);
-      return issueSession(db, member, res, native, old.rows[0].issued);
+      return issueSession(db, member, res, native, sessionHash(req));
     });
   }
   @Post("invitations") async invite(@Req() req: Request, @Body() raw: unknown) {

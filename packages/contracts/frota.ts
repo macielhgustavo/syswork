@@ -194,6 +194,6 @@ export const summary = z.strictObject({
   conflicts: z.int().optional(),
   finance: z.object({
     approved: z.int(), pending: z.int(), current: z.int(), previous: z.int(),
-    cpk: z.int().nullable(), eligible: z.int(),
+    cpk: z.int().nullable(), eligible: z.int(), unpaid: z.int(), includedCost: z.int(),
   }).optional(),
 });

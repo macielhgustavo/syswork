@@ -137,6 +137,8 @@ try {
         headers: { authorization: "Bearer " + env.CRON_SECRET },
       });
       assert.equal(run.status, 200);
+      assert.match(run.headers.get("x-request-id") || "", /^[a-f0-9-]{36}$/);
+      assert.match(run.headers.get("cache-control") || "", /no-store/);
       assert.ok((await run.json()).processed > 0);
     }
     await run(binOf("@playwright/test", "playwright"), ["test"]);

@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { motion } from "motion/react";
+import { useState, useMemo } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { arrange, chassis, paints, tread, WIDTH, TH, TW } from "../materials";
 import {
   inspection,
@@ -41,15 +41,39 @@ export function reading(i: number) {
 }
 
 export function DemoMap() {
+  const reduced = useReducedMotion();
   const [layout, change] = useState("cavalo_6x2"),
     [index, select] = useState(1);
-  const positions = positionsOf(layout, 1),
-    { spots, height } = arrange(layout, positions);
+  const positions = useMemo(() => positionsOf(layout, 1), [layout]),
+    { spots, height } = useMemo(
+      () => arrange(layout, positions),
+      [layout, positions],
+    ),
+    drawing = useMemo(() => chassis(layout), [layout]);
+  const priority = positions.reduce(
+    (best, p, i) =>
+      p.axle &&
+      Math.min(...reading(i).values) < Math.min(...reading(best).values)
+        ? i
+        : best,
+    0,
+  );
   const current = positions[index],
     r = reading(index);
+  const sameAxle = positions.flatMap((p, i) =>
+    current.axle && current.axle === p.axle
+      ? [{ code: p.code, index: i, depth: Math.min(...reading(i).values) }]
+      : [],
+  );
+  const range = sameAxle.map((item) => item.depth);
+  const spread = range.length ? Math.max(...range) - Math.min(...range) : null;
   return (
     <div className="sw-lab">
       <div className="sw-rig">
+        <div className="sw-instrument-head">
+          <b>Signature Map</b>
+          <span>Vista superior</span>
+        </div>
         <label>
           Configuração
           <select
@@ -72,7 +96,7 @@ export function DemoMap() {
         >
           <svg viewBox={"0 0 " + WIDTH + " " + height} aria-hidden="true">
             <defs dangerouslySetInnerHTML={{ __html: paints }} />
-            <g dangerouslySetInnerHTML={{ __html: chassis(layout) }} />
+            <g dangerouslySetInnerHTML={{ __html: drawing }} />
             {positions.map((p, i) => {
               const { x, y } = spots.get(p.code)!,
                 active = index === i;
@@ -155,13 +179,66 @@ export function DemoMap() {
             );
           })}
         </div>
+        <div className="sw-axle" aria-live="polite">
+          <strong>
+            {current.axle
+              ? "Eixo " + current.axle + " · sulcos mínimos"
+              : "Reserva · fora da comparação"}
+          </strong>
+          {spread !== null && (
+            <>
+              <div className="sw-positions">
+                {sameAxle.map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => select(item.index)}
+                    aria-pressed={item.index === index}
+                    aria-label={
+                      "Analisar " +
+                      item.code +
+                      " do eixo " +
+                      current.axle +
+                      ", " +
+                      mm(item.depth)
+                    }
+                  >
+                    <b>{item.code}</b>
+                    <span>{mm(item.depth)}</span>
+                  </button>
+                ))}
+              </div>
+              <small>
+                Diferença entre extremos · {mm(spread)}.{" "}
+                {spread >= 20
+                  ? "Vale conferir as leituras do eixo."
+                  : "Compare também a pressão."}
+              </small>
+            </>
+          )}
+        </div>
       </div>
       <div className="sw-diag">
         <div className="sw-kicker">Demonstração · dados sintéticos</div>
-        <h2>Veja o que cada pneu revela.</h2>
+        <h2>Do sulco à decisão.</h2>
+        <div className="sw-explore" role="group" aria-label="Explorar leituras">
+          {[
+            [0, "Dianteira"],
+            [1, "Atenção"],
+            [priority, "Menor sulco"],
+          ].map(([i, title], step) => (
+            <button
+              key={step}
+              aria-pressed={index === Number(i)}
+              onClick={() => select(Number(i))}
+            >
+              <span>0{step + 1}</span> {title}
+            </button>
+          ))}
+        </div>
         <p>
-          Escolha uma posição no mapa para conferir o desgaste e a pressão da
-          última aferição.
+          Selecione uma posição no desenho. O mapa mostra as três medidas do
+          pneu e a diferença entre os menores sulcos do eixo.
         </p>
         <motion.div className="sw-read" aria-live="polite" aria-atomic="true">
           <div>
@@ -187,6 +264,7 @@ export function DemoMap() {
               <span>
                 <motion.i
                   initial={false}
+                  transition={reduced ? { duration: 0 } : { duration: 0.24 }}
                   animate={{ width: v + "%" }}
                   style={{ background: r.color }}
                 />
@@ -199,6 +277,24 @@ export function DemoMap() {
             abaixo de 5 mm e condição crítica abaixo de 1,6 mm.
           </small>
         </motion.div>
+        <div className="sw-guide">
+          <b>
+            {r.rank === 2
+              ? "Confira antes de liberar"
+              : r.rank === 1
+                ? "Programe uma nova aferição"
+                : "Acompanhe a próxima leitura"}
+          </b>
+          <button
+            type="button"
+            onClick={() => select(index === priority ? 0 : priority)}
+          >
+            {index === priority
+              ? "Conferir a dianteira"
+              : "Localizar menor sulco em rodagem"}{" "}
+            →
+          </button>
+        </div>
       </div>
     </div>
   );

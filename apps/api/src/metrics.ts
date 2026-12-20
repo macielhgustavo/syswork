@@ -23,6 +23,8 @@ export function queryFor(f: Filters) {
     unit: "'Filial'::text",
   }[group as "plate"];
   const tire = {
+    peerModel: "concat_ws(' · ',s.name,'Vida '||l.life,b.name,m.name)",
+    peerRetreader: "concat_ws(' · ',s.name,'Vida '||l.life,r.name)",
     model: "b.name||' · '||m.name",
     brand: "b.name",
     size: "s.name",
@@ -109,10 +111,10 @@ export function queryFor(f: Filters) {
     case "tires":
     case "cpk":
       return report(
-        "Vidas encerradas no período. CPK = soma dos custos aprovados em reais / km comprovados das vidas elegíveis. Exige aquisição ou recapagem aprovada e nenhuma pendência. Revisado após decisões tardias. Ordem crescente por CPK, sem inferência estatística.",
+        "Vidas encerradas no período. CPK = soma dos custos aprovados em reais / km comprovados das vidas elegíveis. Exige aquisição ou recapagem aprovada e nenhuma pendência. Revisado após decisões tardias. Compare a mesma medida, vida e aplicação. Diferenças de custo não comprovam superioridade.",
         "Grupo|Encerradas|Elegíveis|Km elegíveis|Km/vida|Custo R$|R$/vida|CPK R$/km|Última decisão",
-        `, cohort as (select ${tire || (f.report === "tires" ? "b.name||' · '||m.name" : month("l.ended_at"))} label,case when l.eligible then l.km end run,case when l.eligible then l.approved end amount,l.decided from bi_lives l join tires t on t.id=l.tire join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size left join retreaders r on r.id=l.retreader,p where ${scope("l.ended_at")} ${group === "retreader" ? "and l.life>0 and r.id is not null" : ""})
- select label,count(*) n,count(run) eligible,sum(run) km,round(avg(run),1) mean,round(sum(amount)/100,2) total,round(avg(amount)/100,2) unit,${divide("sum(amount)/100", "sum(run)", 5)} cpk,to_char(max(decided),'YYYY-MM-DD') decided from cohort group by label order by ${group === "month" || (!group && f.report === "cpk") ? "1" : "8 nulls last,1"}`,
+        `, cohort as (select ${tire || (f.report === "tires" ? "b.name||' · '||m.name" : month("l.ended_at"))} label,case when l.eligible then l.km end run,case when l.eligible then l.approved end amount,l.decided from bi_lives l join tires t on t.id=l.tire join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size left join retreaders r on r.id=l.retreader,p where ${scope("l.ended_at")} ${group === "retreader" || group === "peerRetreader" ? "and l.life>0 and r.id is not null" : ""})
+ select label,count(*) n,count(run) eligible,sum(run) km,round(avg(run),1) mean,round(sum(amount)/100,2) total,round(avg(amount)/100,2) unit,${divide("sum(amount)/100", "sum(run)", 5)} cpk,to_char(max(decided),'YYYY-MM-DD') decided from cohort group by label order by ${group === "month" || group === "peerModel" || group === "peerRetreader" || (!group && f.report === "cpk") ? "1" : "8 nulls last,1"}`,
       );
     case "allocation":
       return report(

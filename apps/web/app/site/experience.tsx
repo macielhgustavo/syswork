@@ -38,7 +38,7 @@ const slides = [
   [
     "Cada quilômetro",
     "conta.",
-    "Controle os pneus da sua frota e acompanhe o custo por quilômetro para identificar desperdícios.",
+    "Da pressão de um pneu ao custo por quilômetro da frota. Encontre a posição que exige atenção antes da próxima viagem.",
   ],
   [
     "Onde a frota",
@@ -122,7 +122,7 @@ function Hero({ resetMap }: { resetMap: () => void }) {
       />
       <div className="sw-intro" aria-live="polite">
         <div className="sw-kicker">
-          Inteligência operacional para transportadoras
+          Gestão de pneus e frotas para transportadoras
         </div>
         <h1 key={n}>
           <span>{slides[n][0]} </span>
@@ -176,34 +176,52 @@ function Hero({ resetMap }: { resetMap: () => void }) {
   );
 }
 function IntelligenceView() {
+  const [central, change] = useState(false);
+  const title = central ? "Central de operações" : "Syswork Intelligence";
+  const picture = central ? "/site/painel.webp" : "/site/intelligence.webp";
+  const caption = central
+    ? "Prioridade de inspeção e condições da frota"
+    : "Intelligence comparando a quilometragem por veículo";
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <figure>
+      <div
+        className="sw-switch"
+        role="group"
+        aria-label="Telas reais da demonstração"
+      >
+        <button aria-pressed={!central} onClick={() => change(false)}>
+          Intelligence
+        </button>
+        <button aria-pressed={central} onClick={() => change(true)}>
+          Central de operações
+        </button>
+      </div>
       <button
         className="sw-expand"
-        aria-label="Ampliar Syswork Intelligence"
+        aria-label={"Ampliar " + title}
         aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}
       >
         <img
-          src="/site/intelligence.webp"
+          src={picture}
           width="1440"
-          height="1196"
+          height="960"
           loading="lazy"
-          alt="Intelligence comparando a quilometragem por veículo"
+          alt={caption}
         />
         <span>
           <Maximize2 size={16} /> Ampliar
         </span>
       </button>
-      <figcaption>Ambiente de demonstração · dados sintéticos</figcaption>
+      <figcaption aria-live="polite">{caption} · dados sintéticos</figcaption>
       <dialog
         ref={dialog}
-        aria-label="Syswork Intelligence ampliado"
+        aria-label={title + " em detalhe"}
         className="sw-view"
       >
         <div>
-          <strong>Intelligence · dados sintéticos</strong>
+          <strong>{title} · dados sintéticos</strong>
           <button
             type="button"
             aria-label="Fechar imagem"
@@ -218,11 +236,11 @@ function IntelligenceView() {
           aria-label="Detalhe da tela, role para explorar"
         >
           <img
-            src="/site/intelligence.webp"
+            src={picture}
             width="1440"
-            height="1196"
+            height="960"
             loading="lazy"
-            alt="Comparativo de quilometragem e dados da frota por veículo"
+            alt={caption}
           />
         </div>
       </dialog>
@@ -268,7 +286,7 @@ export function Landing() {
           <section id="intelligence" className="sw-story sw-ink">
             <div>
               <div className="sw-kicker">Syswork Intelligence</div>
-              <h2>O preço de compra é só o começo.</h2>
+              <h2>Quanto custou rodar?</h2>
               <p>
                 Compare o custo por quilômetro (CPK) de pneus novos e recapados.
                 Veja quanto cada carcaça rodou e quais custos foram aprovados
