@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
 import test from "node:test";
 import { Client } from "pg";
-import { connectionOptions } from "../packages/db/connection";
+import { connectionOptions, validDeployment } from "../packages/db/connection";
 
 test("Supavisor valida a cadeia oficial e o hostname apesar de parâmetros TLS na URL", () => {
   const options = connectionOptions(
@@ -23,4 +23,14 @@ test("Conexões locais e demais provedores conservam a configuração", () => {
     "postgresql://localhost:5432/syswork",
     "postgresql://pooler.supabase.com.example.org/db?sslmode=verify-full",
   ]) assert.deepEqual(connectionOptions(connectionString), { connectionString });
+});
+
+test("RC exige branch, banco e schema exclusivos e rejeita privilégios sobre outra prévia", () => {
+  const env = { VERCEL_ENV:"preview", VERCEL_GIT_COMMIT_REF:"integration/bloco-05-4", SYSWORK_DB_SCHEMA:"sw_rc54" };
+  const db = { database:"syswork_homolog", schema:"sw_rc54", role:"syswork_rc54", creates:false, legacy:false };
+  assert.ok(validDeployment(db, env));
+  for (const override of [{ database:"other" }, { schema:"syswork" }, { role:"syswork_runtime" }, { creates:true }, { legacy:true }])
+    assert.equal(validDeployment({...db,...override}, env), false);
+  for (const override of [{ VERCEL_ENV:"production" }, { VERCEL_GIT_COMMIT_REF:"main" }, { SYSWORK_DB_SCHEMA:"syswork" }])
+    assert.equal(validDeployment(db, {...env,...override}), false);
 });

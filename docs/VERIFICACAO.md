@@ -1,5 +1,84 @@
 # Registro de verificação
 
+## P1 web · 20/12/2026
+
+Branch local `feat/p1-web-consolidado`, aplicação em `e2f0690`. Windows, PostgreSQL 17 local e dados sintéticos. [Critérios e pendências externas](rc/P1-WEB.md).
+
+- Lint, TypeScript e build aprovados. Contrato gerado e verificado: 93 operações.
+- `npm run test:unit`: 39/39. `npm test`: 113/113, incluindo permissões, proposta, marca intermediária, aprovação concorrente, recusa quando muda a prévia e vida encerrada. Para os PDFs foi usado um adaptador temporário local que salva a entrada padrão em arquivo temporário, executa o `pdftotext` Xpdf 4.06 do Git para Windows em UTF-8 e apaga o arquivo. O CI usa Poppler.
+- `npm run test:e2e` e `npm run test:vercel`: 24/24 cada, incluindo correção do conserto de R$ 200 para R$ 240 e conferência do CPK de R$ 0,1500 para R$ 0,1550/km. O segundo comando usa o adaptador local.
+- `npm run db:restore-drill`: 29 migrations, 78 tabelas, incluiu proposta e decisão sintéticas, restauração e conferência em 1.591 ms. Em ensaio separado, exportação cifrada com chave GPG descartável, decifragem e leitura do catálogo com `pg_restore --list`. Sem ensaio externo.
+- `npm audit --omit=dev`: zero vulnerabilidades reportadas.
+
+## Retenção e expurgo LGPD · 20/12/2026
+
+Branch `feat/retencao-lgpd`, derivada de `fix/privilegios-catalogo` (`5bc22f8`), sem alterar `main`.
+
+- `026_retencao_lgpd.sql` cria `retention_class_definitions`, `retention_policies`, `retention_policy_items`, `retention_holds`, `retention_runs` e `retention_run_items`, a coluna `attachments.redacted_at`, índices de expurgo e funções `SECURITY DEFINER` com `search_path` fixado. O runtime recebe apenas `SELECT` nas tabelas de retenção sob RLS que exige `internal_session()`, mais `EXECUTE` nos comandos internos e em `retention_tick`; escritas diretas de runtime são recusadas com `42501`.
+- A política v1 nasce em rascunho com 15 classes. Aprovação exige operador interno ativo, motivo e registra autor e instante; versões aprovadas são imutáveis e a nova aprovação substitui a anterior. Bloqueios por empresa e/ou classe suspendem o expurgo e são liberados com motivo. Toda execução ou simulação registra contagens agregadas por classe em evidências append-only, sem dados pessoais.
+- `retention_execute` e o worker (`retention_tick`) só executam com política aprovada; o tick é limitado a uma execução a cada 23 horas e a execução é serializada por advisory lock. O financeiro permanece apenas para revisão manual (`revisar`), sem eliminação automática; backups ficam fora do escopo do motor.
+- O teste de integração novo em `tests/frota-api.test.ts` cobre rascunho inicial, tick sem aprovação, simulação sem mutação, bloqueios global e por empresa, aprovação e imutabilidade, execução com evidências e auditoria, anonimização de leads e motoristas, limpeza de sessões, limites, convites, códigos, chaves, auditoria, eventos, alertas, fotos e anexos, negação de escrita direta pelo runtime, tick em 23 h e nova versão de política. O ensaio de restauração inclui as seis tabelas e registros sintéticos de retenção.
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 26 migrations aplicadas em banco limpo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 101 de 107. As 6 falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1508/1527` e `tests/jornada.ts:264` via `tests/frota-api.test.ts:1842` (ferramenta ausente neste Windows), sem falha de asserção de domínio; o teste de retenção passou |
+| `npm run test:e2e` | 21 de 21 |
+| `npm run test:vercel` | 21 de 21 |
+| `npm run db:restore-drill` | Restaurado e verificado, 26 versões de schema e 76 tabelas no fingerprint |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
+
+## Privilégios do catálogo global · 20/12/2026
+
+Branch `fix/privilegios-catalogo`, sobre `release/0.1.0-rc.2` (`c64a138`), sem alterar `main`.
+
+- `025_catalogo_privilegios.sql` revoga `INSERT` em `tire_brands`, `tire_models`, `tire_sizes` e `retreaders` de `syswork_runtime` e de `PUBLIC`; o runtime mantém apenas `SELECT`. A publicação interna passa pela função `SECURITY DEFINER` `publish_catalog_entry`, com `search_path` fixado no schema da migração, execução restrita ao runtime e exigência de `internal_session()`; sem sessão interna a chamada é recusada com `42501`.
+- `publish()` em `apps/api/src/platform.ts` continua validando o conteúdo com `catalogEntry` e chama a função para publicar diretamente ou aprovar uma sugestão. O caminho da transportadora permanece restrito a inserir `catalog_requests` pendentes, moderadas pelo console interno; o seed usa a conexão proprietária e não é afetado.
+- Testes novos em `tests/frota-api.test.ts` provam que a role de runtime não consegue inserir diretamente nas quatro tabelas nem chamar a função sem sessão interna (`42501`), que nenhum registro é criado nesses casos, e que a publicação interna de marca (via moderação), medida, modelo e recapadora continua visível no catálogo da transportadora.
+
+Resultados locais (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 25 migrations aplicadas em banco limpo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 100 de 106. As 6 falhas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1508/1527` e `tests/jornada.ts:264` via `tests/frota-api.test.ts:1842` (ferramenta ausente neste Windows), sem falha de asserção; o contador inclui subtestes ligados ao mesmo erro |
+| `npm run test:e2e` | 21 de 21, incluindo console da plataforma |
+| `npm run test:vercel` | 21 de 21 |
+| `npm run db:restore-drill` | Restaurado e verificado, 25 versões de schema |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
+
+## Estorno de decisões de custo e rateio por posição · 19/12/2026
+
+Integrado à linha candidata 5.4 (`0.1.0-rc.2`) sobre `020_demonstracoes.sql`, com as migrações `021_estorno_decisao.sql`, `022_rateio_posicao.sql`, `023_estorno_concorrencia.sql` e `024_decisao_movimento_indice.sql` aplicadas em sequência.
+
+- A 021 mantém `tire_cost_decisions` sem atualização nem remoção para o runtime e cria `tire_cost_reversals` append-only, com motivo de 5 a 300 caracteres, decisão única, FKs compostas, RLS `reversal_write` equivalente à regra de decisão própria da 019 e grants apenas de leitura e inserção.
+- Um trigger impede duas decisões ativas no mesmo movimento (`23505`, `tire_cost_decision_active`). A 023 substitui a função do trigger para adquirir um lock consultivo transacional por movimento antes da verificação, serializando inserções diretas concorrentes; a segunda só verifica depois do commit da primeira. `tire_cost_current` expõe apenas decisões não estornadas; `fleet_life_totals`, `bi_lives`, totais, CPK, rateio e o alerta de custo pendente passam a ler essa view. Estornar uma decisão aprovada ou rejeitada devolve o movimento à pendência e permite nova decisão sem apagar o histórico. A 024 restaura o índice `tire_cost_decisions(tenant,branch,movement)`, removido com a restrição única na 021, para manter indexadas a view `tire_cost_current` e a trilha de custos sem impedir decisões sucessivas.
+- `POST /api/v1/frota/costs/{id}/reversal` recebe `mutationId` e `reason`, bloqueia a vida, exige decisão ativa, recusa quem registrou o custo enquanto houver outro gestor ou financeiro ativo (`403 AUTOAPROVACAO`), registra auditoria `custo.estorno` e devolve `{ id, movement }`. Replay é idempotente, `mutationId` divergente retorna 409, duas tentativas concorrentes resultam em uma criação e um conflito. `GET /frota/costs` e o detalhe do pneu exibem a trilha do estorno.
+- A 022 cria `bi_position_allocations` e o relatório `attribution` ("Rateio por posição"). Cada segmento confirmado de uma vida elegível distribui km e centavos entre as posições ocupadas: usa diferenças de hodômetro quando todas as marcas do rodízio em solo são válidas e não decrescentes; sem essas marcas, usa o tempo de permanência em cada posição ou pesos iguais se todas as durações forem zero. Maiores restos distribuem km e centavos conservando os totais do segmento e da vida. A coluna Fonte indica `Hodômetro` ou `Tempo`. O ramo de durações zeradas permanece defensivo: os segmentos comprovados exigem `first_at < at`, então um segmento com mais de uma posição tem duração positiva.
+- Testes de integração novos cobrem: estorno por financeiro com replay, conflito, auditoria, decisão original intacta, trilha, detalhe, totais financeiros, alocação, CPK, alerta pendente e nova aprovação; estorno de decisão rejeitada; bloqueio de autoestorno na API e por inserção direta sob RLS (`42501`); custo pendente sem estorno (`409`); corrida concorrente entre duas decisões diretas no banco, com bloqueio observado e `23505` na perdedora; e isolamento entre empresas. O rateio por posição cobre hodômetro válido (400/600 km e 4000/6001 centavos de 10001) e ausência de marca com fallback por tempo, conferindo os restos com a precisão de microssegundos do banco e a conservação dos totais. O E2E percorre estorno na tela de Custos, a trilha exibida e a nova decisão.
+- O ensaio de restauração compara `tire_cost_reversals` e inclui um estorno sintético cujo custo não aumenta o saldo aprovado (`sample.approved + 1500`).
+
+Resultados locais da integração em `release/0.1.0-rc.2` (Windows, Node 26.10.0, PostgreSQL 17 em Compose), com as 24 migrations aplicadas em banco limpo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | Aprovados |
+| `npm run api:spec:check` | 88 operações |
+| `npm run test:unit` | 36 de 36 |
+| `npm test` | 99 de 105. Todas as mensagens de erro registradas são `spawnSync pdftotext ENOENT` em `tests/api.test.ts:203`, `tests/api.test.ts:727`, `tests/frota-api.test.ts:1502` e `tests/jornada.ts:264` (ferramenta ausente neste Windows), sem falha de asserção; o contador inclui subtestes ligados ao mesmo erro |
+| `npm run test:e2e` | 21 de 21 na repetição. A primeira execução teve duas esperas de carregamento de 10 s em `tests/browser/supplies.spec.ts`, sem erro de asserção, e não se repetiu |
+| `npm run test:vercel` | 21 de 21, incluindo API incorporada, 503 com correlação sem variáveis, origem recusada e cron autorizado |
+| `npm run db:restore-drill` | Restaurado e verificado, 24 versões de schema, incluindo `tire_cost_reversals` |
+| `npm audit --omit=dev` | 0 vulnerabilidades conhecidas |
+
+CI Linux do mesmo candidato: [execução 105](https://github.com/macielhgustavo/syswork/actions/runs/50545202353) aprovada em `f6d52d9b38dece3eb9f821c688cf9c3c36ddeb9e` (6m53s), cobrindo `api:spec:check`, lint, build, `npm test` com `pdftotext`, E2E, `test:vercel` e `db:restore-drill`. A execução do SHA final desta anotação é o novo portão de aceite.
+
 ## Decisão de custo por outra pessoa e IP no proxy · 17/12/2026
 
 Branch `fix/seguranca-custos-ip`, sobre `integration/bloco-05-2` (PR #9).

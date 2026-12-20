@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Syswork · API da oficina",
+    "title": "Syswork · API de oficina, frota e plataforma",
     "version": "0.1.0",
     "description": "BRL em centavos, quantidade em milésimos, datas ISO 8601. Erros de domínio 422, conflito 409, sessão 401, permissão 403, recurso fora do escopo 404 e taxa 429."
   },
@@ -16,6 +16,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "sw_control"
+      },
+      "nativeSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque"
       },
       "session": {
         "type": "apiKey",
@@ -865,7 +870,7 @@
     },
     "/login": {
       "post": {
-        "summary": "Abrir sessão de oito horas",
+        "summary": "Abrir sessão web de 8h ou nativa de até 5h",
         "operationId": "post__login",
         "security": [],
         "parameters": [
@@ -876,6 +881,18 @@
             "schema": {
               "type": "string",
               "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Native",
+            "in": "header",
+            "required": false,
+            "description": "Valor 1 solicita sessão Bearer em vez de cookie.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -890,6 +907,10 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "accessToken": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
                     }
                   },
                   "required": [
@@ -930,6 +951,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1086,6 +1110,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1150,6 +1177,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1184,6 +1214,10 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "accessToken": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
                     }
                   },
                   "required": [
@@ -1236,6 +1270,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1382,6 +1419,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1455,6 +1495,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1747,6 +1790,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -1914,6 +1960,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2024,6 +2073,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2137,6 +2189,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2251,6 +2306,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2367,6 +2425,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2467,6 +2528,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2662,6 +2726,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -2951,6 +3018,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3044,6 +3114,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3431,6 +3504,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3533,6 +3609,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3642,6 +3721,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3769,6 +3851,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3912,6 +3997,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -3997,6 +4085,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4109,6 +4200,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4211,6 +4305,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4284,6 +4381,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4364,6 +4464,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4427,6 +4530,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4525,6 +4631,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4709,6 +4818,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -4941,6 +5053,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5023,6 +5138,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5111,6 +5229,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5184,6 +5305,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5275,6 +5399,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5387,6 +5514,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5485,6 +5615,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5571,6 +5704,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5694,6 +5830,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -5918,6 +6057,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6000,6 +6142,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6076,6 +6221,390 @@
         }
       }
     },
+    "/frota/adjustments": {
+      "get": {
+        "summary": "Correções da filial em demonstração",
+        "operationId": "get__frota_adjustments",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Propor correção com prévia conferida",
+        "operationId": "post__frota_adjustments",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Syswork-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "km",
+                      "custo"
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "proposed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  },
+                  "mutationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "preview": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target",
+                  "proposed",
+                  "reason",
+                  "mutationId",
+                  "preview"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/frota/adjustments/preview": {
+      "post": {
+        "summary": "Simular impacto na vida do pneu",
+        "operationId": "post__frota_adjustments_preview",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Syswork-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "km",
+                      "custo"
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "proposed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target",
+                  "proposed",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/frota/adjustments/{id}/review": {
+      "post": {
+        "summary": "Decidir correção como segundo operador",
+        "operationId": "post__frota_adjustments_id_review",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Syswork-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "mutationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "accepted": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "mutationId",
+                  "accepted",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/frota/readings": {
       "post": {
         "summary": "Sincronizar aferição ou hodômetro com o identificador original",
@@ -6083,6 +6612,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6272,6 +6804,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6340,6 +6875,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6483,6 +7021,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6551,6 +7092,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6663,6 +7207,118 @@
         }
       }
     },
+    "/frota/costs/{id}/reversal": {
+      "post": {
+        "summary": "Estornar decisão ativa de custo com motivo, preservando histórico e auditoria",
+        "operationId": "post__frota_costs_id_reversal",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Syswork-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "movement": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "movement"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "mutationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "mutationId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/frota/catalog": {
       "get": {
         "summary": "Catálogo comum de marcas, modelos, medidas e recapadoras",
@@ -6670,6 +7326,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6792,6 +7451,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -6931,6 +7593,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7075,6 +7740,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7199,6 +7867,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7270,6 +7941,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -7512,6 +8186,165 @@
         }
       }
     },
+    "/platform/demonstrations": {
+      "post": {
+        "summary": "Solicitar contato comercial",
+        "operationId": "post__platform_demonstrations",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Syswork-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "received"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "contact": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 96,
+                    "pattern": "^[^<>\\p{Cc}]+$"
+                  },
+                  "company": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 96,
+                    "pattern": "^[^<>\\p{Cc}]+$"
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "fleet": {
+                    "type": "string",
+                    "enum": [
+                      "1–10",
+                      "11–50",
+                      "51–200",
+                      "201+"
+                    ]
+                  },
+                  "subject": {
+                    "type": "string",
+                    "enum": [
+                      "Demonstração",
+                      "Contato comercial"
+                    ]
+                  },
+                  "consent": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "website": {
+                    "type": "string",
+                    "const": ""
+                  }
+                },
+                "required": [
+                  "contact",
+                  "company",
+                  "email",
+                  "fleet",
+                  "subject",
+                  "consent",
+                  "website"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Consultar solicitações comerciais",
+        "operationId": "get__platform_demonstrations",
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/login": {
       "post": {
         "summary": "Acesso da equipe interna",
@@ -7591,7 +8424,7 @@
     },
     "/platform": {
       "get": {
-        "summary": "Contratos e fila de moderação",
+        "summary": "Contratos, moderação, catálogo e evidências de retenção",
         "operationId": "get__platform",
         "security": [
           {
@@ -7635,7 +8468,7 @@
         }
       },
       "post": {
-        "summary": "Comando administrativo auditado",
+        "summary": "Comando administrativo auditado, incluindo rascunho, aprovação, bloqueios e execução de retenção",
         "operationId": "post__platform",
         "security": [
           {
@@ -8107,6 +8940,258 @@
                       "name"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionNewDraft"
+                      },
+                      "notes": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "notes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionSaveDraft"
+                      },
+                      "policy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "notes": {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "dataClass": {
+                              "type": "string",
+                              "enum": [
+                                "leads",
+                                "sessions",
+                                "platform_sessions",
+                                "login_limits",
+                                "invitations",
+                                "platform_codes",
+                                "recovery_keys",
+                                "audit",
+                                "platform_events",
+                                "fleet_alerts",
+                                "attachments",
+                                "fleet_check_photos",
+                                "fuel_log_photos",
+                                "fleet_drivers",
+                                "financeiro"
+                              ]
+                            },
+                            "retentionDays": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 36500
+                            },
+                            "notes": {
+                              "type": "string",
+                              "maxLength": 240
+                            }
+                          },
+                          "required": [
+                            "dataClass",
+                            "retentionDays"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "policy",
+                      "notes",
+                      "items"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionApprove"
+                      },
+                      "policy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 240
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "policy",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionHold"
+                      },
+                      "tenant": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "dataClass": {
+                        "type": "string",
+                        "enum": [
+                          "leads",
+                          "sessions",
+                          "platform_sessions",
+                          "login_limits",
+                          "invitations",
+                          "platform_codes",
+                          "recovery_keys",
+                          "audit",
+                          "platform_events",
+                          "fleet_alerts",
+                          "attachments",
+                          "fleet_check_photos",
+                          "fuel_log_photos",
+                          "fleet_drivers",
+                          "financeiro"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 240
+                      },
+                      "authority": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "reference": {
+                        "type": "string",
+                        "maxLength": 160
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionRelease"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 240
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "id",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "retentionRun"
+                      },
+                      "policy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "simulacao",
+                          "execucao"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "kind",
+                      "policy",
+                      "mode"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -8228,6 +9313,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8274,6 +9362,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8607,6 +9698,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8658,6 +9752,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8737,6 +9834,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8884,6 +9984,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -8988,6 +10091,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9057,6 +10163,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9124,6 +10233,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9625,6 +10737,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9689,6 +10804,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -9760,6 +10878,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10456,6 +11577,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10513,6 +11637,193 @@
         }
       }
     },
+    "/frota/cpk-basis": {
+      "get": {
+        "summary": "Memória do CPK acumulado da filial, 20 pneus por página",
+        "operationId": "get__frota_cpk_basis",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "nativeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Syswork-Member",
+            "in": "header",
+            "required": false,
+            "description": "Membership esperada. Obrigatório para o cliente de sync.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "string"
+                    },
+                    "matches": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pending": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "eligible": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unpaid": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "distance": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "cpk": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "fire_number": {
+                            "type": "string"
+                          },
+                          "brand": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string"
+                          },
+                          "life": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "cost": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "km": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "basis": {
+                            "type": "string",
+                            "enum": [
+                              "incluido",
+                              "parcial",
+                              "distancia",
+                              "evidencia"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fire_number",
+                          "brand",
+                          "model",
+                          "size",
+                          "life",
+                          "cost",
+                          "km",
+                          "basis"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "updated",
+                    "matches",
+                    "total",
+                    "pending",
+                    "eligible",
+                    "unpaid",
+                    "amount",
+                    "distance",
+                    "cpk",
+                    "rows"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro tipado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/frota/summary": {
       "get": {
         "summary": "Indicadores da filial conforme permissões do vínculo",
@@ -10520,6 +11831,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10675,6 +11989,16 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "unpaid": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "includedCost": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -10683,7 +12007,9 @@
                         "current",
                         "previous",
                         "cpk",
-                        "eligible"
+                        "eligible",
+                        "unpaid",
+                        "includedCost"
                       ]
                     }
                   },
@@ -10726,6 +12052,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10792,6 +12121,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -10952,6 +12284,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11042,6 +12377,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11151,6 +12489,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11362,6 +12703,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11444,6 +12788,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11575,6 +12922,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11703,6 +13053,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [
@@ -11858,6 +13211,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "nativeSession": []
           }
         ],
         "parameters": [

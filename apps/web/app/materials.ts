@@ -36,6 +36,10 @@ const grooves = Array.from({ length: 4 }, (_, i) => {
   const cuts = Array.from({ length: 8 }, () => "l.65 5 -.65 5").join("");
   return `<path d="M${x} 5${cuts}" stroke="#090e13" stroke-width="2.3"/><path d="M${x + 1.45} 5${cuts}" stroke="#525960" stroke-width=".75"/>`;
 }).join("");
+const shoulders = Array.from({ length: 10 }, (_, index) => {
+  const y = 8 + index * 8;
+  return `<path d="M1 ${y}l3 1.7m28 0 3 -1.7" stroke="#69737b" stroke-width=".65"/>`;
+}).join("");
 const blocks = Array.from({ length: 12 }, (_, i) => {
   const y = 5 + i * 7;
   return `<path d="M1 ${y}l5 3m1 0 6 -2m2 .2 6 1.6m2 .2 6 -2m1.5 2 4.5 -3" stroke="#0b1116" stroke-width="1.45"/>
@@ -43,4 +47,4 @@ const blocks = Array.from({ length: 12 }, (_, i) => {
 }).join("");
 export const tread = `<g fill="none" stroke-linejoin="round">
 <path d="M6 1Q18 -1 30 1Q35 2 35 9Q37 45 35 81Q35 88 30 89Q18 91 6 89Q1 88 1 81Q-1 45 1 9Q1 2 6 1Z" fill="url(#tread)" stroke="#10161a"/>
-<rect x="2" y="3" width="${TW - 4}" height="${TH - 6}" rx="6" stroke="#41474e"/>${grooves}${blocks}</g>`;
+<rect x="2" y="3" width="${TW - 4}" height="${TH - 6}" rx="6" stroke="#41474e"/>${grooves}${blocks}${shoulders}</g>`;

@@ -83,6 +83,12 @@
     },
     "readdir-glob": {
       "minimatch": "11.0.12"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.12"
+    },
+    "css-select": {
+      "css-what": "8.1.0"
     }
   },
   "allowScripts": {

@@ -1,7 +1,7 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { existsSync } from "node:fs";
 import { Pool, type PoolClient } from "pg";
-import { connectionOptions } from "./connection";
+import { connectionOptions, validDeployment } from "./connection";
 const serverless = process.env.VERCEL === "1";
 if (!serverless && !process.env.SYSWORK_MANAGED_ENV && existsSync(".env"))
   process.loadEnvFile(".env");
@@ -20,16 +20,17 @@ pool.on("error", () =>
 export async function requireRestrictedRole() {
   const r = (
     await pool.query(
-      "select rolsuper,rolbypassrls,current_schema() as schema, current_user as role from pg_roles where rolname=current_user",
+      `select rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,
+          current_database() as database,current_schema() as schema,current_user as role,
+          has_schema_privilege(current_schema(),'CREATE') as creates,
+          exists(select from pg_namespace where nspname='syswork'
+            and has_schema_privilege(oid,'USAGE')) as legacy
+       from pg_roles where rolname=current_user`,
     )
   ).rows[0];
-  if (
-    serverless &&
-    (r?.role !== "syswork_runtime" ||
-      r.schema !== process.env.SYSWORK_DB_SCHEMA)
-  )
+  if (serverless && (!r || !validDeployment(r, process.env)))
     throw Error("Papel ou schema inesperado no banco do Syswork.");
-  if (!r || r.rolsuper || r.rolbypassrls)
+  if (!r || r.rolsuper || r.rolbypassrls || r.rolcreaterole || r.rolcreatedb)
     throw Error("DATABASE_URL deve usar uma role restrita por RLS.");
 }
 export type Db = PoolClient;

@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, Req, Param, Query } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
 import * as f from "../../../packages/contracts/frota";
+import { adjustments, previewAdjustment, propose, review } from "./adjustments";
 import { uuid } from "../../../packages/contracts";
 import type { Db } from "../../../packages/db";
 import { can, type Action } from "../../../packages/domain";
@@ -478,8 +479,9 @@ const level = (min: number | null, warn: number) =>
 
 const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.position,t.vehicle,v.plate,
  b.name brand,m.name model,s.name size,l.cost,l.unverified,
- run.km is null as km_incomplete, (l.km+coalesce(run.km,0))::int km,
- i.min_groove,i.pressure_psi,i.at inspected_at
+ (run.km is null or l.partial_history) as km_incomplete,
+ run.km is null as period_incomplete, (l.km+coalesce(run.km,0))::int km,
+ i.min_groove,i.spread,i.vehicle inspected_vehicle,i.position inspected_position,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
  cross join lateral (select case
@@ -488,8 +490,17 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
    when t.position in ('E1','E2') then 0
    when v.odometer_km>=t.mounted_km then v.odometer_km-t.mounted_km
    end km offset 0) run
- left join lateral (select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,coalesce(sum(km),0)::int km from fleet_life_totals where tire=t.id) l on true
- left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
+ left join lateral (
+   select coalesce(sum(approved),0)::int cost,bool_or(unverified) unverified,
+     coalesce(sum(km),0)::int km,
+     -- As vidas são únicas e não negativas. A carcaça exige toda a série de 0 até a atual.
+     count(*)<>t.life+1 or max(life)<>t.life as partial_history
+   from fleet_life_totals where tire=t.id
+ ) l on true
+ left join lateral (select greatest(groove_ext,groove_center,groove_int)-least(groove_ext,groove_center,groove_int) spread,vehicle,position,least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
+
+// Compartilhado entre o indicador e a memória de cálculo. Custo zero não invalida km.
+const eligibleCpk = "not km_incomplete and not unverified and km>0";
 
 function hideFinancialFields<T extends object, K extends keyof T>(
   row: T, visible: boolean, ...fields: K[]
@@ -509,6 +520,14 @@ function fleetTire(r: any, warn: number, showCosts: boolean) {
 
 const costState = `case when m.cost_cents=0 then null when m.submitted_at is null
   then 'sem_evidencia' else coalesce(d.decision,'pendente') end`;
+
+const costReversals = `coalesce((select json_agg(json_build_object(
+ 'id',rv.id,'decision',rd.decision,'note',rd.note,'reviewer',ru.name,'decided_at',rd.at,
+ 'reason',rv.reason,'actor',ra.name,'at',rv.at
+) order by rv.at,rv.id)
+ from tire_cost_reversals rv join tire_cost_decisions rd on rd.id=rv.decision
+ join accounts ru on ru.id=rd.actor join accounts ra on ra.id=rv.actor
+ where rv.movement=m.id),'[]'::json)`;
 
 function validClock(observedAt: string, receivedAt: Date) {
   return Date.parse(observedAt) <= receivedAt.getTime() + 5 * 60_000;
@@ -554,15 +573,16 @@ export class Frota {
           case when $3 then (select count(*)::int from fleet_conflicts
             where resolved_at is null and (actor=$4 or $5)) end conflicts,
           case when $6 then (select json_build_object(
-            'approved',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado'),0),
+            'approved',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado'),0),
             'pending',count(*) filter(where m.submitted_at is not null and d.id is null),
-            'current',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
-            'previous',coalesce(sum(m.cost_cents) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
-          ) from tire_movements m left join tire_cost_decisions d on d.movement=m.id where m.cost_cents>0)
+            'current',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
+            'previous',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
+          ) from tire_movements m left join tire_cost_current d on d.movement=m.id where m.cost_cents>0)
           end finance,
           case when $6 then (select json_build_object('eligible',count(*),
+            'unpaid',count(*) filter(where cost=0),'includedCost',coalesce(sum(cost),0),
             'cpk',round(sum(cost)::numeric*1000/nullif(sum(km),0)))
-            from inventory where not km_incomplete and not unverified and km>0)
+            from inventory where ${eligibleCpk})
           end efficiency
         from totals`, [LEGAL_MIN_GROOVE, warn, can(a.role,"inspect"), a.actor,
           ["admin","gestor_frota"].includes(a.role), can(a.role,"fleet_cost_view")]);
@@ -572,6 +592,40 @@ export class Frota {
         ...(conflicts !== null ? { conflicts } : {}),
         ...(finance ? { finance: { ...finance, ...efficiency } } : {}),
       });
+    });
+  }
+
+  @Get("cpk-basis") async basis(@Req() req: Request, @Query() raw: unknown) {
+    const { page, group } = z.strictObject({
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      group: z.enum(["todos","incluidos","sem_custo","excluidos"]).default("todos")
+    }).parse(raw);
+    return fleet(req, "fleet_cost_view", async (db, a) => {
+      permit(a, "fleet_view");
+      // Uma leitura MVCC por página. Não somar resultados de snapshots distintos no cliente.
+      const { rows: [result] } = await db.query(`
+        with inventory as materialized (
+          select id,fire_number,brand,model,size,life,cost,km,case
+            when ${eligibleCpk} then 'incluido'
+            when km_incomplete then 'parcial'
+            when unverified is distinct from false then 'evidencia'
+            else 'distancia' end as basis
+          from (${tireSelect}) t
+        ), sample as (select * from inventory where basis='incluido'),
+        filtered as (select *,case when basis='incluido' then 0 else 1 end as ord from inventory
+          where $2='todos' or ($2='sem_custo' and basis='incluido' and cost=0)
+            or ($2='incluidos' and basis='incluido') or ($2='excluidos' and basis<>'incluido'))
+        select (select count(*)::int from filtered) matches,now() as updated, (select count(*)::int from inventory) total,
+          (select count(*)::int from tire_movements m left join tire_cost_decisions d on d.movement=m.id
+            where m.cost_cents>0 and m.submitted_at is not null and d.id is null) pending,
+          count(*)::int eligible, count(*) filter(where cost=0)::int unpaid,
+          coalesce(sum(cost),0)::float8 amount,coalesce(sum(km),0)::float8 distance,
+          round(sum(cost)::numeric*1000/nullif(sum(km),0))::float8 cpk,
+          coalesce((select json_agg(to_jsonb(r)-'ord' order by ord,cost desc,fire_number,id) from (
+            select * from filtered order by ord,cost desc,fire_number,id limit 20 offset $1
+          ) r),'[]') as rows
+        from sample`, [(page-1)*20,group]);
+      return result;
     });
   }
 
@@ -652,16 +706,29 @@ export class Frota {
     });
   }
 
+  @Get("adjustments") adjustments(@Req() req: Request) {
+    return fleet(req,"fleet_cost_view",adjustments);
+  }
+  @Post("adjustments/preview") simulate(@Req() req: Request,@Body() raw: unknown) {
+    return fleet(req,"fleet_cost_view",(db,a)=>previewAdjustment(db,a,f.adjustment.parse(raw)));
+  }
+  @Post("adjustments") propose(@Req() req: Request,@Body() raw: unknown) {
+    return fleet(req,"fleet_cost_view",(db,a)=>propose(db,a,f.adjustmentSubmit.parse(raw)));
+  }
+  @Post("adjustments/:id/review") review(@Req() req: Request,@Param("id") id:string,@Body() raw: unknown) {
+    return fleet(req,"fleet_decide",(db,a)=>review(db,a,uuid.parse(id),f.adjustmentReview.parse(raw)));
+  }
   @Get("costs") async costs(@Req() req: Request) {
     return fleet(req, "fleet_cost_view", async (db, a) => ({
       rows: (await db.query(
-        `select m.id,m.tire,m.life,t.fire_number,m.type,m.cost_cents,
+        `select m.id,m.tire,m.life,t.fire_number,m.type,coalesce(d.adjusted,m.cost_cents) cost_cents,
         m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
+        ${costReversals} reversals,
         (m.actor<>$1 or not exists (select 1 from memberships o where o.tenant=m.tenant
           and o.branch=m.branch and o.active and o.role in ('gestor_frota','financeiro')
           and o.actor<>m.actor)) decidable
         from tire_movements m join tires t on t.id=m.tire join accounts u on u.id=m.actor
-        left join tire_cost_decisions d on d.movement=m.id left join accounts r on r.id=d.actor
+        left join tire_cost_current d on d.movement=m.id left join accounts r on r.id=d.actor
         where m.cost_cents>0 order by (m.submitted_at is not null and d.id is null) desc,m.at desc`,
         [a.actor],
       )).rows,
@@ -683,7 +750,7 @@ export class Frota {
         )).rows[0];
         requireThat(m, 404, "Custo não encontrado.");
         requireThat(m.submitted_at, 409, "Reconcilie o histórico antes de decidir.");
-        const previous = (await db.query("select decision from tire_cost_decisions where movement=$1", [id])).rows[0];
+        const previous = (await db.query("select decision from tire_cost_current where movement=$1", [id])).rows[0];
         requireThat(!previous, 409, "Este custo já tem uma decisão.", "CONFLITO");
         if (m.actor === a.actor) {
           // Só decide o próprio lançamento quando não há outro gestor ou financeiro ativo na filial.
@@ -706,6 +773,46 @@ export class Frota {
         );
         await audit(db,a,"custo."+v.decision,id,{tire:m.tire,life:m.life,mutationId:v.mutationId});
         return {id, decision:v.decision};
+      }),
+    );
+  }
+
+  @Post("costs/:id/reversal") async reverseCost(
+    @Req() req: Request, @Param("id") rawId: string, @Body() raw: unknown,
+  ) {
+    const id = uuid.parse(rawId).toLowerCase();
+    const v = f.costReversal.parse(raw);
+    return fleet(req, "fleet_decide", (db, a) =>
+      once(db, a, v.mutationId, "frota.estorno_custo", [id, v], async () => {
+        const m = (await db.query(
+          `select m.tire,m.life,m.cost_cents,m.submitted_at,m.actor,m.tenant,m.branch from tire_movements m
+           join tire_lives l on l.tire=m.tire and l.life=m.life
+           where m.id=$1 and m.cost_cents>0 for update of l`, [id],
+        )).rows[0];
+        requireThat(m, 404, "Custo não encontrado.");
+        const active = (await db.query(
+          "select id,decision,note,actor,at from tire_cost_current where movement=$1", [id],
+        )).rows[0];
+        requireThat(active, 409, "Este custo não tem decisão ativa.", "CONFLITO");
+        if (m.actor === a.actor) {
+          const other = (await db.query(
+            `select 1 from memberships o where o.tenant=$1 and o.branch=$2 and o.active
+             and o.role in ('gestor_frota','financeiro') and o.actor<>$3 limit 1`,
+            [m.tenant, m.branch, a.actor],
+          )).rowCount;
+          requireThat(!other, 403,
+            "Quem registrou o custo não pode estornar a decisão. Peça a outro gestor ou ao financeiro.",
+            "AUTOAPROVACAO");
+        }
+        const reversal = (await db.query(
+          "insert into tire_cost_reversals(movement,decision,reason,actor) values($1,$2,$3,$4) returning id",
+          [id, active.id, v.reason, a.actor],
+        )).rows[0];
+        await audit(db, a, "custo.estorno", id, {
+          tire: m.tire, life: m.life, decision: active.id,
+          decision_value: active.decision, reason: v.reason, mutationId: v.mutationId,
+        });
+        return { id: reversal.id as string, movement: id };
       }),
     );
   }
@@ -872,17 +979,29 @@ export class Frota {
           if (!showCosts) return { life: l.life, km: l.km };
           const { unverified, legacy } = lives[i];
           return { ...l, unverified, legacy, reconciled:lives[i].reconciled,
-            cpk: unverified || (tire.km_incomplete && l.life === tire.life) ? null : l.cpk };
+            cpk: unverified || (tire.period_incomplete && l.life === tire.life) ? null : l.cpk };
         }),
+        // Os extremos por vida não dependem da janela dos 20 eventos recentes.
+        endpoints: (await db.query(`
+          select l.life, pair.* from tire_lives l
+          cross join lateral (
+            (select 'first' as boundary, id,at,observed_at,groove_ext,groove_center,groove_int,pressure_psi
+             from tire_inspections where tire=l.tire and life=l.life
+             order by coalesce(observed_at,at),id limit 1)
+            union all
+            (select 'last',id,at,observed_at,groove_ext,groove_center,groove_int,pressure_psi
+             from tire_inspections where tire=l.tire and life=l.life
+             order by coalesce(observed_at,at) desc,id desc limit 1)
+          ) pair where l.tire=$1`,[id])).rows,
         movements: (
           await db.query(
-            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents," + costState + " as cost_state,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_decisions d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
+            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,coalesce(d.adjusted,m.cost_cents) cost_cents," + costState + " as cost_state," + costReversals + " as reversals,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_current d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
             [id],
           )
-        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state")),
+        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state", "reversals")),
         inspections: (
           await db.query(
-            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
+            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by coalesce(i.observed_at,i.at) desc,i.id desc limit 20",
             [id],
           )
         ).rows,

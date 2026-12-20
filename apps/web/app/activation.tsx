@@ -205,12 +205,34 @@ export default function Activation() {
                   ? Math.round(Number(d.replace(",", ".")) * 100)
                   : null,
             });
-        if (!result.success || extra !== undefined || d === undefined)
+        if (extra !== undefined || d === undefined)
           throw Error(
             "Linha " +
               (i + 1) +
-              " inválida. Confira os cinco campos e o catálogo.",
+              " inválida. Separe os cinco campos com ponto e vírgula.",
           );
+        if (!result.success) {
+          const field = String(result.error.issues[0]?.path[0] ?? "");
+          const hint: Record<string, string> = {
+            plate: "Informe a placa brasileira, como ABC1D23.",
+            kind: "Confira o código de configuração nos modelos aceitos.",
+            axleLayout: "Confira o código de configuração dos eixos.",
+            odometerKm: "Confira a quilometragem em km inteiros.",
+            brand: "Revise a marca.",
+            model: vehicles
+              ? "Revise o modelo."
+              : "Confira marca e modelo no catálogo.",
+            size: "Confira a medida no catálogo.",
+            fireNumber: "Confira o número de fogo.",
+            costCents: "Confira o valor em reais com até duas casas decimais.",
+          };
+          throw Error(
+            "Linha " +
+              (i + 1) +
+              " inválida. " +
+              (hint[field] ?? "Confira a configuração e os dados do lote."),
+          );
+        }
         const key = code.toUpperCase().replace(/[- ]/g, "");
         if (seen.has(key))
           throw Error("Identificador repetido na linha " + (i + 1));

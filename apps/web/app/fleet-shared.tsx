@@ -38,7 +38,11 @@ export type Tire = {
   cost?: number;
   cpk?: number | null;
   unverified?: boolean;
-  movement_count?:number;
+  movement_count?: number;
+  spread?: number | null;
+  inspected_at?: string | null;
+  inspected_vehicle?: string | null;
+  inspected_position?: string | null;
   min_groove: number | null;
   pressure_psi: number | null;
   level: string | null;
@@ -72,7 +76,14 @@ export function Cpk({ tire }: { tire: Tire }) {
   if (!can(me.role, "fleet_cost_view") || tire.cpk === undefined) return null;
   return (
     <span>
-      CPK · {tire.unverified ? "Revisar legado" : formatCpk(tire.cpk)}
+      CPK ·{" "}
+      {tire.unverified
+        ? "Revisar legado"
+        : tire.km_incomplete
+          ? "Km parcial"
+          : tire.cost === 0
+            ? "Sem custo aprovado"
+            : formatCpk(tire.cpk)}
     </span>
   );
 }
@@ -177,6 +188,27 @@ export function Action({
                 : "Leitura na fila deste dispositivo.",
             );
             navigate("sync");
+            // Carry identifiers, never form contents, into this one history entry.
+            try {
+              history.replaceState(
+                {
+                  ...history.state,
+                  inspectionRef: {
+                    member: me.member,
+                    branch: me.branch,
+                    tenant: me.tenant,
+                    role: me.role,
+                    entity: body.target,
+                    kind: body.kind,
+                    mutationId,
+                    observedAt,
+                  },
+                },
+                "",
+              );
+            } catch {
+              /* Queue and conflict list remain available. */
+            }
           } else {
             if (!navigator.onLine) throw Error("Conecte-se para continuar.");
             const result = await api<{ id: string }>(

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { checkViewports } from "./viewport";
 import AxeBuilder from "@axe-core/playwright";
 async function login(page: Page, role = "gestor") {
   await page.goto("/");
@@ -15,10 +16,19 @@ async function login(page: Page, role = "gestor") {
     }),
   ).toBeVisible();
 }
-test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
+test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
   page,
 }) => {
   await login(page);
+  await page.getByRole("button",{name:"CPK dos pneus"}).click();
+  await expect(page.locator(".sigBasis")).toContainText("Sem rateio");
+  await checkViewports(page,"cpk");
+  await page.getByLabel("Conferir pneus").selectOption("sem_custo");
+  await expect(page.locator(".sigList a").first()).toContainText("Sem custo aprovado");
+  await page.locator(".sigList a").first().click();
+  await expect(page.locator(".sigJourney")).toBeVisible();
+  await page.locator(".sigJourney summary").click();
+  await checkViewports(page,"perfil");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Veículos", exact: true })
@@ -26,7 +36,7 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await page.locator(".vehicleCard").filter({ hasText: "RTA1B23" }).click();
   const slots = page.locator(".slot"),
     mode = page.getByLabel("Modo de diagnóstico");
-  await expect(mode.locator("option")).toHaveCount(7);
+  await expect(mode.locator("option")).toHaveCount(10);
   await slots.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(slots.nth(1)).toHaveAttribute("aria-pressed", "true");
@@ -41,7 +51,7 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   const initial = await coords();
   const frame = page.locator(".blueprint .frame").first();
   const reference = await frame.screenshot({ animations: "disabled" });
-  for (let index = 1; index < 7; index++) {
+  for (let index = 1; index < 10; index++) {
     await mode.selectOption({ index });
     expect(await coords()).toEqual(initial);
   }
@@ -54,6 +64,25 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await button("Ampliar").click();
   await expect(page.locator(".zoomRack")).toContainText("125%");
   await button("Centralizar").click();
+  for (let step = 0; step < 8; step++) await button("Ampliar").click();
+  const rack = page.locator(".zoomRack");
+  await expect(rack).toContainText("300%");
+  // O teclado precisa alcançar uma roda acima do recorte ampliado.
+  await expect
+    .poll(() =>
+      slots
+        .first()
+        .evaluate(
+          (slot) =>
+            slot.getBoundingClientRect().top <
+            slot.closest(".chartWell")!.getBoundingClientRect().top,
+        ),
+    )
+    .toBe(true);
+  await button("Expandir mapa").focus();
+  await page.keyboard.press("Tab");
+  await expect(slots.first()).toBeFocused();
+  await expect(rack).toContainText("100%");
   await button("Expandir mapa").click();
   await button("Recolher mapa").click();
   await slots.filter({ hasText: "TX-0105" }).click();
@@ -61,8 +90,27 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await slots.filter({ hasText: "TX-0103" }).click();
   await expect(page.locator(".preview")).toBeVisible();
   await expect(button("Confirmar rodízio")).toBeVisible();
+  if(process.env.CAPTURE_DOCS) await page.screenshot({path:"captures/rodizio.png",animations:"disabled",fullPage:true});
   await button("Cancelar").click();
   await expect(page.locator(".preview")).toHaveCount(0);
+  await expect(slots.filter({ hasText: "TX-0105" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await mode.selectOption("Sulcos");
+  await expect(page.locator("#slotDetail")).toContainText("TX-0105");
+  await expect(page.locator("#slotDetail")).toContainText("Sem custo aprovado");
+  await checkViewports(page, "mapa");
+  await button("Comparar").click();
+  await expect(slots.filter({hasText:"TX-0105"})).toBeFocused();
+  await slots.filter({hasText:"TX-0103"}).press("Enter");
+  await expect(page.locator(".sigCompare")).toContainText("TX-0105");
+  await expect(page.locator(".sigCompare")).toContainText("TX-0103");
+  await expect(page.locator('.slot[aria-pressed="true"]')).toHaveCount(2);
+  await checkViewports(page,"comparacao");
+  await page.locator("button.theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await checkViewports(page,"comparacao-escura");
   const axe = await new AxeBuilder({ page })
     .include(".blueprint")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -81,6 +129,10 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await button("Encerrar comparação").click();
+  await slots.filter({hasText:"TX-0105"}).press("Enter");
+  await page.getByRole("link",{name:/Iniciar aferição/}).click();
+  await expect(button("Salvar aferição")).toBeVisible();
 });
 test("Paleta e suprimentos · depósito, item, aprovação e recebimento parcial", async ({
   page,
@@ -244,6 +296,13 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
     .getByRole("link", { name: "Intelligence" })
     .click();
   await expect(page.locator(".biData table")).toContainText("RTA1B23");
+  if (process.env.CAPTURE_DOCS) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: "captures/intelligence.png",
+      animations: "disabled",
+    });
+  }
   await page
     .getByRole("combobox", { name: "Comparar por" })
     .selectOption("layout");
@@ -277,6 +336,9 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
   await page.getByRole("button", { name: "XLSX" }).click();
   expect((await download).suggestedFilename()).toContain("readings");
   await page.goto("/#/alertas");
+  await page.locator(".sigReason summary").first().click();
+  await expect(page.locator(".sigReason[open] p")).toBeVisible();
+  await checkViewports(page,"regras");
   await page.getByRole("button", { name: "Marcar como lido" }).first().click();
   await expect(page.getByText("Lido", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Minhas regras" }).click();

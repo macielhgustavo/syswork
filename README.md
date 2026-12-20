@@ -1,5 +1,7 @@
 # Syswork
 
+[Bloco 5.4 • avaliação do candidato 0.1.0-rc.2](docs/rc/README.md) · Integração em validação. Consulte este relatório antes das instruções históricas. [Processo de release](docs/runbooks/release.md).
+
 [Integração de frotas e próximos módulos](docs/EVOLUCAO-FROTAS.md) · [Estado e evidências](docs/IMPLEMENTATION_STATUS.md) · [Aplicativo nativo](apps/mobile/README.md)
 
 Plataforma de gestão operacional B2B em português. A primeira entrega atende oficinas de alinhamento e balanceamento. A fonte de verdade é PostgreSQL. O piloto técnico inclui duas oficinas sintéticas, abertura e execução de ordens, fechamento por política da unidade, recebimentos, documentos e fila offline. O aceite comercial e em aparelho físico está pendente.
@@ -75,6 +77,7 @@ As contas acima usam a senha aleatória da demonstração. Comece em **Veículos
 | [Contrato OpenAPI](docs/openapi.json) | Rotas e entradas; também disponível em GET /api/v1/openapi.json |
 | [ADR 001](docs/adr/001-fundacao.md) e [ADR 002](docs/adr/002-sincronizacao.md) | Stack, isolamento, armazenamento, integração e concorrência |
 | [Backup e restore](docs/runbooks/backup-restore.md) | Backup protegido e ensaio com reconciliação |
+| [Release](docs/runbooks/release.md) | Candidato, portões por SHA, responsáveis e promoção |
 | [Sincronização](docs/runbooks/sync.md) | Fila local, conflitos, foto, outbox e reprocessamento |
 | [Homologação](docs/runbooks/homologacao.md) | Evidência a obter da oficina, dispositivo e workbook autorizado |
 

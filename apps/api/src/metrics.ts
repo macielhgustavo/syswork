@@ -23,6 +23,8 @@ export function queryFor(f: Filters) {
     unit: "'Filial'::text",
   }[group as "plate"];
   const tire = {
+    peerModel: "concat_ws(' · ',s.name,'Vida '||l.life,b.name,m.name)",
+    peerRetreader: "concat_ws(' · ',s.name,'Vida '||l.life,r.name)",
     model: "b.name||' · '||m.name",
     brand: "b.name",
     size: "s.name",
@@ -55,7 +57,7 @@ export function queryFor(f: Filters) {
         "Grupo|Ativos|Disponíveis|Disp. %|Com km|Km medidos|Com custo|R$/km direto|km/l|Corretivas/10 mil km|Ciclos",
         direct +
           `,
- km as materialized (select vehicle,min(at) a,max(at) z,max(km)-min(km) distance from odometer_readings,p where ${scope("at")} group by vehicle having max(at)>min(at) and max(km)>min(km)),
+ km as materialized (select vehicle,min(at) a,max(at) z,max(km)-min(km) distance from effective_readings,p where ${scope("at")} group by vehicle having max(at)>min(at) and max(km)>min(km)),
  cost as materialized (select e.vehicle,sum(fuel+work) amount from expenses e join km k using(vehicle) where stamp between a and z group by e.vehicle),
  failures as materialized (select o.vehicle,count(*) n from maintenance_orders o join km k using(vehicle) where plan is null and o.at between a and z group by o.vehicle),
  offroad as (select distinct vehicle from maintenance_orders where status<>'concluida' and (severity='critica' or status<>'aberta')),
@@ -109,16 +111,22 @@ export function queryFor(f: Filters) {
     case "tires":
     case "cpk":
       return report(
-        "Vidas encerradas no período. CPK = soma dos custos aprovados em reais / km comprovados das vidas elegíveis. Exige aquisição ou recapagem aprovada e nenhuma pendência. Revisado após decisões tardias. Ordem crescente por CPK, sem inferência estatística.",
+        "Vidas encerradas no período. CPK = soma dos custos aprovados em reais / km comprovados das vidas elegíveis. Exige aquisição ou recapagem aprovada e nenhuma pendência. Revisado após decisões tardias. Compare a mesma medida, vida e aplicação. Diferenças de custo não comprovam superioridade.",
         "Grupo|Encerradas|Elegíveis|Km elegíveis|Km/vida|Custo R$|R$/vida|CPK R$/km|Última decisão",
-        `, cohort as (select ${tire || (f.report === "tires" ? "b.name||' · '||m.name" : month("l.ended_at"))} label,case when l.eligible then l.km end run,case when l.eligible then l.approved end amount,l.decided from bi_lives l join tires t on t.id=l.tire join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size left join retreaders r on r.id=l.retreader,p where ${scope("l.ended_at")} ${group === "retreader" ? "and l.life>0 and r.id is not null" : ""})
- select label,count(*) n,count(run) eligible,sum(run) km,round(avg(run),1) mean,round(sum(amount)/100,2) total,round(avg(amount)/100,2) unit,${divide("sum(amount)/100", "sum(run)", 5)} cpk,to_char(max(decided),'YYYY-MM-DD') decided from cohort group by label order by ${group === "month" || (!group && f.report === "cpk") ? "1" : "8 nulls last,1"}`,
+        `, cohort as (select ${tire || (f.report === "tires" ? "b.name||' · '||m.name" : month("l.ended_at"))} label,case when l.eligible then l.km end run,case when l.eligible then l.approved end amount,l.decided from bi_lives l join tires t on t.id=l.tire join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size left join retreaders r on r.id=l.retreader,p where ${scope("l.ended_at")} ${group === "retreader" || group === "peerRetreader" ? "and l.life>0 and r.id is not null" : ""})
+ select label,count(*) n,count(run) eligible,sum(run) km,round(avg(run),1) mean,round(sum(amount)/100,2) total,round(avg(amount)/100,2) unit,${divide("sum(amount)/100", "sum(run)", 5)} cpk,to_char(max(decided),'YYYY-MM-DD') decided from cohort group by label order by ${group === "month" || group === "peerModel" || group === "peerRetreader" || (!group && f.report === "cpk") ? "1" : "8 nulls last,1"}`,
       );
     case "allocation":
       return report(
         "Por vida encerrada no período, custo aprovado distribuído pelos km dos intervalos confirmados em cada veículo. Maiores restos em centavos, sem usar a montagem atual. O período filtra o encerramento da vida e não o desembolso.",
         "Placa|Fogo|Vida|Início|Fim|Km|Rateio R$|CPK R$/km",
         ` select v.plate,t.fire_number,l.life,to_char(first_at,'YYYY-MM-DD') start_date,to_char(l.at,'YYYY-MM-DD') end_date,km_run,allocated/100 amount,round(allocated/100/km_run,5) rate from bi_allocation l join v on v.id=l.vehicle join tires t on t.id=l.tire,p where ${scope("ended_at")} order by l.ended_at desc,l.id`,
+      );
+    case "attribution":
+      return report(
+        "Por vida encerrada no período, custo aprovado e km comprovados distribuídos entre as posições ocupadas em cada segmento confirmado. Usa a diferença de hodômetro quando todas as marcas de rodízio em solo são válidas e monotônicas; sem essas marcas, distribui por tempo de permanência na posição (ou partes iguais quando todas as durações são zero). Maiores restos em km e centavos conservam os totais do segmento e da vida. O período filtra o encerramento da vida.",
+        "Placa|Fogo|Vida|Posição|Início|Fim|Km|Rateio R$|CPK R$/km|Fonte",
+        ` select v.plate,t.fire_number,a.life,a.position,to_char(a.start_at,'YYYY-MM-DD HH24:MI') start_date,to_char(a.end_at,'YYYY-MM-DD HH24:MI') end_date,a.km,a.allocated::numeric/100 amount,round(a.allocated::numeric/100/nullif(a.km,0),5) rate,a.source from bi_position_allocations a join v on v.id=a.vehicle join tires t on t.id=a.tire join bi_lives l on l.tire=a.tire and l.life=a.life,p where ${scope("l.ended_at")} order by l.ended_at desc,a.seg,a.seq`,
       );
     case "readings":
       return report(

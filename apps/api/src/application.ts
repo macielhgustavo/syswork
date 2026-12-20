@@ -73,6 +73,14 @@ class Errors implements ExceptionFilter {
         status === 404 ? "Rota não encontrada." : "Solicitação inválida.";
     } else if ((e as { code?: string }).code === "P0051") {
       status=409; code="FAIXA"; message="Limite de veículos ativos atingido ou assinatura indisponível.";
+    } else if ((e as { code?: string }).code === "P0002") {
+      status = 409;
+      code = "CONFLITO";
+      message = "Operação indisponível no estado atual.";
+    } else if ((e as { code?: string }).code === "22023") {
+      status = 422;
+      code = "ENTRADA";
+      message = "Confira os campos informados.";
     } else if ((e as { code?: string }).code === "23505") {
       status = 409;
       code = "DUPLICADO";
@@ -114,8 +122,8 @@ export async function createApi() {
     abortOnError: false,
     logger: ["error", "warn"],
   });
-  if (process.env.VERCEL === "1")
-    app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  // Em modo local, Next substitui o cabeçalho pelo endereço do socket.
+  app.getHttpAdapter().getInstance().set("trust proxy", process.env.VERCEL === "1" ? 1 : "loopback");
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new Errors());
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -136,6 +144,7 @@ export async function createApi() {
     }
     next();
   });
+  app.use("/api/v1/platform/demonstrations", json({ limit: "4kb" }));
   app.use(json({ limit: "6mb" }));
   return app;
 }

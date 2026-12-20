@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter, useInvestigation } from "./filters";
 import { useState, type ReactNode } from "react";
 import { intervals, type Fill } from "../../../packages/contracts/supplies";
 import { useRead, useWork } from "../lib/context";
@@ -135,11 +136,17 @@ function Send({
     </Action>
   );
 }
-function pick(name: string, label: string, rows: Ref[], required = true) {
+function pick(
+  name: string,
+  label: string,
+  rows: Ref[],
+  required = true,
+  initial = "",
+) {
   return (
     <label>
       {label}
-      <select name={name} required={required}>
+      <select name={name} required={required} defaultValue={initial}>
         <option value="">{required ? "Selecionar" : "Sem vínculo"}</option>
         {rows.map((r) => (
           <option key={r.id} value={r.id}>
@@ -219,6 +226,10 @@ function Refuel({ d }: { d: Board }) {
 }
 function StockForm({ d, buy }: { d: Board; buy: boolean }) {
   const warehouse = useWork().me.role === "almoxarife";
+  const [item] = useRouteFilter("restockItem"),
+    [depot] = useRouteFilter("restockDepot");
+  const match =
+    buy && d.balances.find((b) => b.item === item && b.depot === depot);
   const [kind, set] = useState(warehouse ? "reserve" : "in");
   const work = ["reserve", "consume", "release"].includes(kind);
   return (
@@ -254,8 +265,14 @@ function StockForm({ d, buy }: { d: Board; buy: boolean }) {
           ...(v.price ? { cents: cents(v.price) } : {}),
         })}
       >
-        {pick("item", "Material", d.materials)}
-        {pick("depot", "Depósito", d.depots)}
+        {match && (
+          <p>
+            Reposição · {match.qty - match.held} disponíveis. Confira material e
+            depósito antes de solicitar.
+          </p>
+        )}
+        {pick("item", "Material", d.materials, true, match ? item : "")}
+        {pick("depot", "Depósito", d.depots, true, match ? depot : "")}
         {buy
           ? pick("vendor", "Fornecedor", d.vendors)
           : (work || kind === "out") &&
@@ -349,9 +366,11 @@ function Log({ f, warning }: { f: LogFill; warning: boolean }) {
   );
 }
 export default function Supplies({ section }: { section: string }) {
+  const link = useInvestigation();
   const { data: d, error } = useRead<Board>(path),
     { me, reload } = useWork(),
-    [text, set] = useState("");
+    [text, set] = useRouteFilter(section + "-text"),
+    [focus, toggle] = useRouteFilter(section + "-focus");
   const fuel = section === "abastecimentos",
     buy = section === "compras",
     admin = ["gestor_frota", "admin"].includes(me.role),
@@ -376,8 +395,10 @@ export default function Supplies({ section }: { section: string }) {
     v.toLowerCase().includes(text.toLowerCase().trim());
   const records = fuel
     ? d.fills
-        .filter((f) =>
-          matches([f.plate, f.receipt, f.supplier, f.state].join(" ")),
+        .filter(
+          (f) =>
+            (!focus || f.state === "pendente") &&
+            matches([f.plate, f.receipt, f.supplier, f.state].join(" ")),
         )
         .map((f) => (
           <Log
@@ -399,7 +420,11 @@ export default function Supplies({ section }: { section: string }) {
         ))
     : buy
       ? d.purchases
-          .filter((p) => matches(title(p) + " " + find(d.vendors, p.vendor)))
+          .filter(
+            (p) =>
+              (!focus || p.received < p.qty) &&
+              matches(title(p) + " " + find(d.vendors, p.vendor)),
+          )
           .map((p) => (
             <article key={p.id}>
               <header>
@@ -422,6 +447,11 @@ export default function Supplies({ section }: { section: string }) {
                 max={p.qty}
               />{" "}
               {p.received} de {p.qty}
+              <p>
+                <a {...link("estoque", { "estoque-text": title(p) })}>
+                  Conferir saldo no depósito ↗
+                </a>
+              </p>
               {!p.approved && (p.mine || buyer) ? (
                 <p>Aguardando aprovação de outro responsável.</p>
               ) : !p.approved ? (
@@ -452,7 +482,9 @@ export default function Supplies({ section }: { section: string }) {
             </article>
           ))
       : d.balances
-          .filter((b) => matches(title(b)))
+          .filter(
+            (b) => (!focus || b.qty - b.held < b.minimum) && matches(title(b)),
+          )
           .map((b) => (
             <article key={b.item + b.depot}>
               <header>
@@ -463,7 +495,15 @@ export default function Supplies({ section }: { section: string }) {
                 {b.qty} em estoque · {b.held} reservados · mínimo {b.minimum}
               </p>
               {b.qty - b.held < b.minimum && (
-                <a href="#/compras">Abaixo do mínimo · abrir compras</a>
+                <a
+                  {...link("compras", {
+                    "compras-text": title(b),
+                    restockItem: b.item,
+                    restockDepot: b.depot,
+                  })}
+                >
+                  Abaixo do mínimo · abrir compras
+                </a>
               )}
               <History b={b} d={d} admin={admin} />
             </article>
@@ -485,6 +525,26 @@ export default function Supplies({ section }: { section: string }) {
         />
       </div>
       {!buyer && !warehouse && <Stats d={d} />}
+      <div className="filterRail">
+        <span aria-live="polite">{records.length} registros na seleção</span>
+        <button aria-pressed={!!focus} onClick={() => toggle(focus ? "" : "1")}>
+          {fuel
+            ? "Só pendentes"
+            : buy
+              ? "Recebimento em aberto"
+              : "Só abaixo do mínimo"}
+        </button>
+        {(focus || text) && (
+          <button
+            onClick={() => {
+              toggle("");
+              set("");
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
       <div className="supplies">
         <section className="panel">
           <h2>
@@ -498,8 +558,8 @@ export default function Supplies({ section }: { section: string }) {
             records
           ) : (
             <p>
-              {text
-                ? "Nenhum resultado para a busca."
+              {text || focus
+                ? "Nenhum resultado para os filtros."
                 : fuel
                   ? "Sem abastecimentos nesta filial."
                   : buy

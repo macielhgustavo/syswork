@@ -16,6 +16,7 @@ import {
 } from "../../../../packages/contracts/operations";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { useDraft } from "../draft";
 import { enqueue } from "../queue";
 import { useLoad } from "../hooks";
 import {
@@ -66,6 +67,17 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
   const update = (i: number, v: string | boolean) =>
     setAnswers((old) => ({ ...old, [i]: v }));
   const capture = () => takePhoto(setPhoto);
+  const draft = useDraft(
+    "check/" + s.id + "/" + t.id,
+    { answers, issue, severity, photo },
+    (saved) => {
+      setAnswers(saved.answers);
+      setIssue(saved.issue);
+      setLevel(saved.severity);
+      setPhoto(saved.photo);
+    },
+  );
+  if (draft.gate) return draft.gate;
   async function submit() {
     if (!me || lock.current) return;
     const values = t.questions.map((q, i) => {
@@ -83,17 +95,23 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
     lock.current = true;
     setBusy(true);
     try {
-      await enqueue(me.member, {
-        kind: "check",
-        target: s.vehicle,
-        shift: s.id,
-        template: t.id,
-        label: s.plate + " · " + t.name + " v" + t.version,
-        answers: values as Check["answers"],
-        issue,
-        severity,
-        photo,
-      });
+      await draft.submit((key) =>
+        enqueue(
+          me.member,
+          {
+            kind: "check",
+            target: s.vehicle,
+            shift: s.id,
+            template: t.id,
+            label: s.plate + " · " + t.name + " v" + t.version,
+            answers: values as Check["answers"],
+            issue,
+            severity,
+            photo,
+          },
+          key,
+        ),
+      );
       await refreshQueue();
       await syncNow();
       Alert.alert(
@@ -119,6 +137,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
         backgroundColor: colors.bg,
       }}
     >
+      {draft.warning}
       <Title>
         {s.plate} · {t.name}
       </Title>
@@ -198,13 +217,8 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
       <Button
         variant="ghost"
         disabled={busy}
-        label="Cancelar"
-        onPress={() =>
-          Alert.alert("Descartar preenchimento?", undefined, [
-            { text: "Continuar" },
-            { text: "Descartar", onPress: done },
-          ])
-        }
+        label="Voltar e manter rascunho"
+        onPress={done}
       />
     </ScrollView>
   );
@@ -217,6 +231,12 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
     [full, setFull] = useState(false);
   const [v, set] = useState<Record<string, string>>({});
   const lock = useRef(false);
+  const draft = useDraft("fuel/" + s.id, { v, photo, full }, (saved) => {
+    set(saved.v);
+    setPhoto(saved.photo);
+    setFull(saved.full);
+  });
+  if (draft.gate) return draft.gate;
   const ml = Math.round(Number(v.l?.replace(",", ".")) * 1000),
     cents = Math.round(Number(v.total?.replace(",", ".")) * 100);
   async function save() {
@@ -238,19 +258,25 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
     lock.current = true;
     setBusy(true);
     try {
-      await enqueue(me.member, {
-        kind: "fuel",
-        target: s.vehicle,
-        shift: s.id,
-        label: s.plate + " · Abastecimento",
-        ml,
-        cents,
-        km: Number(v.km),
-        supplier: v.supplier,
-        receipt: v.receipt,
-        full,
-        photo,
-      });
+      await draft.submit((key) =>
+        enqueue(
+          me.member,
+          {
+            kind: "fuel",
+            target: s.vehicle,
+            shift: s.id,
+            label: s.plate + " · Abastecimento",
+            ml,
+            cents,
+            km: Number(v.km),
+            supplier: v.supplier,
+            receipt: v.receipt,
+            full,
+            photo,
+          },
+          key,
+        ),
+      );
     } catch {
       lock.current = false;
       setBusy(false);
@@ -273,6 +299,7 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
         backgroundColor: colors.bg,
       }}
     >
+      {draft.warning}
       <Title>{s.plate} · Abastecer</Title>
       <Muted>{s.driver_name}</Muted>
       {Object.entries({
@@ -320,7 +347,12 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
         onPress={() => void save()}
         label="Registrar abastecimento"
       />
-      <Button disabled={busy} variant="ghost" label="Cancelar" onPress={done} />
+      <Button
+        disabled={busy}
+        variant="ghost"
+        label="Voltar e manter rascunho"
+        onPress={done}
+      />
     </ScrollView>
   );
 }
