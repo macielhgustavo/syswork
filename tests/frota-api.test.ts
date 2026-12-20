@@ -940,6 +940,57 @@ test("F1.2: legado sem prova continua intacto e não recebe decisão automática
   assert.equal((await admin.query("select cost_cents from tire_lives where tire=$1",[t.id])).rows[0].cost_cents,220000);
 });
 
+test("Console: runtime não lê material de autenticação nem cria sessões diretamente",async()=>{
+  for(const sql of ["select password from accounts","select digest from recovery_keys",
+    "update accounts set password='denied' where false","select password from platform_users","select digest from platform_codes",
+    "select digest from platform_sessions","insert into platform_sessions default values",
+    "update platform_codes set used_at=now() where false"]) {
+    await assert.rejects(pool.query(sql),{code:"42501"});
+  }
+  assert.equal((await pool.query("select email from platform_users")).rowCount,0);
+});
+
+test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", async () => {
+  const path = "frota/adjustments";
+  const v = await ok(manager,"frota/vehicles","POST",newVehicle("AJU1B09"));
+  const t = await ok(manager,"frota/tires","POST",newTire("AJUSTE-09",10000));
+  const m = (await detail(t.id)).movements[0];
+  await ok(finance,`frota/costs/${m.id}/decision`,"POST",{mutationId:id(),decision:"aprovado",note:"Conferido na origem"});
+  await ok(tireman,movementPath(t.id),"POST",move(t.version,"montagem",{vehicle:v.id,position:"1E",odometerKm:100000}));
+  await ok(tireman,`frota/vehicles/${v.id}/odometer`,"POST",{mutationId:id(),km:100300});
+  await ok(tireman,`frota/vehicles/${v.id}/odometer`,"POST",{mutationId:id(),km:101000});
+  await fail(tireman,path,403);
+  const options=(await ok(manager,path)).options;
+  const propose=async(label:string,proposed:number,who:string,historical=false)=>{
+    const row=options.find((x:any)=>x.label===label && x.historical===historical);
+    assert.ok(row,label);
+    const input={kind:row.kind,target:row.target,proposed,reason:"Conferência documental"};
+    const preview=await ok(who,path+"/preview","POST",input);
+    await fail(otherFinance,path+"/preview",404,"POST",input);
+    const body={...input,mutationId:id(),preview:preview.preview};
+    const proposal=await ok(who,path,"POST",body);
+    assert.deepEqual(await ok(who,path,"POST",body),proposal);
+    return {url:`${path}/${proposal.id}/review`,effect:preview.impact.effects[0]};
+  };
+  const km=await propose("AJU1B09",100500,owner);
+  assert.deepEqual([km.effect.distance,km.effect.nextKm],[1000,500]);
+  const check={mutationId:id(),accepted:true,reason:"Documento confirmado"};
+  await fail(finance,km.url,403,"POST",check);
+  await ok(manager,km.url,"POST",check);
+  assert.equal((await ok(manager,"frota/vehicles/"+v.id)).vehicle.odometer_km,100500);
+  const intermediate=await propose("AJU1B09",100400,owner,true);
+  assert.equal(intermediate.effect.nextKm,500);
+  await ok(manager,intermediate.url,"POST",{...check,mutationId:id()});
+  assert.equal((await ok(manager,"frota/vehicles/"+v.id)).vehicle.odometer_km,100500);
+  const cost=await propose("AJUSTE-09",12000,manager);
+  assert.deepEqual([cost.effect.before,cost.effect.after],[20000,24000]);
+  await fail(manager,cost.url,403,"POST",{...check,mutationId:id()});
+  const results=await Promise.all([id(),id()].map(mutationId=>request(finance,cost.url,"POST",{...check,mutationId})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+  assert.equal((await detail(t.id)).movements.find((x:any)=>x.id===m.id).cost_cents,12000);
+  assert.equal((await ok(manager,path)).rows.find((x:any)=>x.impact.label==="AJUSTE-09").original,10000);
+});
+
 test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {
   const plate = "EST1A10";
   const vehicle = await ok(manager, "frota/vehicles", "POST", newVehicle(plate, 100000));

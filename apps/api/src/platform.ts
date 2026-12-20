@@ -59,7 +59,7 @@ async function internal<T>(
     const token = key(req);
     const owner = (
       await db.query(
-        "select s.owner_id from platform_sessions s join platform_users u on u.id=s.owner_id where s.digest=$1 and s.expires_at>now() and u.active",
+        "select owner_id from console_owner($1)",
         [token],
       )
     ).rows[0];
@@ -427,7 +427,7 @@ export class Platform {
     await rate("staff/" + v.email, 10);
     const u = (
       await pool.query(
-        "select id,password from platform_users where email=$1 and active",
+        "select id,password from console_login_record($1)",
         [v.email],
       )
     ).rows[0];
@@ -439,18 +439,10 @@ export class Platform {
     const rawToken = secret();
     await transaction(async (db) => {
       const code = await db.query(
-        "update platform_codes set used_at=clock_timestamp() where owner_id=$1 and digest=$2 and used_at is null",
-        [u.id, digest(v.code)],
+        "select console_start($1,$2,$3,$4,$5) started",
+        [u.id, u.password, digest(v.code), key(req), digest(rawToken)],
       );
-      requireThat(code.rowCount, 401, "Credenciais inválidas.");
-      await db.query(
-        "delete from platform_sessions where owner_id=$1 and (digest=$2 or expires_at<=now())",
-        [u.id, key(req)],
-      );
-      await db.query(
-        "insert into platform_sessions(owner_id,digest,expires_at) values($1,$2,now()+interval '30 minutes')",
-        [u.id, digest(rawToken)],
-      );
+      requireThat(code.rows[0].started, 401, "Credenciais inválidas.");
     });
     res.cookie(cookie, rawToken, { ...settings(), maxAge: 1800000 });
     return { ok: true };
@@ -459,7 +451,7 @@ export class Platform {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("delete from platform_sessions where digest=$1", [
+    await pool.query("select console_end($1)", [
       key(req),
     ]);
     res.clearCookie(cookie, settings());
@@ -713,9 +705,7 @@ export class Activation {
     await rate("backup/" + req.ip, 10);
     return scoped(req, async (db, a) => {
       const user = (
-        await db.query("select password from accounts where id=$1 and active for share", [
-          a.actor,
-        ])
+        await db.query("select password from web_actor_record()")
       ).rows[0];
       requireThat(
         user && await verifyPassword(password, user.password),
@@ -723,10 +713,8 @@ export class Activation {
         "Confirme sua senha.",
       );
       const token = secret();
-      await db.query(
-        "insert into recovery_keys(actor,digest,expires_at) values($1,$2,now()+interval '90 days') on conflict(actor) do update set digest=excluded.digest,expires_at=excluded.expires_at",
-        [a.actor, digest(token)],
-      );
+      const issued = await db.query("select web_issue_key($1,$2) ok",[user.password,digest(token)]);
+      requireThat(issued.rows[0].ok,403,"Confirme sua senha.");
       await audit(db, a, "conta.chave", a.actor);
       return { token };
     });
@@ -740,9 +728,7 @@ export class Activation {
       const hash = digest(c.token);
       const invalid = "Chave inválida ou expirada.";
       const r = (await db.query(
-        `select u.id actor from accounts u join recovery_keys k on k.actor=u.id
-         where u.active and k.digest=$1 and k.expires_at>clock_timestamp()
-         for update of u`, [hash],
+        "select actor from web_recovery_actor($1)", [hash],
       )).rows[0];
       requireThat(r, 403, invalid);
       const m = (await db.query(
@@ -754,17 +740,10 @@ export class Activation {
       )).rows[0];
       requireThat(m, 403, invalid);
       const consumed = await db.query(
-        "delete from recovery_keys where actor=$1 and digest=$2 and expires_at>clock_timestamp()",
-        [r.actor, hash],
+        "select web_recover($1,$2,$3) ok",
+        [r.actor, hash, await hashPassword(c.password)],
       );
-      requireThat(consumed.rowCount === 1, 403, invalid);
-      await db.query("update accounts set password=$1 where id=$2", [
-        await hashPassword(c.password), r.actor,
-      ]);
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.actor=$1",
-        [r.actor],
-      );
+      requireThat(consumed.rows[0].ok, 403, invalid);
       await setScope(db, m);
       await db.query(
         "insert into audit(actor,action,correlation) values($1,'conta.recuperada',gen_random_uuid())",
