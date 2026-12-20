@@ -108,7 +108,7 @@ export default function CommandMenu({
         .catch(() => {
           if (live) record({ term, items: [], failure: true });
         });
-    }, 220);
+    }, 105);
     return () => {
       live = false;
       clearTimeout(timer);
@@ -146,7 +146,11 @@ export default function CommandMenu({
   }, [current, open, activeKey]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        !e.repeat &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         set((x) => !x);
       }

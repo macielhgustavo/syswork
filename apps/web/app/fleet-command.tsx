@@ -1,5 +1,5 @@
 import { BasisPanel } from "./signature-panels";
-import { useState } from "react";
+import { useRouteFilter, useInvestigation } from "./filters";
 import { SignalCount } from "./signals";
 import AxleProfile from "./axle-profile";
 import { PieChart, Pie } from "recharts";
@@ -58,7 +58,9 @@ export default function Command() {
   const { me, online, reload } = useWork();
   const { data: d, error } = useRead<z.infer<typeof summary>>("frota/summary");
   const f = d?.finance;
-  const [basis, showBasis] = useState(false);
+  const [show, change] = useRouteFilter("showBasis");
+  const basis = show === "yes";
+  const link = useInvestigation();
   const first = d?.priorities[0];
   const counts = d
     ? ([
@@ -165,7 +167,7 @@ export default function Command() {
                 <button
                   className="sigLink"
                   aria-expanded={basis}
-                  onClick={() => showBasis(!basis)}
+                  onClick={() => change(basis ? "" : "yes")}
                 >
                   CPK dos pneus
                 </button>
@@ -187,12 +189,31 @@ export default function Command() {
               <strong>
                 {d.active} <small>/ {d.vehicles}</small>
               </strong>
-              <small>{d.missingKm} ativos sem hodômetro</small>
+              <small>
+                {d.missingKm ? (
+                  <a {...link("veiculos", { scope: "missing" })}>
+                    {d.missingKm} ativos sem hodômetro ↗
+                  </a>
+                ) : (
+                  "Sem lacunas de hodômetro"
+                )}
+              </small>
             </div>
             <div>
               <span>Pneus montados</span>
               <strong>{d.mounted}</strong>
-              <small>{d.unchecked} sem aferição nesta vida</small>
+              <small>
+                {d.unchecked ? (
+                  <a
+                    className="odMissing"
+                    {...link("pneus", { risk: "none", onlyMounted: "1" })}
+                  >
+                    {d.unchecked} sem aferição nesta vida ↗
+                  </a>
+                ) : (
+                  "Nenhuma aferição em falta"
+                )}
+              </small>
             </div>
             {f ? (
               <div>
@@ -243,7 +264,7 @@ export default function Command() {
                   <ChevronRight size={16} />
                 </a>
               ))}
-              <a href="#/pneus">
+              <a {...link("pneus", { risk: "atencao", onlyMounted: "1" })}>
                 Pneus em atenção <strong>{d.attention}</strong>
                 <ChevronRight size={16} />
               </a>

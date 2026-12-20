@@ -128,7 +128,7 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
           <p>
             {t.brand} {t.model} · {t.size}{" "}
             {t.vehicle && (
-              <a href={"#/painel/" + t.vehicle}>
+              <a href={"#/painel/" + t.vehicle + "/" + t.id}>
                 {t.plate} · {t.position}
               </a>
             )}
@@ -171,10 +171,40 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
           {financial && (
             <div>
               <small>Investimento aprovado</small>
-              <strong>{brl(t.cost!)}</strong>
+              <strong>{t.cost ? brl(t.cost) : "Sem custo aprovado"}</strong>
             </div>
           )}
         </section>
+      </div>
+      <div className="odEvidence" aria-label="Qualidade dos registros">
+        <strong>
+          {t.min_groove == null
+            ? "Sem aferição nesta vida"
+            : !t.inspected_at
+              ? "Data ausente"
+              : t.vehicle &&
+                  (t.inspected_vehicle !== t.vehicle ||
+                    t.inspected_position !== t.position)
+                ? "Leitura de outra montagem"
+                : "Última aferição"}
+        </strong>
+        {t.inspected_at && (
+          <span>
+            {dateTime(t.inspected_at, me.timezone)} ·{" "}
+            {t.inspected_position ?? "Sem posição"}
+          </span>
+        )}
+        {t.km_incomplete && <span>Quilometragem parcial</span>}
+        {financial && (
+          <a href={"#/custos/" + t.id}>
+            {t.unverified
+              ? "Revisar origem dos custos"
+              : !t.cost
+                ? "Conferir lançamentos"
+                : "Ver base financeira"}{" "}
+            ↗
+          </a>
+        )}
       </div>
       <div className="fleetSplit assetWork">
         <section className="panel formPanel">

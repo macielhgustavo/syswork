@@ -267,7 +267,7 @@ export default function Page() {
         }}
       />
     );
-  const [requested, id, intent] = route.split("/");
+  const [requested, id, intent, peer] = route.split("/");
   const section =
     requested === "painel" && !id && me.segment === "transportadora"
       ? ["comprador", "almoxarife"].includes(me.role)
@@ -348,7 +348,15 @@ export default function Page() {
   if (!allowed(section))
     content = <Empty>Seu perfil não permite esta consulta.</Empty>;
   else if (fleet)
-    content = <Fleet section={section} id={id} inspect={intent === "aferir"} />;
+    content = (
+      <Fleet
+        focus={intent}
+        peer={peer}
+        section={section}
+        id={id}
+        inspect={intent === "aferir"}
+      />
+    );
   else if (section === "nova" && can(me.role, "draft")) content = <Editor />;
   else if (section === "local") {
     const q = queue.find((x) => x.id === id);

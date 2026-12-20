@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import { check, contrast } from "./signature";
 import {
   memo,
@@ -404,6 +405,23 @@ function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
               </tr>
             </tbody>
           </table>
+          {can(me.role, "inspect") && (
+            <div className="odActions">
+              {[a, b].map(
+                (s) =>
+                  s.tire &&
+                  s.tire.status !== "descartado" && (
+                    <a
+                      key={s.code}
+                      className="odInspect"
+                      href={"#/pneus/" + s.tire.id + "/aferir"}
+                    >
+                      Aferir {s.code} · {s.tire.fire_number}
+                    </a>
+                  ),
+              )}
+            </div>
+          )}
           {diff === null ? (
             <p>
               Sem diferença calculada. Confira eixo, medida, vida e origem das
@@ -726,7 +744,15 @@ function AxleScan({
     </section>
   );
 }
-export function TruckMap({ data }: { data: VehicleMap }) {
+export function TruckMap({
+  data,
+  focus,
+  peer,
+}: {
+  data: VehicleMap;
+  focus?: string;
+  peer?: string;
+}) {
   const { vehicle: v, positions } = data,
     { me, online } = useWork();
   const layout = v.axle_layout,
@@ -736,9 +762,19 @@ export function TruckMap({ data }: { data: VehicleMap }) {
       [layout, positions],
     ),
     drawing = useMemo(() => chassis(layout), [layout]);
-  const [mode, setMode] = useState(modes[0]),
-    [code, pick] = useState(
-      positions.find((p) => p.tire?.level === "critico")?.code ??
+  const initial = focus
+    ? positions.find((p) => p.tire?.id === focus)
+    : undefined;
+  const second = peer ? positions.find((p) => p.tire?.id === peer) : undefined;
+  const pair = initial && second && contrast(initial, second) !== null;
+  const [savedMode, setMode] = useRouteFilter(
+      "layer-" + v.id,
+      pair ? "Sulcos" : modes[0],
+    ),
+    [code, pick] = useRouteFilter(
+      "position-" + v.id,
+      (pair ? second : initial)?.code ??
+        positions.find((p) => p.tire?.level === "critico")?.code ??
         positions[0].code,
     );
   const [expanded, expand] = useState(false),
@@ -746,7 +782,15 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     [pan, offset] = useState({ x: 0, y: 0 }),
     [hover, tip] = useState<Slot>(),
     [origin, start] = useState<string>(),
-    [anchor, pin] = useState<string>();
+    [pinned, rememberPair] = useRouteFilter(
+      "pair-" + v.id,
+      pair ? initial?.tire?.id : "",
+    );
+  const anchor = pinned || undefined;
+  const pin = useCallback(
+    (id?: string) => rememberPair(id ?? ""),
+    [rememberPair],
+  );
   const reference = anchor
     ? positions.find((p) => p.tire?.id === anchor)
     : undefined;
@@ -773,11 +817,14 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [reset]);
-  const choose = useCallback((p: Slot) => {
-    pick(p.code);
-    tip(undefined);
-  }, []);
+  }, [reset, pin]);
+  const choose = useCallback(
+    (p: Slot) => {
+      pick(p.code);
+      tip(undefined);
+    },
+    [pick],
+  );
   const critical = positions.filter((p) => p.tire?.level === "critico");
   const allowed = modes.filter(
     (m) =>
@@ -786,6 +833,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
         online &&
         positions.some((p) => p.tire?.cpk !== undefined)),
   );
+  const mode = allowed.includes(savedMode) ? savedMode : modes[0];
   const changeZoom = (n: number) => {
     if (n <= 1) return reset();
     const next = Math.min(3, n);
@@ -1127,6 +1175,12 @@ export function TruckMap({ data }: { data: VehicleMap }) {
         </div>
       </div>
       <div className="desk">
+        {focus && (!initial || (peer && !pair)) && (
+          <p role="status">
+            A composição ou as leituras mudaram. Selecione as posições atuais
+            para comparar.
+          </p>
+        )}
         <section className="panel" id="slotDetail" aria-live="polite">
           <div className="sigFlex">
             <h2>{reference ? "Comparação" : "Pneu selecionado"}</h2>
