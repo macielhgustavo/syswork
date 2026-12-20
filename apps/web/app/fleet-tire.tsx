@@ -30,6 +30,10 @@ import {
 } from "./fleet-shared";
 
 export type Detail = {
+  endpoints?: Array<{
+    id:string; life:number; boundary:"first"|"last"; at:string; observed_at:string|null;
+    groove_ext:number; groove_center:number; groove_int:number; pressure_psi:number;
+  }>;
   tire: Tire;
   lives: {
     life: number;
@@ -69,15 +73,15 @@ export type Detail = {
     odometer_km: number | null;
   }[];
 };
-export default function TireDetail({ id }: { id: string }) {
+export default function TireDetail({ id, inspect }: { id: string; inspect?:boolean }) {
   const { data, error } = useRead<Detail>("frota/tires/" + id);
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
-  return <TireProfile key={data.tire.version} data={data} />;
+  return <TireProfile key={data.tire.version} data={data} inspect={inspect} />;
 }
 
-function TireProfile({ data }: { data: Detail }) {
+function TireProfile({ data, inspect }: { data: Detail; inspect?:boolean }) {
   const { me, online, reload } = useWork();
-  const [operation, choose] = useState<MovementType | "afericao" | "">("");
+  const [operation, choose] = useState<MovementType | "afericao" | "">(inspect && can(me.role,"inspect") && data.tire.status!=="descartado" ? "afericao" : "");
   const { tire: t, lives, movements, inspections } = data;
   const financial = can(me.role, "fleet_cost_view") && t.cost !== undefined;
   const types = (Object.keys(movementTypes) as MovementType[]).filter(

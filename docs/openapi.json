@@ -10911,6 +10911,14 @@
             }
           },
           {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Syswork-Member",
             "in": "header",
             "required": false,
@@ -10933,7 +10941,17 @@
                     "updated": {
                       "type": "string"
                     },
+                    "matches": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pending": {
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
@@ -11031,7 +11049,9 @@
                   },
                   "required": [
                     "updated",
+                    "matches",
                     "total",
+                    "pending",
                     "eligible",
                     "unpaid",
                     "amount",
@@ -11221,6 +11241,16 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "unpaid": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "includedCost": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -11229,7 +11259,9 @@
                         "current",
                         "previous",
                         "cpk",
-                        "eligible"
+                        "eligible",
+                        "unpaid",
+                        "includedCost"
                       ]
                     }
                   },

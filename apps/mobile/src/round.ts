@@ -18,7 +18,14 @@ export function roundSteps(
   );
   const steps: Step[] = [];
   for (const { code, kind, tire, axle } of positions) {
-    if (!Number.isInteger(axle) || Number(axle) <= 0 || kind === "estepe" || !tire || typeof tire !== "object") continue;
+    if (
+      !Number.isInteger(axle) ||
+      Number(axle) <= 0 ||
+      kind === "estepe" ||
+      !tire ||
+      typeof tire !== "object"
+    )
+      continue;
     const { id, fire_number, version, status, position } = tire as Record<
       string,
       unknown

@@ -102,6 +102,7 @@ function History({ data, t }: { data: Detail; t: Tire }) {
     Math.min(x.groove_ext, x.groove_center, x.groove_int),
   );
   const last = rows[0];
+  const previous = rows[1];
   const reviewed = data.lives.filter((l) => l.cpk != null && l.reconciled);
   return (
     <section className="tireTrend" aria-label="Evolução de sulco por posição">
@@ -114,6 +115,13 @@ function History({ data, t }: { data: Detail; t: Tire }) {
       {rows.length > 1 && (
         <>
           <strong>Sulco mínimo · mais recente primeiro</strong>
+          <p>
+            {mm(depths[1])} → {mm(depths[0])} · {previous.pressure_psi} →{" "}
+            {last.pressure_psi} psi
+          </p>
+          {previous.position !== last.position && (
+            <small>As posições mudaram entre aferições.</small>
+          )}
           {rows.map((x, i) => (
             <div
               key={x.id}
@@ -372,6 +380,11 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
                   : "Sem data de aferição"}{" "}
                 · Triagem por leitura manual
               </small>
+              {can(me.role, "inspect") && (
+                <a className="sigAction" href={"#/pneus/" + t.id + "/aferir"}>
+                  Iniciar aferição →
+                </a>
+              )}
             </div>
           )}
           <Reading key={t.id} t={t} />
@@ -585,7 +598,12 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                 text = metric(p.tire, mode);
               return (
                 <g
-                  className={"tireGroup " + state(p.tire) + (on ? " on" : "")}
+                  className={
+                    "tireGroup " +
+                    state(p.tire) +
+                    (on ? " on" : "") +
+                    (reference === p ? " pinned" : "")
+                  }
                   key={p.code}
                   onClick={() => choose(p)}
                   onPointerEnter={() => tip(p)}
@@ -614,7 +632,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                         reset();
                     }}
                     aria-pressed={on}
-                    aria-label={`Posição ${p.code}, ${p.tire?.fire_number ?? "livre"}, ${text}`}
+                    aria-label={`Posição ${p.code}, ${reference === p ? "referência, " : ""} ${p.tire?.fire_number ?? "livre"}, ${text}`}
                     onKeyDown={(e) => {
                       if (["Enter", " "].includes(e.key)) {
                         e.preventDefault();
@@ -685,7 +703,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
                     <text x={-25} y={-4}>
                       {p.code}
-                      {!p.axle ? " · Reserva" : ""}
+                      {reference === p
+                        ? " · Ref."
+                        : !p.axle
+                          ? " · Reserva"
+                          : ""}
                     </text>
                     <motion.text
                       key={mode}
@@ -804,7 +826,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
               </option>
             ))}
           </select>{" "}
-          {origin ? "Destino do rodízio" : metric(target, "Sulcos")}{" "}
+          {origin
+            ? "Destino do rodízio"
+            : reference
+              ? "Ref. " + reference.code
+              : metric(target, "Sulcos")}{" "}
           <button
             onClick={() =>
               document
@@ -820,7 +846,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             ? "Maior menos menor sulco da mesma leitura. A partir de 2 mm, confira a medição."
             : mode === "Inspeção"
               ? "Triagem pelo sulco da vida atual. Sem sinal não equivale a liberação."
-              : "Cores pelo menor sulco da vida atual · crítico abaixo de 1,6 mm"}
+              : "Cores por sulco mínimo · crítico abaixo de 1,6 mm"}
         </div>
         <div className="keyRow">
           {Object.entries(labels).map(([key, l]) => (
@@ -836,7 +862,22 @@ export function TruckMap({ data }: { data: VehicleMap }) {
           <div className="sigFlex">
             <h2>{reference ? "Comparação" : "Pneu selecionado"}</h2>
             {!active && !reference && target && (
-              <button onClick={() => pin(target.id)}>Comparar</button>
+              <button
+                onClick={() => {
+                  pin(target.id);
+                  const item =
+                    board.current?.querySelectorAll<SVGGElement>(".slot")[
+                      positions.indexOf(selected)
+                    ];
+                  item?.focus({ preventScroll: true });
+                  board.current?.scrollIntoView({
+                    block: "nearest",
+                    behavior: reduce ? "instant" : "smooth",
+                  });
+                }}
+              >
+                Comparar
+              </button>
             )}
           </div>
           {active && from ? (
@@ -890,11 +931,13 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                       ? target.fire_number + " · " + code + " → " + origin
                       : "Destino livre"}
                     <p>
-                      {selected.axle === 0
-                        ? "Na reserva, o pneu deixa de acumular km."
-                        : from.axle === 0
-                          ? "Ao sair da reserva, o pneu passa a acumular km."
-                          : "O hodômetro fecha os trechos anteriores e inicia os novos."}{" "}
+                      {!selected.axle && !from.axle
+                        ? "Os dois estepes continuam sem acumular km."
+                        : selected.axle === 0
+                          ? "Na reserva, o pneu deixa de acumular km."
+                          : from.axle === 0
+                            ? "Ao sair da reserva, o pneu passa a acumular km."
+                            : "O hodômetro fecha os trechos anteriores e inicia os novos."}{" "}
                       Nada será gravado até confirmar.
                     </p>
                   </div>

@@ -23,6 +23,8 @@ test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade",
   await page.getByRole("button",{name:"CPK dos pneus"}).click();
   await expect(page.locator(".sigBasis")).toContainText("Sem rateio");
   await checkViewports(page,"cpk");
+  await page.getByLabel("Conferir pneus").selectOption("sem_custo");
+  await expect(page.locator(".sigList a").first()).toContainText("Sem custo aprovado");
   await page.locator(".sigList a").first().click();
   await expect(page.locator(".sigJourney")).toBeVisible();
   await page.locator(".sigJourney summary").click();
@@ -88,6 +90,7 @@ test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade",
   await slots.filter({ hasText: "TX-0103" }).click();
   await expect(page.locator(".preview")).toBeVisible();
   await expect(button("Confirmar rodízio")).toBeVisible();
+  if(process.env.CAPTURE_DOCS) await page.screenshot({path:"captures/rodizio.png",animations:"disabled",fullPage:true});
   await button("Cancelar").click();
   await expect(page.locator(".preview")).toHaveCount(0);
   await expect(slots.filter({ hasText: "TX-0105" })).toHaveAttribute(
@@ -99,11 +102,15 @@ test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade",
   await expect(page.locator("#slotDetail")).toContainText("Sem custo aprovado");
   await checkViewports(page, "mapa");
   await button("Comparar").click();
+  await expect(slots.filter({hasText:"TX-0105"})).toBeFocused();
   await slots.filter({hasText:"TX-0103"}).press("Enter");
   await expect(page.locator(".sigCompare")).toContainText("TX-0105");
   await expect(page.locator(".sigCompare")).toContainText("TX-0103");
   await expect(page.locator('.slot[aria-pressed="true"]')).toHaveCount(2);
   await checkViewports(page,"comparacao");
+  await page.locator("button.theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await checkViewports(page,"comparacao-escura");
   const axe = await new AxeBuilder({ page })
     .include(".blueprint")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -122,6 +129,10 @@ test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade",
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await button("Encerrar comparação").click();
+  await slots.filter({hasText:"TX-0105"}).press("Enter");
+  await page.getByRole("link",{name:/Iniciar aferição/}).click();
+  await expect(button("Salvar aferição")).toBeVisible();
 });
 test("Paleta e suprimentos · depósito, item, aprovação e recebimento parcial", async ({
   page,
@@ -325,6 +336,9 @@ test("Intelligence · filtros, acessibilidade móvel, exportação e leitura", a
   await page.getByRole("button", { name: "XLSX" }).click();
   expect((await download).suggestedFilename()).toContain("readings");
   await page.goto("/#/alertas");
+  await page.locator(".sigReason summary").first().click();
+  await expect(page.locator(".sigReason[open] p")).toBeVisible();
+  await checkViewports(page,"regras");
   await page.getByRole("button", { name: "Marcar como lido" }).first().click();
   await expect(page.getByText("Lido", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Minhas regras" }).click();

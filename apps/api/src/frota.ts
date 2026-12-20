@@ -571,6 +571,7 @@ export class Frota {
           ) from tire_movements m left join tire_cost_decisions d on d.movement=m.id where m.cost_cents>0)
           end finance,
           case when $6 then (select json_build_object('eligible',count(*),
+            'unpaid',count(*) filter(where cost=0),'includedCost',coalesce(sum(cost),0),
             'cpk',round(sum(cost)::numeric*1000/nullif(sum(km),0)))
             from inventory where ${eligibleCpk})
           end efficiency
@@ -586,7 +587,10 @@ export class Frota {
   }
 
   @Get("cpk-basis") async basis(@Req() req: Request, @Query() raw: unknown) {
-    const { page } = z.strictObject({ page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(raw);
+    const { page, group } = z.strictObject({
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      group: z.enum(["todos","incluidos","sem_custo","excluidos"]).default("todos")
+    }).parse(raw);
     return fleet(req, "fleet_cost_view", async (db, a) => {
       permit(a, "fleet_view");
       // Uma leitura MVCC por página. Não somar resultados de snapshots distintos no cliente.
@@ -598,15 +602,20 @@ export class Frota {
             when unverified is distinct from false then 'evidencia'
             else 'distancia' end as basis
           from (${tireSelect}) t
-        ), sample as (select * from inventory where basis='incluido')
-        select now() as updated, (select count(*)::int from inventory) total,
+        ), sample as (select * from inventory where basis='incluido'),
+        filtered as (select *,case when basis='incluido' then 0 else 1 end as ord from inventory
+          where $2='todos' or ($2='sem_custo' and basis='incluido' and cost=0)
+            or ($2='incluidos' and basis='incluido') or ($2='excluidos' and basis<>'incluido'))
+        select (select count(*)::int from filtered) matches,now() as updated, (select count(*)::int from inventory) total,
+          (select count(*)::int from tire_movements m left join tire_cost_decisions d on d.movement=m.id
+            where m.cost_cents>0 and m.submitted_at is not null and d.id is null) pending,
           count(*)::int eligible, count(*) filter(where cost=0)::int unpaid,
           coalesce(sum(cost),0)::float8 amount,coalesce(sum(km),0)::float8 distance,
           round(sum(cost)::numeric*1000/nullif(sum(km),0))::float8 cpk,
-          coalesce((select json_agg(r order by basis,fire_number,id) from (
-            select * from inventory order by basis,fire_number,id limit 20 offset $1
+          coalesce((select json_agg(to_jsonb(r)-'ord' order by ord,cost desc,fire_number,id) from (
+            select * from filtered order by ord,cost desc,fire_number,id limit 20 offset $1
           ) r),'[]') as rows
-        from sample`, [(page-1)*20]);
+        from sample`, [(page-1)*20,group]);
       return result;
     });
   }
@@ -910,6 +919,18 @@ export class Frota {
           return { ...l, unverified, legacy, reconciled:lives[i].reconciled,
             cpk: unverified || (tire.period_incomplete && l.life === tire.life) ? null : l.cpk };
         }),
+        // Os extremos por vida não dependem da janela dos 20 eventos recentes.
+        endpoints: (await db.query(`
+          select l.life, pair.* from tire_lives l
+          cross join lateral (
+            (select 'first' as boundary, id,at,observed_at,groove_ext,groove_center,groove_int,pressure_psi
+             from tire_inspections where tire=l.tire and life=l.life
+             order by coalesce(observed_at,at),id limit 1)
+            union all
+            (select 'last',id,at,observed_at,groove_ext,groove_center,groove_int,pressure_psi
+             from tire_inspections where tire=l.tire and life=l.life
+             order by coalesce(observed_at,at) desc,id desc limit 1)
+          ) pair where l.tire=$1`,[id])).rows,
         movements: (
           await db.query(
             "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,m.cost_cents," + costState + " as cost_state,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_decisions d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",

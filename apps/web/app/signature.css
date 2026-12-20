@@ -139,3 +139,55 @@
     gap: 3px;
   }
 }
+
+.sigReason summary {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 550;
+  padding-block: 8px;
+  cursor: pointer;
+}
+.sigReason p {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.instrument .tireGroup.pinned .halo {
+  stroke-dasharray: 5 3;
+}
+
+.shell .panel.sigJourney {
+  padding: clamp(14px, 2vw, 24px);
+}
+.shell .sigList {
+  max-height: 26rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.shell .sigList a {
+  text-decoration: none;
+  display: grid;
+  grid-template-columns: minmax(76px, 1fr) 3fr 2fr;
+  font-variant-numeric: tabular-nums;
+}
+.shell .sigList a span:last-child {
+  text-align: right;
+}
+.sigBasis select {
+  max-width: 100%;
+}
+.sigLegend {
+  text-wrap: balance;
+}
+@media (max-width: 720px) {
+  .shell .sigList a {
+    grid-template-columns: 1fr;
+  }
+  .shell .sigList a span:last-child {
+    text-align: left;
+  }
+}
+.sigAction {display:block;width:fit-content;padding:10px 0 2px;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:3px}

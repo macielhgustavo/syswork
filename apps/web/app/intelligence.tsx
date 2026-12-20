@@ -445,6 +445,9 @@ export default function Intelligence({
               <h2>{library ? r.title : "Dados da análise"}</h2>
               <span>{r.total} registros</span>
             </div>
+            {tire && <p className="biCriteria">
+              Nesta página, {r.rows.filter(row=>Number(row[2])<Number(row[1])).length} de {r.rows.length} grupos têm cobertura parcial e {r.rows.filter(row=>Number(row[2])<2).length} têm menos de duas vidas elegíveis. Confira medida, vida e aplicação antes de comparar. Menor custo observado não comprova superioridade.
+            </p>}
             {library && <p className="biCriteria">{r.definition}</p>}
             <div
               className="biScroll"

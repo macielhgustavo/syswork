@@ -14,8 +14,10 @@ const reasons = {
 type Basis = {
   updated: string;
   total: number;
+  matches: number;
   eligible: number;
   unpaid: number;
+  pending: number;
   amount: number;
   distance: number;
   cpk: number | null;
@@ -31,16 +33,19 @@ type Basis = {
     basis: keyof typeof reasons;
   }[];
 };
-export function BasisPanel({ pending }: { pending: number }) {
+export function BasisPanel() {
   const [page, setPage] = useState(1);
+  const [group, filter] = useState("todos");
   const { me } = useWork();
-  const { data: d, error } = useRead<Basis>("frota/cpk-basis?page=" + page);
+  const { data: d, error } = useRead<Basis>(
+    "frota/cpk-basis?page=" + page + "&group=" + group,
+  );
   if (!d)
     return <p role="status">{error || "Consultando a composição do CPK…"}</p>;
   const quality =
     !d.distance || !d.amount
       ? "Indisponível"
-      : pending || d.eligible !== d.total || d.unpaid
+      : d.pending || d.eligible !== d.total || d.unpaid
         ? "Parcial"
         : "Base completa nos registros atuais";
   return (
@@ -64,9 +69,30 @@ export function BasisPanel({ pending }: { pending: number }) {
         rateio ao veículo atual.
       </p>
       <p>
-        <a href="#/custos">Revisar decisões · {pending} pendentes</a> · Valores
-        pendentes, rejeitados e sem evidência ficam fora do numerador.
+        <a href="#/custos">Revisar decisões · {d.pending} pendentes</a> ·
+        Valores pendentes, rejeitados e sem evidência ficam fora do numerador.
       </p>
+      <div className="sigFlex">
+        <label>
+          Conferir pneus{" "}
+          <select
+            value={group}
+            onChange={(e) => {
+              setPage(1);
+              filter(e.target.value);
+            }}
+          >
+            <option value="todos">Todos ({d.total})</option>
+            <option value="incluidos">Incluídos ({d.eligible})</option>
+            <option value="sem_custo">Incluídos sem custo ({d.unpaid})</option>
+            <option value="excluidos">
+              Excluídos ({d.total - d.eligible})
+            </option>
+          </select>
+        </label>
+        <small>O filtro não altera o cálculo da filial.</small>
+      </div>
+      {!d.rows.length && <p role="status">Nenhum pneu nesta seleção.</p>}
       <div className="sigList">
         {d.rows.map((r) => (
           <a key={r.id} href={"#/pneus/" + r.id}>
@@ -76,7 +102,9 @@ export function BasisPanel({ pending }: { pending: number }) {
             </span>
             <span>
               {r.basis === "incluido"
-                ? brl(r.cost) + " / " + distance(r.km)
+                ? (r.cost ? brl(r.cost) : "Sem custo aprovado") +
+                  " / " +
+                  distance(r.km)
                 : reasons[r.basis]}
             </span>
           </a>
@@ -87,10 +115,10 @@ export function BasisPanel({ pending }: { pending: number }) {
           Anterior
         </button>
         <small aria-live="polite">
-          Página {page} de {Math.max(1, Math.ceil(d.total / 20))}
+          Página {page} de {Math.max(1, Math.ceil(d.matches / 20))}
         </small>
         <button
-          disabled={page * 20 >= d.total}
+          disabled={page * 20 >= d.matches}
           onClick={() => setPage(page + 1)}
         >
           Próxima
@@ -110,8 +138,11 @@ export function Journey({
   const { me } = useWork();
   const [life, choose] = useState(data.tire.life);
   const readings = data.inspections.filter((x) => x.life === life);
-  const latest = readings[0],
-    earliest = readings.at(-1);
+  const endpoints = data.endpoints?.filter((row) => row.life === life);
+  const earliest =
+    endpoints?.find((row) => row.boundary === "first") ?? readings.at(-1);
+  const latest =
+    endpoints?.find((row) => row.boundary === "last") ?? readings[0];
   const time = (v: string) => dateTime(v, me.timezone);
   const events = [
     ...readings.map((i) => ({
@@ -169,16 +200,25 @@ export function Journey({
         {limited ? "Histórico possivelmente parcial. " : ""}Até 20 aferições por
         data de coleta e 100 movimentações por pneu. Leituras em mm.
       </small>
-      {earliest && latest && latest !== earliest ? (
+      {earliest && latest && latest.id !== earliest.id ? (
         <div className="sigTrend">
           <p>
-            Primeira e última disponíveis
+            {endpoints?.length
+              ? "Primeira e última registradas"
+              : "Primeira e última disponíveis"}
             <br />
             <small>
               {time(earliest.observed_at ?? earliest.at)} →{" "}
               {time(latest.observed_at ?? latest.at)}
             </small>
           </p>
+          <div>
+            Pressão
+            <br />
+            <strong>
+              {earliest.pressure_psi} → {latest.pressure_psi} psi
+            </strong>
+          </div>
           {(["groove_ext", "groove_center", "groove_int"] as const).map(
             (k, i) => (
               <div key={k}>

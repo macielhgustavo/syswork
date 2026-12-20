@@ -95,10 +95,12 @@ export const fleetGroups = [
 ] as const;
 
 export default function Fleet({
+  inspect,
   section,
   id,
 }: {
   section: string;
+  inspect?:boolean;
   id?: string;
 }) {
   const { me } = useWork();
@@ -148,7 +150,7 @@ export default function Fleet({
         <Readings />
       ) : section === "pneus" ? (
         id ? (
-          <TireDetail id={id} />
+          <TireDetail id={id} inspect={inspect} />
         ) : (
           <Inventory />
         )

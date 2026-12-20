@@ -58,7 +58,7 @@ export default function Command() {
   const { me, online, reload } = useWork();
   const { data: d, error } = useRead<z.infer<typeof summary>>("frota/summary");
   const f = d?.finance;
-  const [basis,showBasis]=useState(false);
+  const [basis, showBasis] = useState(false);
   return (
     <div className="command central">
       <div className="pageHead">
@@ -92,10 +92,23 @@ export default function Command() {
           <section className="panel strip" aria-label="Resumo da filial">
             {f && (
               <div>
-                <button className="sigLink" aria-expanded={basis} onClick={()=>showBasis(!basis)}>CPK dos pneus</button>
-                <strong>{f.approved ? formatCpk(f.cpk) : "—"}</strong>
+                <button
+                  className="sigLink"
+                  aria-expanded={basis}
+                  onClick={() => showBasis(!basis)}
+                >
+                  CPK dos pneus
+                </button>
+                <strong>{f.includedCost ? formatCpk(f.cpk) : "—"}</strong>
                 <small>
-                  {f.eligible} de {d.tires} com km válidos · só custos aprovados
+                  {f.eligible} de {d.tires} com km válidos ·{" "}
+                  {f.cpk == null || !f.includedCost
+                    ? "indisponível"
+                    : f.unpaid
+                      ? f.unpaid + " sem custo aprovado"
+                      : f.pending || f.eligible < d.tires
+                        ? "parcial"
+                        : "só custos aprovados"}
                 </small>
               </div>
             )}
@@ -119,7 +132,7 @@ export default function Command() {
               <small>Montados abaixo de 1,6 mm</small>
             </div>
           </section>
-          {basis && f && <BasisPanel pending={f.pending}/>}
+          {basis && f && <BasisPanel />}
           {!d.vehicles && !d.tires && (
             <p>
               Filial sem cadastros. Acesse Veículos ou Pneus para começar com um
