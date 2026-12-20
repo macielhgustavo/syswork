@@ -8,9 +8,11 @@ export const email = z
   .email()
   .max(254)
   .transform((v) => v.toLowerCase());
+export const mfaCode = z.string().regex(/^(?:[0-9]{6}|[a-f0-9]{32})$/);
 export const login = z.strictObject({
   email,
   password: z.string().min(1).max(100),
+  factor: mfaCode.optional(),
 });
 export const invite = z.strictObject({ email, role: z.enum(roles) });
 export const redeem = z.strictObject({

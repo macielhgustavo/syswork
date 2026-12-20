@@ -155,6 +155,9 @@ endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   request: "Login",
   response: sessionResult,
 });
+endpoint("get","/identity/mfa","Consultar configuração de segundo fator",{response:obj({enabled:flag,configured:flag})});
+endpoint("post","/identity/mfa/enroll","Iniciar cadastro de autenticador e emitir códigos de recuperação; expira em 10 min",{request:obj({password:z.string().min(1).max(100)}),response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8),expiresInSeconds:z.literal(600)})});
+endpoint("post","/identity/mfa/confirm","Confirmar autenticador e revogar sessões",{request:obj({version:id,code:z.string().regex(/^\d{6}$/)}),response:ack});
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {

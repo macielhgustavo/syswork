@@ -26,6 +26,7 @@ try {
   audit();
   // These are regression checks, not permissions that are ever allowed in release.
   const scenarios = [
+    ["grant select on account_mfa to syswork_runtime","revoke select on account_mfa from syswork_runtime","sensitive_table_access"],
     ["grant update on audit to syswork_runtime","revoke update on audit from syswork_runtime","mutable_history"],
     ["alter table audit no force row level security","alter table audit force row level security","missing_force_rls"],
     ["grant execute on function console_end(text) to public","revoke execute on function console_end(text) from public","public_definer_execute"],
@@ -37,7 +38,7 @@ try {
     finally { await db.query(restore); }
   }
   audit();
-  console.log("Gate de privilégios: 4 regressões detectadas, estado final validado.");
+  console.log("Gate de privilégios: 5 regressões detectadas, estado final validado.");
 } finally {
   await db.end();
 }

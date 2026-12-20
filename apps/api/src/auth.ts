@@ -2,7 +2,8 @@ import { disposableLogin } from "./local-demo";
 import openapi from "../../../docs/openapi.json";
 import { Controller, Get, Post, Body, Req, Res, Param } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { acceptedStep, openFactor, sealFactor, newFactor, newRecoveryCodes, mfaConfigured } from "./mfa";
 import { z } from "zod";
 import * as c from "../../../packages/contracts";
 import { pool, setScope, transaction } from "../../../packages/db";
@@ -55,8 +56,20 @@ export class Auth {
       401,
       "E-mail ou senha inválidos.",
     );
+    if (input.factor) await rate("mfa/account/"+user.id, 10);
     return transaction(async (db) => {
       requireThat((await db.query("select 1 from web_login_record($1) where id=$2 and active and password=$3",[input.email,user.id,user.password])).rowCount,401,"Entre novamente.");
+      const factor = (await db.query<{version:string;secret_box:string}>(
+        "select * from web_mfa_record($1,$2)", [user.id,user.password])).rows[0];
+      if(factor){
+        requireThat(input.factor,401,"Informe o código do autenticador ou um código de recuperação.","MFA_REQUIRED");
+        const isRecovery=input.factor.length===32;
+        const step=isRecovery?null:acceptedStep(openFactor(factor.secret_box,user.id,factor.version),input.factor);
+        requireThat(isRecovery||step!==null,401,"Código inválido ou expirado.","MFA_INVALID");
+        const used=await db.query("select web_mfa_use($1,$2,$3,$4,$5) ok",[
+          user.id,user.password,factor.version,step,isRecovery?digest(input.factor):null]);
+        requireThat(used.rows[0]?.ok,401,"Código inválido, expirado ou já usado.","MFA_INVALID");
+      }
       const member = (
         await db.query(
           "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
@@ -67,12 +80,55 @@ export class Auth {
       await db.query("delete from sessions where token=$1", [sessionHash(req)]);
       await setScope(db, member);
       await db.query(
-        "insert into audit(actor,action,resource,correlation) values($1,'sessao.aberta',$2,$3)",
-        [member.actor, member.id, res.getHeader("x-request-id")],
+        "insert into audit(actor,action,resource,correlation,detail) values($1,'sessao.aberta',$2,$3,$4)",
+        [member.actor, member.id, res.getHeader("x-request-id"),JSON.stringify({factor:factor?(input.factor?.length===32?"recovery":"totp"):"none"})],
       );
-      return issueSession(db,member.id,res,req.get("x-syswork-native")==="1");
+      return issueSession(db,member.id,res,req.get("x-syswork-native")==="1",undefined,!!factor);
     });
   }
+  @Get("identity/mfa") async mfaStatus(@Req() req:Request) {
+    return scoped(req,async db=>({
+      enabled:(await db.query("select web_mfa_status($1) enabled",[sessionHash(req)])).rows[0].enabled as boolean,
+      configured:mfaConfigured(),
+    }));
+  }
+  @Post("identity/mfa/enroll") async mfaEnroll(@Req() req:Request,@Body() raw:unknown) {
+    const {password}=z.strictObject({password:z.string().min(1).max(100)}).parse(raw);
+    const token=sessionHash(req);
+    await rate("mfa/enroll/ip/"+req.ip,20);
+    await rate("mfa/enroll/session/"+token,5);
+    return scoped(req,async(db,a)=>{
+      const user=(await db.query("select password from web_actor_record()")).rows[0];
+      requireThat(user&&await verifyPassword(password,user.password),403,"Confirme sua senha.");
+      const version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
+      const result=await db.query("select web_mfa_begin($1,$2,$3,$4,$5) ok",[
+        token,user.password,version,sealFactor(secret,a.actor,version),codes.map(digest)]);
+      requireThat(result.rows[0]?.ok,409,"Autenticador já ativo ou sessão alterada.");
+      await audit(db,a,"mfa.enrollment.iniciada",a.actor);
+      return {version,secret,recoveryCodes:codes,expiresInSeconds:600};
+    });
+  }
+  @Post("identity/mfa/confirm") async mfaConfirm(
+    @Req() req:Request,@Body() raw:unknown,@Res({passthrough:true}) res:Response,
+  ) {
+    const {version,code}=z.strictObject({version:c.uuid,code:z.string().regex(/^\d{6}$/)}).parse(raw);
+    const token=sessionHash(req);
+    await rate("mfa/confirm/ip/"+req.ip,30);
+    await rate("mfa/confirm/session/"+token,10);
+    const result=await scoped(req,async(db,a)=>{
+      const pending=(await db.query<{version:string;secret_box:string}>("select * from web_mfa_pending($1)",[token])).rows[0];
+      requireThat(pending?.version===version,409,"Cadastro indisponível ou expirado. Inicie novamente.");
+      const step=acceptedStep(openFactor(pending.secret_box,a.actor,version),code);
+      requireThat(step!==null,403,"Código inválido ou expirado.","MFA_INVALID");
+      const enabled=await db.query("select web_mfa_enable($1,$2,$3) ok",[token,version,step]);
+      requireThat(enabled.rows[0]?.ok,409,"Cadastro indisponível ou expirado. Inicie novamente.");
+      await audit(db,a,"mfa.ativada",a.actor);
+      return {ok:true};
+    });
+    if(!nativeToken(req))clearCookie(res);
+    return result;
+  }
+
   @Get("me") async me(@Req() req: Request) {
     return scoped(req, async (db, a) => ({
       ...a,

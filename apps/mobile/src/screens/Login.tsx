@@ -22,6 +22,8 @@ export function LoginScreen() {
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [factor,setFactor]=useState("");
+  const [factorRequired,setFactorRequired]=useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,8 +36,11 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      await signIn(email, password);
+      await signIn(email, password, factorRequired ? factor.trim().toLowerCase():undefined);
     } catch (e) {
+      if(e instanceof ApiError && ["MFA_REQUIRED","MFA_INVALID"].includes(e.code||"")){
+        setFactorRequired(true); setFactor(""); setError(e.message); return;
+      }
       setError(
         e instanceof ApiError && e.status === 401
           ? "E-mail ou senha incorretos."
@@ -86,7 +91,7 @@ export function LoginScreen() {
             <Field
               label="E-mail"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(v)=>{setEmail(v);setFactorRequired(false);setFactor("")}}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
@@ -104,6 +109,9 @@ export function LoginScreen() {
               placeholder="Sua senha"
               onSubmitEditing={() => void submit()}
             />
+            {factorRequired && <Field label="Código do autenticador ou de recuperação"
+              value={factor} onChangeText={setFactor} autoCapitalize="none" autoCorrect={false}
+              maxLength={32} secureTextEntry placeholder="Código de segurança" />}
             {error ? <ErrorBox message={error} /> : null}
             <Button
               label={busy ? "Entrando…" : "Entrar"}
