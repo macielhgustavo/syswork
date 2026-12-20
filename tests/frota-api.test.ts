@@ -1527,9 +1527,18 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  const device=(await ok(back,"activation/devices")).find((x:any)=>!x.current)
  await ok(back,"activation/revoke","POST",{id:device.id})
  await fail(second,"me",401)
+ const discardedKey=await ok(back,"activation/key","POST",{password:auth.password})
  const key=await ok(back,"activation/key","POST",{password:auth.password})
+ await fail("","activation/recover",403,"POST",{token:discardedKey.token,password:id()})
  const reset={token:key.token,password:id()}
- await ok("","activation/recover","POST",reset)
+ await admin.query("update accounts set active=false where email=$1",[email])
+ try {
+   await fail("","activation/recover",403,"POST",reset)
+ } finally {
+   await admin.query("update accounts set active=true where email=$1",[email])
+ }
+ const attempts=await Promise.all([1,2].map(()=>request("","activation/recover","POST",reset)))
+ assert.deepEqual(attempts.map(x=>x.status).sort(),[201,403])
  await fail("","activation/recover",403,"POST",reset)
  await fail(back,"me",401)
  const log=(await ok(staff,path)).events
