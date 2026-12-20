@@ -40,9 +40,9 @@ export class Auth {
     const input = c.login.parse(raw);
     await rate("ip/" + req.ip, 90);
     await rate("email/" + input.email, 30);
-    const user = await prisma.account.findUnique({
-      where: { email: input.email },
-    });
+    const [user] = await prisma.$queryRaw<
+      {id:string;password:string;active:boolean}[]
+    >`select * from web_login_record(${input.email})`;
     const valid = await verifyPassword(
       input.password,
       user?.password || (await dummy),
@@ -56,7 +56,7 @@ export class Auth {
       "E-mail ou senha inválidos.",
     );
     return transaction(async (db) => {
-      requireThat((await db.query("select 1 from accounts where id=$1 and active and password=$2 for share",[user.id,user.password])).rowCount,401,"Entre novamente.");
+      requireThat((await db.query("select 1 from web_login_record($1) where id=$2 and active and password=$3",[input.email,user.id,user.password])).rowCount,401,"Entre novamente.");
       const member = (
         await db.query(
           "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
@@ -108,11 +108,9 @@ export class Auth {
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
-      const old = await db.query("delete from sessions where token=$1 and expires_at>clock_timestamp() returning issued",[sessionHash(req)]);
-      requireThat(old.rowCount,401,"Entre novamente.");
       const native = !!nativeToken(req);
       await audit(db, a, native && member===a.member ? "sessao.renovada" : "unidade.trocada", a.member);
-      return issueSession(db, member, res, native, old.rows[0].issued);
+      return issueSession(db, member, res, native, sessionHash(req));
     });
   }
   @Post("invitations") async invite(@Req() req: Request, @Body() raw: unknown) {
@@ -151,7 +149,7 @@ export class Auth {
       requireThat(invite, 403, "Convite inválido ou expirado.");
       let u = (
         await db.query(
-          "select id,password,active from accounts where email=$1 for share",
+          "select id,password,active from web_login_record($1)",
           [invite.email],
         )
       ).rows[0];

@@ -11,6 +11,9 @@ import {
   SunMoon,
   ShieldCheck,
 } from "lucide-react";
+import { Requests } from "./requests";
+import { Retention, type RetentionBoard } from "./retention";
+import { Inbox } from "lucide-react";
 import { Brand } from "../../../../packages/ui";
 import { api, message, ApiError } from "../../lib/model";
 import "./control.css";
@@ -59,14 +62,18 @@ type Board = {
     detail: Record<string, string>;
     result: { previous?: { status: string; plan: string } };
   })[];
+  retention: RetentionBoard;
 };
 const tabs = [
   ["Transportadoras", Building2],
   ["Planos", Layers3],
   ["Catálogo", BookOpenCheck],
   ["Auditoria", History],
+  ["Comercial", Inbox],
+  ["Retenção", ShieldCheck],
 ] as const;
 const labels: Record<string, string> = {
+  demoRead: "Consulta comercial",
   avaliacao: "Avaliação",
   ativa: "Ativa",
   suspensa: "Suspensa",
@@ -85,6 +92,12 @@ const labels: Record<string, string> = {
   moderate: "Moderação",
   publish: "Publicação",
   plan: "Versão de plano",
+  retentionNewDraft: "Rascunho de retenção",
+  retentionSaveDraft: "Rascunho de retenção atualizado",
+  retentionApprove: "Política de retenção aprovada",
+  retentionHold: "Bloqueio de retenção",
+  retentionRelease: "Bloqueio de retenção liberado",
+  retentionRun: "Execução de retenção",
 };
 const date = (v: string) =>
   new Date(v).toLocaleString("pt-BR", {
@@ -127,6 +140,7 @@ export default function Control() {
     [tab, choose] = useState(0),
     [selected, pick] = useState(""),
     [search, query] = useState(""),
+    [catalogSearch, searchCatalog] = useState(""),
     [filter, change] = useState(""),
     [order, sort] = useState(false),
     [page, go] = useState(0),
@@ -142,6 +156,9 @@ export default function Control() {
   function denied(e: unknown) {
     if (e instanceof ApiError && e.status === 401) {
       set(undefined);
+      query("");
+      searchCatalog("");
+      change("");
       reset();
     }
     fail(message(e));
@@ -173,6 +190,9 @@ export default function Control() {
           : data,
       );
       if (path.endsWith("logout")) {
+        query("");
+        searchCatalog("");
+        change("");
         set(undefined);
         pick("");
         choose(0);
@@ -406,7 +426,6 @@ export default function Control() {
               onClick={() => {
                 reset();
                 choose(i);
-                query("");
               }}
             >
               <Icon size={16} />
@@ -422,6 +441,15 @@ export default function Control() {
         </div>
         {alerts}
         <fieldset disabled={busy} key={tab}>
+          {tab === 4 && <Requests />}
+          {tab === 5 && (
+            <Retention
+              data={board.retention}
+              tenants={clients}
+              busy={busy}
+              command={(data) => command(data)}
+            />
+          )}
           {tab === 0 && (
             <>
               <div className="meter">
@@ -460,6 +488,19 @@ export default function Control() {
                       ))}
                     </select>
                   </div>
+                  <p className="consoleCount" role="status">
+                    {shown.length} de {clients.length} transportadoras
+                    {(search || filter) && (
+                      <button
+                        onClick={() => {
+                          query("");
+                          change("");
+                        }}
+                      >
+                        Limpar filtros
+                      </button>
+                    )}
+                  </p>
                   <div className="scroll">
                     <table>
                       <thead>
@@ -772,14 +813,14 @@ export default function Control() {
                   <input
                     placeholder="Buscar marca ou modelo"
                     aria-label="Buscar marca ou modelo"
-                    value={search}
-                    onChange={(e) => query(e.target.value)}
+                    value={catalogSearch}
+                    onChange={(e) => searchCatalog(e.target.value)}
                   />
                   {board.models
                     .filter((m) =>
                       m.name
                         .toLowerCase()
-                        .includes(search.trim().toLowerCase()),
+                        .includes(catalogSearch.trim().toLowerCase()),
                     )
                     .map((m) => (
                       <p key={m.id}>{m.name}</p>

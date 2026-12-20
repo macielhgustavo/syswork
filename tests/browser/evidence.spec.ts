@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { checkViewports } from "./viewport";
 import AxeBuilder from "@axe-core/playwright";
 import sharp from "sharp";
 import { mkdir } from "node:fs/promises";
@@ -53,13 +54,11 @@ test("AC-12/20: foco, contraste e foto interrompida antes da confirmação", asy
   })
     .jpeg()
     .toBuffer();
-  await page
-    .getByLabel("Adicionar foto")
-    .setInputFiles({
-      name: "foto-sintetica.jpg",
-      mimeType: "image/jpeg",
-      buffer: bytes,
-    });
+  await page.getByLabel("Adicionar foto").setInputFiles({
+    name: "foto-sintetica.jpg",
+    mimeType: "image/jpeg",
+    buffer: bytes,
+  });
   await expect.poll(() => lost).toBe(true);
   await page.waitForURL("**/#/os/**");
   const order = page.url().split("/").at(-1)!;
@@ -79,4 +78,26 @@ test("AC-12/20: foco, contraste e foto interrompida antes da confirmação", asy
     order,
   );
   expect(count).toBe(1);
+});
+
+test("Login · alternar recuperação não reaproveita senha ou chave pessoal", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const password = page.getByLabel("Senha", { exact: true });
+  await expect(password).toBeVisible();
+  await checkViewports(page, "login");
+  await page.getByLabel("E-mail").fill("tester@test.example");
+  await password.fill("valor-sintetico");
+  await page.getByRole("button", { name: "Mostrar senha" }).click();
+  await page.getByRole("button", { name: "Recuperar acesso" }).click();
+  const key = page.getByLabel("Chave pessoal");
+  await expect(key).toHaveValue("");
+  await expect(password).toHaveValue("");
+  await expect(password).toHaveAttribute("type", "password");
+  await key.fill("chave-sintetica");
+  await password.fill("outro-valor-sintetico");
+  await page.getByRole("button", { name: "Voltar ao login" }).click();
+  await expect(password).toHaveValue("");
+  await expect(page.getByLabel("E-mail")).toHaveValue("");
 });

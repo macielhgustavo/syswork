@@ -36,10 +36,11 @@ for (const name of ["icon", "adaptive-icon", "splash"]) {
       width: 1024,
       height: 1024,
       channels: 4,
-      background: name === "icon" ? "#0B1C31" : "#00000000",
+      background: "#0B1C31",
     },
   })
-    .composite([{ input: image, gravity: "centre" }])
+    // Mesma composição da marca usada em finish.css no web.
+    .composite([{ input: image, gravity: "centre", blend: "screen" }])
     .png()
     .toBuffer();
   await writeFile(path.join(root, "assets", name + ".png"), png);

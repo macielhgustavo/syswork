@@ -49,7 +49,7 @@ const VehicleStack = createNativeStackNavigator<VehicleParams>();
 type TireParams = {
   Tires: undefined;
   TireDetail: { id: string; fireNumber: string };
-  Inspection: { id: string; fireNumber: string; baseVersion?: number };
+  Inspection: { id: string; fireNumber: string; baseVersion?: number; round?: import("./src/round").Round };
 };
 const TireStack = createNativeStackNavigator<TireParams>();
 
@@ -67,7 +67,7 @@ function VehiclesTab() {
       <VehicleStack.Screen
         name="Vehicles"
         component={VehiclesScreen}
-        options={{ headerShown: false }}
+        options={{ title: "Veículos" }}
       />
       <VehicleStack.Screen
         name="VehicleDetail"
@@ -86,7 +86,7 @@ function TiresTab() {
       <TireStack.Screen
         name="Tires"
         component={TiresScreen}
-        options={{ headerShown: false }}
+        options={{ title:"Pneus" }}
       />
       <TireStack.Screen
         name="TireDetail"
@@ -174,7 +174,7 @@ function Root() {
             component={SyncScreen}
             options={{
               title: "Sincronização",
-              tabBarLabel: "Sync",
+              tabBarLabel: "Envios",
               tabBarAccessibilityLabel: "Sincronização",
               tabBarIcon: tabIcon("sync"),
               tabBarBadge: queue.length > 0 ? queue.length : undefined,

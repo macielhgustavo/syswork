@@ -1516,9 +1516,8 @@ details label {
 .commandWait {background:var(--panel);padding:24px;border-radius:12px;min-height:138px;box-shadow:0 164px var(--panel)}
 @media(max-width:850px){.commandGrid,.command .spend {grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){
- .fleet {animation:enterFleet .2s ease-out}
  .commandWait {animation:waitFleet 1s infinite alternate}
- @keyframes enterFleet {from{opacity:0;transform:translateY(4px)}}
+ @keyframes enterFleet {from{transform:translateY(4px)}}
  @keyframes waitFleet {to{opacity:.52}}
 }
 @media(prefers-reduced-motion:reduce){.commandGrid a{transition:none}}

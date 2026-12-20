@@ -1,5 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRouteFilter } from "./filters";
+import { check, contrast } from "./signature";
+import {
+  memo,
+  useCallback,
+  type RefObject,
+  useMemo,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Crosshair,
   Plus,
@@ -53,13 +63,34 @@ const modes = [
   "CPK",
   "Criticidade",
   "Movimentações",
+  "Vida",
+  "Variação",
+  "Inspeção",
 ];
+const layers: Record<string, string> = {
+  "Condição geral": "Número de fogo em cada posição",
+  Sulcos: "Menor dos três sulcos aferidos · mm",
+  Pressão: "Última pressão registrada · psi",
+  Quilometragem: "Rodagem acumulada da carcaça · km",
+  CPK: "Custos aprovados por km · todas as vidas",
+  Criticidade: "Classificação pelo menor sulco",
+  Movimentações: "Eventos registrados por pneu",
+  Vida: "Pneu novo ou número de recapagens",
+  Variação: "Amplitude transversal · mm",
+  Inspeção: "Próxima conferência sugerida",
+};
 const mm = (n: number | null) =>
   n == null ? "—" : (n / 10).toFixed(1).replace(".", ",") + " mm";
 const state = (t: Tire | null) => (t ? (t.level ?? "none") : "free");
 const metric = (t: Tire | null, m: string) => {
   if (!t) return "Livre";
   switch (m) {
+    case "Vida":
+      return t.life ? t.life + "ª recap." : "Nova";
+    case "Variação":
+      return mm(t.spread ?? null);
+    case "Inspeção":
+      return check(t)?.label ?? "Sem sinal";
     case "Sulcos":
       return mm(t.min_groove);
     case "Pressão":
@@ -67,6 +98,9 @@ const metric = (t: Tire | null, m: string) => {
     case "Quilometragem":
       return t.km_incomplete ? "Incompleta" : distance(t.km);
     case "CPK":
+      if (t.unverified) return "Revisar";
+      if (t.km_incomplete) return "Km parcial";
+      if (t.cost === 0) return "Sem aprov.";
       return t.cpk == null ? "—" : formatCpk(t.cpk);
     case "Criticidade":
       return labels[state(t)];
@@ -89,6 +123,7 @@ function History({ data, t }: { data: Detail; t: Tire }) {
     Math.min(x.groove_ext, x.groove_center, x.groove_int),
   );
   const last = rows[0];
+  const previous = rows[1];
   const reviewed = data.lives.filter((l) => l.cpk != null && l.reconciled);
   return (
     <section className="tireTrend" aria-label="Evolução de sulco por posição">
@@ -101,6 +136,13 @@ function History({ data, t }: { data: Detail; t: Tire }) {
       {rows.length > 1 && (
         <>
           <strong>Sulco mínimo · mais recente primeiro</strong>
+          <p>
+            {mm(depths[1])} → {mm(depths[0])} · {previous.pressure_psi} →{" "}
+            {last.pressure_psi} psi
+          </p>
+          {previous.position !== last.position && (
+            <small>As posições mudaram entre aferições.</small>
+          )}
           {rows.map((x, i) => (
             <div
               key={x.id}
@@ -127,9 +169,18 @@ function History({ data, t }: { data: Detail; t: Tire }) {
   );
 }
 function Reading({ t }: { t: Tire }) {
-  const { me } = useWork();
-  const { data, error } = useRead<Detail>("frota/tires/" + t.id);
-  if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
+  const [settled, show] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => show(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled ? (
+    <ReadingHistory t={t} />
+  ) : (
+    <p role="status">Consultando histórico…</p>
+  );
+}
+export function TreadSection({ data, t }: { data: Detail; t: Tire }) {
   const ins = data.inspections
     .filter((i) => i.life === t.life)
     .sort(
@@ -219,6 +270,16 @@ function Reading({ t }: { t: Tire }) {
           <p>Sem aferição nesta vida</p>
         )}
       </div>
+    </>
+  );
+}
+function ReadingHistory({ t }: { t: Tire }) {
+  const { me } = useWork();
+  const { data, error } = useRead<Detail>("frota/tires/" + t.id);
+  if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
+  return (
+    <>
+      <TreadSection data={data} t={t} />
       <History data={data} t={t} />
       <details>
         <summary>Aferições recentes · {data.inspections.length}</summary>
@@ -246,8 +307,145 @@ function Reading({ t }: { t: Tire }) {
     </>
   );
 }
+function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
+  const { me } = useWork();
+  const diff = contrast(a, b);
+  return (
+    <div className="sigCompare">
+      <div className="sigFlex">
+        <b>Referência · {a.code}</b>
+        <button onClick={close}>Encerrar comparação</button>
+      </div>
+      {a.code === b.code || !b.tire ? (
+        <p>Escolha outro pneu montado. Prefira o mesmo eixo, medida e vida.</p>
+      ) : (
+        <>
+          {diff != null && (
+            <div
+              className="groovePair"
+              aria-label="Comparativo de sulco mínimo"
+            >
+              {[a, b].map((x) => (
+                <div key={x.code}>
+                  <b>{x.code}</b>
+                  <span>
+                    <i
+                      className={state(x.tire)}
+                      style={{
+                        width:
+                          (100 * x.tire!.min_groove!) /
+                            Math.max(
+                              a.tire!.min_groove!,
+                              b.tire!.min_groove!,
+                              16,
+                            ) +
+                          "%",
+                      }}
+                    />
+                  </span>
+                  <strong>{mm(x.tire!.min_groove)}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          <table>
+            <thead>
+              <tr>
+                <th>Posição</th>
+                {[a, b].map((p) => (
+                  <th key={p.code} scope="col">
+                    {p.code}
+                    <br />
+                    <a href={"#/pneus/" + p.tire!.id}>{p.tire!.fire_number}</a>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {["Sulcos", "Variação", "Pressão", "Vida", "Quilometragem"].map(
+                (m) => (
+                  <tr
+                    key={m}
+                    className={
+                      m === "Sulcos" && diff != null && diff >= 20
+                        ? "compareFlag"
+                        : undefined
+                    }
+                  >
+                    <th scope="row">{m === "Quilometragem" ? "Rodagem" : m}</th>
+                    {[a, b].map((p) => (
+                      <td key={p.code}>{metric(p.tire, m)}</td>
+                    ))}
+                  </tr>
+                ),
+              )}
+              <tr>
+                <th scope="row">Aferição</th>
+                {[a, b].map((p) => (
+                  <td key={p.code}>
+                    {p.tire?.inspected_at ? (
+                      <time
+                        dateTime={p.tire.inspected_at}
+                        title={dateTime(p.tire.inspected_at, me.timezone)}
+                      >
+                        {new Date(p.tire.inspected_at).toLocaleString("pt-BR", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: me.timezone,
+                        })}
+                      </time>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+          {can(me.role, "inspect") && (
+            <div className="odActions">
+              {[a, b].map(
+                (s) =>
+                  s.tire &&
+                  s.tire.status !== "descartado" && (
+                    <a
+                      key={s.code}
+                      className="odInspect"
+                      href={"#/pneus/" + s.tire.id + "/aferir"}
+                    >
+                      Aferir {s.code} · {s.tire.fire_number}
+                    </a>
+                  ),
+              )}
+            </div>
+          )}
+          {diff === null ? (
+            <p>
+              Sem diferença calculada. Confira eixo, medida, vida e origem das
+              aferições nas posições atuais.
+            </p>
+          ) : (
+            <div className="sigNote">
+              <b>Diferença entre mínimos · {mm(diff)}</b>
+              <p>
+                {diff >= 20 ? "Confira os dois pneus no pátio. " : ""}As
+                leituras podem ser de datas diferentes. A diferença não
+                determina a causa do desgaste.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
   const t = p.tire;
+  const { me } = useWork();
+  const advice = t && check(t);
   return (
     <div className={"diag " + state(t)} key={p.code}>
       <div className="flex items-center justify-between">
@@ -274,7 +472,40 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
             ))}
           </div>
           <Cpk tire={t} />
-          <Reading key={t.id} t={t} />
+          {!advice && (
+            <p className="readDate">
+              {t.inspected_at
+                ? "Aferido em " + dateTime(t.inspected_at, me.timezone)
+                : "Data não registrada"}{" "}
+              ·{" "}
+              {t.inspected_position === p.code &&
+              t.vehicle &&
+              t.inspected_vehicle === t.vehicle
+                ? "Posição correspondente"
+                : "Conferir origem da leitura"}
+            </p>
+          )}
+          {advice && (
+            <div className="sigNote">
+              <b>
+                {advice.priority} · {advice.label} {t.fire_number}
+              </b>
+              <p>{advice.reason}</p>
+              <small>
+                {t.inspected_at
+                  ? dateTime(t.inspected_at, me.timezone) +
+                    " · " +
+                    (t.inspected_position ?? "sem posição")
+                  : "Sem data de aferição"}{" "}
+                · Triagem por leitura manual
+              </small>
+              {can(me.role, "inspect") && (
+                <a className="sigAction" href={"#/pneus/" + t.id + "/aferir"}>
+                  Iniciar aferição →
+                </a>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <a className="button primary" href={"#/pneus/" + t.id}>
               Abrir pneu
@@ -286,6 +517,9 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
               </button>
             )}
           </div>
+          <div className="readReserve">
+            <Reading key={t.id} t={t} />
+          </div>
         </>
       ) : (
         <p>Posição livre, sem pneu montado.</p>
@@ -293,22 +527,273 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
     </div>
   );
 }
-export function TruckMap({ data }: { data: VehicleMap }) {
+const Wheel = memo(function Wheel({
+  p,
+  i,
+  positions,
+  s,
+  dual,
+  pinned,
+  on,
+  mode,
+  zoom,
+  board,
+  reset,
+  choose,
+  tip,
+}: {
+  p: Slot;
+  i: number;
+  positions: Slot[];
+  s: { x: number; y: number };
+  dual: boolean;
+  pinned: boolean;
+  on: boolean;
+  mode: string;
+  zoom: number;
+  board: RefObject<HTMLDivElement | null>;
+  reset: () => void;
+  choose: (p: Slot) => void;
+  tip: (p?: Slot) => void;
+}) {
+  const x = s.x + TW / 2,
+    y = s.y + TH / 2,
+    left = x < CX,
+    inner = p.code.endsWith("I"),
+    X = left ? 110 : 490,
+    Y = y + (p.axle && dual ? (inner ? 26 : -26) : 0);
+  const text = metric(p.tire, mode);
+  return (
+    <g
+      className={
+        "tireGroup " +
+        state(p.tire) +
+        (on ? " on" : "") +
+        (pinned ? " pinned" : "")
+      }
+      key={p.code}
+      onClick={() => choose(p)}
+      onPointerEnter={() => tip(p)}
+      onPointerLeave={() => tip(undefined)}
+    >
+      <g
+        className="slot"
+        role="button"
+        tabIndex={0}
+        onFocus={(e) => {
+          // Não deixe o foco do teclado fora do recorte ampliado.
+          if (
+            zoom <= 1 ||
+            !board.current ||
+            !e.currentTarget.matches(":focus-visible")
+          )
+            return;
+          const frame = board.current.getBoundingClientRect();
+          const tire = e.currentTarget.getBoundingClientRect();
+          if (
+            tire.left < frame.left ||
+            tire.right > frame.right ||
+            tire.top < frame.top ||
+            tire.bottom > frame.bottom
+          )
+            reset();
+        }}
+        aria-pressed={on}
+        aria-label={`Posição ${p.code}, ${pinned ? "referência, " : ""} ${p.tire?.fire_number ?? "livre"}, ${text}`}
+        onKeyDown={(e) => {
+          if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            choose(p);
+          }
+          if (e.key.startsWith("Arrow")) {
+            e.preventDefault();
+            const dir = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1;
+            const j = (i + dir + positions.length) % positions.length;
+            board.current?.querySelectorAll<SVGGElement>(".slot")[j].focus();
+            choose(positions[j]);
+          }
+        }}
+      >
+        <title>
+          {p.code} ·{" "}
+          {p.tire
+            ? p.tire.fire_number + " · " + mm(p.tire.min_groove)
+            : "Livre"}
+        </title>
+        <g transform={`translate(${s.x} ${s.y})`}>
+          <rect
+            className="halo"
+            x={-4}
+            y={-4}
+            width={TW + 8}
+            height={TH + 8}
+            rx={10}
+          />
+          <g
+            className="rubber"
+            opacity={p.tire ? 1 : 0.2}
+            dangerouslySetInnerHTML={{ __html: tread }}
+          />
+          <path d={`M7 1H${TW - 7}`} stroke="var(--tone)" strokeWidth={3} />
+          <rect
+            width={TW}
+            height={TH}
+            rx={7}
+            fill="transparent"
+            stroke="var(--tone)"
+            strokeDasharray={p.tire ? undefined : "4 3"}
+          />
+        </g>
+      </g>
+      <path
+        pointerEvents="none"
+        d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
+        stroke="var(--tone)"
+        opacity={inner ? 0.6 : 1}
+        strokeWidth="1.2"
+        fill="none"
+      />
+      <g
+        className="leader"
+        transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
+      >
+        <rect x={-50} y={-22} rx={4} width={100} height={44} />
+        <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
+        <text x={-25} y={-4}>
+          {p.code}
+          {pinned ? " · Ref." : !p.axle ? " · Reserva" : ""}
+        </text>
+        <text
+          className="readingValue"
+          key={mode}
+
+          x={-40}
+          y={14}
+          fontSize={text.length > 11 ? 11 : 13}
+        >
+          {text}
+        </text>
+      </g>
+    </g>
+  );
+});
+const Chassis = memo(function Chassis({ drawing }: { drawing: string }) {
+  return (
+    <>
+      <defs dangerouslySetInnerHTML={{ __html: paints }} />
+      <g className="frame" dangerouslySetInnerHTML={{ __html: drawing }} />
+    </>
+  );
+});
+function AxleScan({
+  positions,
+  current,
+  choose,
+  mode,
+}: {
+  positions: Slot[];
+  current: Slot;
+  choose: (s: Slot) => void;
+  mode: string;
+}) {
+  const rows = positions.filter((s) => s.axle === current.axle);
+  const peer = rows
+    .flatMap((slot) => {
+      const delta = contrast(current, slot);
+      return delta == null ? [] : [{ slot, delta }];
+    })
+    .sort((a, b) => b.delta - a.delta)[0];
+  const max = Math.max(...rows.map((r) => r.tire?.min_groove ?? 0), 16);
+  return (
+    <section className="scan" aria-label="Diagnóstico por eixo">
+      <div>
+        <b>{current.axle ? "Eixo " + current.axle : "Reserva"}</b>
+        <small>
+          {mode} · {rows.length} posições
+        </small>
+      </div>
+      {rows.map((s) => (
+        <button
+          key={s.code}
+          aria-pressed={s === current}
+          onClick={() => choose(s)}
+        >
+          <b>{s.code}</b>
+          <span>{s.tire?.fire_number ?? "Livre"}</span>
+          <strong>{metric(s.tire, mode)}</strong>
+          {mode === "Sulcos" && s.tire?.min_groove != null && (
+            <i
+              className={state(s.tire)}
+              style={{ width: (100 * s.tire.min_groove) / max + "%" }}
+            />
+          )}
+        </button>
+      ))}
+      {peer && (
+        <p>
+          {current.code} ↔ {peer.slot.code} · diferença máxima de sulco mínimo{" "}
+          <b>{mm(peer.delta)}</b>.{" "}
+          {peer.delta >= 20 ? "Confira as leituras e a montagem." : ""}
+        </p>
+      )}
+      {!peer && (
+        <p>
+          Sem outro pneu com leitura comparável nesta posição de referência.
+        </p>
+      )}
+    </section>
+  );
+}
+export function TruckMap({
+  data,
+  focus,
+  peer,
+}: {
+  data: VehicleMap;
+  focus?: string;
+  peer?: string;
+}) {
   const { vehicle: v, positions } = data,
     { me, online } = useWork();
   const layout = v.axle_layout,
     spec = axleLayouts[layout],
-    { spots, height, ys } = arrange(layout, positions);
-  const [mode, setMode] = useState(modes[0]),
-    [code, pick] = useState(
-      positions.find((p) => p.tire?.level === "critico")?.code ??
+    { spots, height, ys } = useMemo(
+      () => arrange(layout, positions),
+      [layout, positions],
+    ),
+    drawing = useMemo(() => chassis(layout), [layout]);
+  const initial = focus
+    ? positions.find((p) => p.tire?.id === focus)
+    : undefined;
+  const second = peer ? positions.find((p) => p.tire?.id === peer) : undefined;
+  const pair = initial && second && contrast(initial, second) !== null;
+  const [savedMode, setMode] = useRouteFilter(
+      "layer-" + v.id,
+      pair ? "Sulcos" : modes[0],
+    ),
+    [code, pick] = useRouteFilter(
+      "position-" + v.id,
+      (pair ? second : initial)?.code ??
+        positions.find((p) => p.tire?.level === "critico")?.code ??
         positions[0].code,
     );
   const [expanded, expand] = useState(false),
     [zoom, scale] = useState(1),
     [pan, offset] = useState({ x: 0, y: 0 }),
     [hover, tip] = useState<Slot>(),
-    [origin, start] = useState<string>();
+    [origin, start] = useState<string>(),
+    [pinned, rememberPair] = useRouteFilter(
+      "pair-" + v.id,
+      pair ? initial?.tire?.id : "",
+    );
+  const anchor = pinned || undefined;
+  const pin = useCallback(
+    (id?: string) => rememberPair(id ?? ""),
+    [rememberPair],
+  );
+  const reference = anchor
+    ? positions.find((p) => p.tire?.id === anchor)
+    : undefined;
   const board = useRef<HTMLDivElement>(null),
     drag = useRef<{ x: number; y: number } | undefined>(undefined),
     reduce = useReducedMotion();
@@ -317,13 +802,14 @@ export function TruckMap({ data }: { data: VehicleMap }) {
   const active = from?.tire,
     target = selected.tire;
   const canMove = can(me.role, "tire_move");
-  const reset = () => {
+  const reset = useCallback(() => {
     scale(1);
     offset({ x: 0, y: 0 });
-  };
+  }, []);
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        pin(undefined);
         expand(false);
         start(undefined);
         reset();
@@ -331,14 +817,32 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, []);
-  const choose = (p: Slot) => {
-    pick(p.code);
-    tip(undefined);
-  };
+  }, [reset, pin]);
+  const choose = useCallback(
+    (p: Slot) => {
+      pick(p.code);
+      tip(undefined);
+    },
+    [pick],
+  );
+  const critical = positions.filter((p) => p.tire?.level === "critico");
+  const allowed = modes.filter(
+    (m) =>
+      m !== "CPK" ||
+      (can(me.role, "fleet_cost_view") &&
+        online &&
+        positions.some((p) => p.tire?.cpk !== undefined)),
+  );
+  const mode = allowed.includes(savedMode) ? savedMode : modes[0];
   const changeZoom = (n: number) => {
-    if (n <= 1) reset();
-    else scale(Math.min(3, n));
+    if (n <= 1) return reset();
+    const next = Math.min(3, n);
+    // Reduz o deslocamento na mesma proporção da margem disponível.
+    if (next < zoom) {
+      const ratio = (next - 1) / (zoom - 1);
+      offset(({ x, y }) => ({ x: x * ratio, y: y * ratio }));
+    }
+    scale(next);
   };
   const occupant = (t: Tire) => ({
     id: t.id,
@@ -355,28 +859,55 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     <div
       className={"instrument " + (expanded ? "expanded" : "")}
       data-skin="alloy"
+      data-layer={mode}
     >
+      {expanded && (
+        <div className="layerRail">
+          <div>
+            <small>ESTAÇÃO DE DIAGNÓSTICO</small>
+            <b>{v.plate}</b>
+            <span>{spec.label}</span>
+          </div>
+          <div role="group" aria-label="Camadas de análise">
+            {allowed.map((m, i) => (
+              <button
+                key={m}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+              >
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {m}
+              </button>
+            ))}
+          </div>
+          {critical.length > 0 && !origin && (
+            <button
+              className="criticalJump"
+              onClick={() => {
+                reset();
+                choose(
+                  critical[(critical.indexOf(selected) + 1) % critical.length],
+                );
+              }}
+            >
+              Localizar crítico · {critical.length}
+            </button>
+          )}
+        </div>
+      )}
       <div className="panel mapPlot">
         <div className="plotHead">
           <h2>
-            <ScanLine size={18} /> Mapa de eixos
+            <ScanLine size={18} /> {expanded ? mode : "Mapa de eixos"}
           </h2>
           <select
             aria-label="Modo de diagnóstico"
             value={mode}
             onChange={(e) => setMode(e.target.value)}
           >
-            {modes
-              .filter(
-                (m) =>
-                  m !== "CPK" ||
-                  (can(me.role, "fleet_cost_view") &&
-                    online &&
-                    positions.some((p) => p.tire?.cpk !== undefined)),
-              )
-              .map((m) => (
-                <option key={m}>{m}</option>
-              ))}
+            {allowed.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
           </select>
           <button
             className="icon"
@@ -427,11 +958,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             initial={reduce ? false : { opacity: 0 }}
             transition={{ duration: reduce || drag.current ? 0 : 0.2 }}
           >
-            <defs dangerouslySetInnerHTML={{ __html: paints }} />
-            <g
-              className="frame"
-              dangerouslySetInnerHTML={{ __html: chassis(layout) }}
-            />
+            <Chassis drawing={drawing} />
             {ys.map((y, i) => (
               <g
                 key={i}
@@ -449,130 +976,45 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                 </text>
               </g>
             ))}
-            {positions.map((p, i) => {
-              const s = spots.get(p.code)!,
-                x = s.x + TW / 2,
-                y = s.y + TH / 2,
-                left = x < CX,
-                inner = p.code.endsWith("I"),
-                X = left ? 110 : 490,
-                Y =
-                  y +
-                  (p.axle && spec.axles[p.axle - 1].dual
-                    ? inner
-                      ? 26
-                      : -26
-                    : 0);
-              const on = p.code === selected.code || origin === p.code,
-                text = metric(p.tire, mode);
-              return (
-                <g
-                  className={"tireGroup " + state(p.tire) + (on ? " on" : "")}
-                  key={p.code}
-                  onClick={() => choose(p)}
-                  onPointerEnter={() => tip(p)}
-                  onPointerLeave={() => tip(undefined)}
-                >
-                  <g
-                    className="slot"
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={on}
-                    aria-label={`Posição ${p.code}, ${p.tire?.fire_number ?? "livre"}, ${text}`}
-                    onKeyDown={(e) => {
-                      if (["Enter", " "].includes(e.key)) {
-                        e.preventDefault();
-                        choose(p);
-                      }
-                      if (e.key.startsWith("Arrow")) {
-                        e.preventDefault();
-                        const dir = ["ArrowRight", "ArrowDown"].includes(e.key)
-                          ? 1
-                          : -1;
-                        const j =
-                          (i + dir + positions.length) % positions.length;
-                        board.current
-                          ?.querySelectorAll<SVGGElement>(".slot")
-                          [j].focus();
-                        choose(positions[j]);
-                      }
-                    }}
-                  >
-                    <title>
-                      {p.code} ·{" "}
-                      {p.tire
-                        ? p.tire.fire_number + " · " + mm(p.tire.min_groove)
-                        : "Livre"}
-                    </title>
-                    <g transform={`translate(${s.x} ${s.y})`}>
-                      <rect
-                        className="halo"
-                        x={-4}
-                        y={-4}
-                        width={TW + 8}
-                        height={TH + 8}
-                        rx={10}
-                      />
-                      <g
-                        className="rubber"
-                        opacity={p.tire ? 1 : 0.2}
-                        dangerouslySetInnerHTML={{ __html: tread }}
-                      />
-                      <path
-                        d={`M7 1H${TW - 7}`}
-                        stroke="var(--tone)"
-                        strokeWidth={3}
-                      />
-                      <rect
-                        width={TW}
-                        height={TH}
-                        rx={7}
-                        fill="transparent"
-                        stroke="var(--tone)"
-                        strokeDasharray={p.tire ? undefined : "4 3"}
-                      />
-                    </g>
-                  </g>
-                  <path
-                    pointerEvents="none"
-                    d={`M${x + (left ? -18 : 18)} ${Y} H${X}`}
-                    stroke="var(--tone)"
-                    opacity={inner ? 0.6 : 1}
-                    strokeWidth="1.2"
-                    fill="none"
-                  />
-                  <g
-                    className="leader"
-                    transform={`translate(${left ? X - 49 : X + 49} ${Y})`}
-                  >
-                    <rect x={-50} y={-22} rx={4} width={100} height={44} />
-                    <circle cx={-36} cy={-8} r={4} fill="var(--tone)" />
-                    <text x={-25} y={-4}>
-                      {p.code}
-                      {!p.axle ? " · Reserva" : ""}
-                    </text>
-                    <motion.text
-                      key={mode}
-                      initial={reduce ? false : { opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      x={-40}
-                      y={14}
-                      fontSize={text.length > 11 ? 11 : 13}
-                    >
-                      {text}
-                    </motion.text>
-                  </g>
-                </g>
-              );
-            })}
+            {positions.map((p, i) => (
+              <Wheel
+                key={p.code}
+                p={p}
+                i={i}
+                positions={positions}
+                s={spots.get(p.code)!}
+                dual={!!p.axle && spec.axles[p.axle - 1].dual}
+                pinned={reference === p}
+                on={p === selected || origin === p.code || reference === p}
+                mode={mode}
+                zoom={zoom}
+                board={board}
+                reset={reset}
+                choose={choose}
+                tip={tip}
+              />
+            ))}
             {a && from && from !== selected && (
               <g pointerEvents="none">
+                <defs>
+                  <marker
+                    id="moveHead"
+                    orient="auto"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                  >
+                    <path d="M0 0L8 4L0 8Z" fill="var(--primary)" />
+                  </marker>
+                </defs>
                 <path
                   d={`M${point(from.code).join(" ")} Q300 ${Math.min(a.y, b.y) - 55} ${point(code).join(" ")}`}
                   fill="none"
                   stroke="var(--primary)"
                   strokeWidth={2.6}
                   strokeDasharray="7 5"
+                  markerEnd="url(#moveHead)"
                   className="routeLine"
                 />
                 {target && (
@@ -583,6 +1025,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     fill="none"
                     strokeWidth="2"
                     strokeDasharray="5 5"
+                    markerEnd="url(#moveHead)"
                     className="routeLine"
                   />
                 )}
@@ -649,6 +1092,9 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             </div>
           )}
         </div>
+        <div className="layerRead" aria-live="polite">
+          <b>{v.plate}</b> <span key={mode}>{layers[mode]}</span>
+        </div>
         <div className="pickSummary">
           <select
             aria-label={
@@ -668,7 +1114,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
               </option>
             ))}
           </select>{" "}
-          {origin ? "Destino do rodízio" : metric(target, "Sulcos")}{" "}
+          {origin
+            ? "Destino do rodízio"
+            : reference
+              ? "Ref. " + reference.code
+              : metric(target, "Sulcos")}{" "}
           <button
             onClick={() =>
               document
@@ -678,6 +1128,42 @@ export function TruckMap({ data }: { data: VehicleMap }) {
           >
             Detalhes ↓
           </button>
+        </div>
+        <div className="axleTrack" role="group" aria-label="Localizar no eixo">
+          {Array.from(new Set(positions.map((p) => p.axle))).map((axle) => (
+            <div key={axle}>
+              <small>{axle ? "Eixo " + axle : "Reserva"}</small>
+              <div>
+                {positions
+                  .filter((p) => p.axle === axle)
+                  .map((p) => (
+                    <button
+                      key={p.code}
+                      type="button"
+                      aria-pressed={p === selected}
+                      data-state={state(p.tire)}
+                      title={p.code + " · " + metric(p.tire, mode)}
+                      aria-label={
+                        "Localizar " + p.code + " · " + metric(p.tire, mode)
+                      }
+                      onClick={() => {
+                        reset();
+                        choose(p);
+                      }}
+                    >
+                      {p.code}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="sigLegend">
+          {mode === "Variação"
+            ? "Maior menos menor sulco da mesma leitura. A partir de 2 mm, confira a medição."
+            : mode === "Inspeção"
+              ? "Triagem pelo sulco da vida atual. Sem sinal não equivale a liberação."
+              : "Cores por sulco mínimo · crítico abaixo de 1,6 mm"}
         </div>
         <div className="keyRow">
           {Object.entries(labels).map(([key, l]) => (
@@ -689,8 +1175,34 @@ export function TruckMap({ data }: { data: VehicleMap }) {
         </div>
       </div>
       <div className="desk">
+        {focus && (!initial || (peer && !pair)) && (
+          <p role="status">
+            A composição ou as leituras mudaram. Selecione as posições atuais
+            para comparar.
+          </p>
+        )}
         <section className="panel" id="slotDetail" aria-live="polite">
-          <h2>Pneu selecionado</h2>
+          <div className="sigFlex">
+            <h2>{reference ? "Comparação" : "Pneu selecionado"}</h2>
+            {!active && !reference && target && (
+              <button
+                onClick={() => {
+                  pin(target.id);
+                  const item =
+                    board.current?.querySelectorAll<SVGGElement>(".slot")[
+                      positions.indexOf(selected)
+                    ];
+                  item?.focus({ preventScroll: true });
+                  board.current?.scrollIntoView({
+                    block: "nearest",
+                    behavior: reduce ? "instant" : "smooth",
+                  });
+                }}
+              >
+                Comparar
+              </button>
+            )}
+          </div>
           {active && from ? (
             <>
               <div className="flex justify-between items-center">
@@ -735,12 +1247,27 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                         };
                   }}
                 >
-                  <div className="preview">
+                  <div className="preview" key={code}>
+                    <div className="swapRoute" aria-hidden="true">
+                      <b>{origin}</b>
+                      <span>{target ? "⇄" : "→"}</span>
+                      <b>{code}</b>
+                    </div>
                     {active.fire_number} · {origin} → {code}
                     <br />
                     {target
                       ? target.fire_number + " · " + code + " → " + origin
                       : "Destino livre"}
+                    <p>
+                      {!selected.axle && !from.axle
+                        ? "Os dois estepes continuam sem acumular km."
+                        : selected.axle === 0
+                          ? "Na reserva, o pneu deixa de acumular km."
+                          : from.axle === 0
+                            ? "Ao sair da reserva, o pneu passa a acumular km."
+                            : "O hodômetro fecha os trechos anteriores e inicia os novos."}{" "}
+                      Nada será gravado até confirmar.
+                    </p>
                   </div>
                   <Km
                     initial={v.odometer_km ?? undefined}
@@ -748,6 +1275,37 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                   />
                 </Action>
               )}
+            </>
+          ) : reference ? (
+            <>
+              {positions.some((p) => contrast(reference, p) != null) && (
+                <div
+                  className="peerPick"
+                  role="group"
+                  aria-label="Pneus comparáveis no eixo"
+                >
+                  <small>Mesmo eixo, medida e vida</small>
+                  {positions
+                    .filter((p) => contrast(reference, p) != null)
+                    .map((p) => (
+                      <button
+                        key={p.code}
+                        aria-pressed={p === selected}
+                        onClick={() => {
+                          reset();
+                          choose(p);
+                        }}
+                      >
+                        {p.code} · {mm(p.tire!.min_groove)}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <Compare
+                a={reference}
+                b={selected}
+                close={() => pin(undefined)}
+              />
             </>
           ) : (
             <Diagnostic
@@ -760,6 +1318,17 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             />
           )}
         </section>
+        {expanded && !active && !reference && (
+          <AxleScan
+            positions={positions}
+            current={selected}
+            mode={mode}
+            choose={(p) => {
+              reset();
+              choose(p);
+            }}
+          />
+        )}
         <section className="panel">
           <h2>Hodômetro · {distance(v.odometer_km)}</h2>
           {canMove && (

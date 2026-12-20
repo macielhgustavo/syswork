@@ -355,3 +355,80 @@ test("publicação atômica: erro mantém lote anterior e réplica recupera apó
  data.set("syswork.queue.a."+data.get("syswork.queue.a"),"{");
  assert.deepEqual((await make().loadQueue("a")).map(i=>i.km),[100,106]);
 });
+
+test("o rascunho só é baixado no commit que publica a coleta",async()=>{
+ const {data,store,make}=fixture();
+ const key="syswork.draft.escala-a";
+ data.set(key,"pendente");
+ let failed=true;
+ const q=createOutbox({...store,async commit(rows:[string,string][]){
+ assert.deepEqual(rows.at(-1),[key,"null"]);
+ if(failed)throw Error("rollback");
+ for(const [k,v] of rows)data.set(k,v);
+ }},randomUUID,ack);
+ await assert.rejects(q.enqueue("a",km,key),/rollback/);
+ assert.equal(data.get(key),"pendente");
+ assert.equal((await make().loadQueue("a")).length,0);
+ failed=false;
+ await q.enqueue("a",km,key);
+ assert.equal(data.get(key),"null");
+ assert.equal((await make().loadQueue("a")).length,1);
+});
+
+test("fila sem ponteiro: qualquer fragmento impede sobrescrita e envio", async () => {
+  for (const suffix of [".0", ".1", ".0.copy", ".1.copy"]) {
+    const { make, data } = fixture();
+    const q = make();
+    await q.enqueue("a", km);
+    await q.enqueue("a", { ...km, km: 200 });
+    const fragment = "syswork.queue.a" + suffix;
+    for (const key of data.keys()) if (key !== fragment) data.delete(key);
+    const before = new Map(data);
+    await assert.rejects(q.flushQueue("a"), /Ponteiro/);
+    await assert.rejects(q.enqueue("a", km), /Ponteiro/);
+    assert.deepEqual(data, before);
+  }
+});
+
+test("fila: recibo de conflito sem UUID preserva a leitura para nova tentativa", async () => {
+  const { make } = fixture();
+  const q = make(async () => ({ id: "?", state: "conflito" }));
+  const [first] = await q.enqueue("a", km);
+  const result = await q.flushQueue("a");
+  assert.equal(result.conflicts, 0);
+  assert.equal(result.remaining[0].lastError, "Confirmação inválida.");
+  const retry = make(async (_, body) => {
+    assert.equal(body.mutationId, first.mutationId);
+    return ack();
+  });
+  assert.equal((await retry.flushQueue("a")).sent, 1);
+});
+
+test("migração: lote antigo não substitui a réplica atual quando falta o original", async () => {
+  const old = fixture();
+  await old.make().enqueue("a", km);
+  const current = fixture();
+  const boot = () => createOutbox(
+    { ...current.store, getLegacyItem: old.store.getItem },
+    randomUUID,
+    ack,
+  );
+  const q = boot();
+  assert.equal((await q.loadQueue("a")).length, 1);
+  await q.enqueue("a", { ...km, km: 200 });
+  await q.enqueue("a", { ...km, km: 300 });
+  const key = "syswork.queue.a";
+  current.data.delete(key + ".0");
+  assert.deepEqual((await boot().loadQueue("a")).map((i) => i.km), [100, 200, 300]);
+  current.data.delete(key);
+  await assert.rejects(boot().loadQueue("a"), /Ponteiro/);
+});
+
+import { roundSteps } from "../apps/mobile/src/round";
+test("ronda mantém versão e ordem sem repetir pendências, estepes ou posições inconsistentes", () => {
+  const slot=(code:string)=>({code,axle:1,tire:{position:code,id:code,fire_number:"TX-"+code,version:3,status:"montado"}});
+  const steps=roundSteps([slot("1E"),slot("1D"),slot("1D"),{...slot("E1"),kind:"estepe"},
+    {...slot("2D"),code:"2E"},{code:"3D"},slot("3E")],
+    [{target:"1E",kind:"afericao"},{target:"3E",kind:"km"}]);
+  assert.deepEqual(steps.map(x=>[x.code,x.baseVersion]),[["1D",3],["3E",3]]);
+});

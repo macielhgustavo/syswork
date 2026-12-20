@@ -110,7 +110,7 @@ export class Photos {
       requireThat(
         (
           await db.query(
-            "select id from attachments where id=$1 and order_id=$2",
+            "select id from attachments where id=$1 and order_id=$2 and redacted_at is null and octet_length(bytes)>0",
             [photo, id],
           )
         ).rowCount,
@@ -161,12 +161,12 @@ export class Photos {
       );
       const p = (
         await db.query(
-          "select bytes from attachments where id=$1 and order_id=$2",
+          "select bytes from attachments where id=$1 and order_id=$2 and redacted_at is null and octet_length(bytes)>0",
           [photo, id],
         )
       ).rows[0];
       requireThat(p, 404, "Foto não encontrada.");
-      return p.bytes;
+      return p.bytes as Buffer;
     });
     res.type("image/jpeg").send(bytes);
   }
