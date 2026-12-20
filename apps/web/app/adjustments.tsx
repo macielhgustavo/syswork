@@ -47,7 +47,12 @@ function Summary({ item }: { item: Impact }) {
         {item.label} · {amount(item, item.original)} →{" "}
         {amount(item, item.proposed)}
       </strong>
-      {item.historical && <p>Marca intermediária: mantém o hodômetro atual e a distância dos segmentos.</p>}
+      {item.historical && (
+        <p>
+          Marca intermediária: mantém o hodômetro atual e a distância dos
+          segmentos.
+        </p>
+      )}
       {item.effects.map((e) => (
         <p key={e.fire}>
           {e.fire} · Vida {e.life} · {distance(e.distance)} →{" "}
@@ -103,66 +108,79 @@ export function Adjustments() {
         {data.rows.filter((r) => r.accepted === null).length} pendentes
       </summary>
       <p>
-        Demonstração · Mês atual, vidas abertas e leituras manuais. Outra
-        pessoa deve conferir: gestor para km, financeiro para custos.
+        Demonstração · Mês atual, vidas abertas e leituras manuais. Outra pessoa
+        deve conferir: gestor para km, financeiro para custos.
       </p>
       {problem && <p role="alert">{problem}</p>}
-      <form
-        className="formPanel"
-        onChange={() => setDraft(undefined)}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!option || busy) return;
-          const form = new FormData(e.currentTarget);
-          const proposed = Math.round(
-            Number(form.get("value")) * (option.kind === "km" ? 1 : 100),
-          );
-          void send(
-            path + "/preview",
-            { target, kind: option.kind, proposed, reason: form.get("reason") },
-            true,
-          );
-        }}
-      >
-        <label>
-          Registro original
-          <select
-            required
-            disabled={busy}
-            value={target}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">Selecione uma placa ou pneu</option>
-            {data.options.map((o) => (
-              <option key={o.target} value={o.target}>
-                {o.label} · {amount(o, o.original)} · {dateTime(o.stamp,me.timezone)} · {o.target.slice(0, 8)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {option && (
-          <fieldset key={target} disabled={busy} className="formPanel">
-            <label>
-              {option.kind === "km"
-                ? "Hodômetro corrigido (km)"
-                : "Valor corrigido (R$)"}
-              <input
-                name="value"
-                type="number"
-                min={option.kind === "km" ? 0 : 0.01}
-                step={option.kind === "km" ? 1 : 0.01}
-                required
-              />
-            </label>
-            <label>
-              Motivo da proposta
-              <input name="reason" required minLength={8} maxLength={300} />
-            </label>
-            <button>Simular impacto</button>
-          </fieldset>
-        )}
-      </form>
-      {draft && (
+      {!data.options.length ? (
+        <p>
+          Nenhum registro elegível nesta filial. Registre uma leitura manual em{" "}
+          <a href="#/veiculos">Veículos</a> ou confira um custo aprovado do mês.
+        </p>
+      ) : (
+        <form
+          className="formPanel"
+          onChange={() => setDraft(undefined)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!option || busy) return;
+            const form = new FormData(e.currentTarget);
+            const proposed = Math.round(
+              Number(form.get("value")) * (option.kind === "km" ? 1 : 100),
+            );
+            void send(
+              path + "/preview",
+              {
+                target,
+                kind: option.kind,
+                proposed,
+                reason: form.get("reason"),
+              },
+              true,
+            );
+          }}
+        >
+          <label>
+            Registro original
+            <select
+              required
+              disabled={busy}
+              value={target}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">Selecione uma placa ou pneu</option>
+              {data.options.map((o) => (
+                <option key={o.target} value={o.target}>
+                  {o.label} · {amount(o, o.original)} ·{" "}
+                  {dateTime(o.stamp, me.timezone)} · {o.target.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {option && (
+            <fieldset key={target} disabled={busy} className="formPanel">
+              <label>
+                {option.kind === "km"
+                  ? "Hodômetro corrigido (km)"
+                  : "Valor corrigido (R$)"}
+                <input
+                  name="value"
+                  type="number"
+                  min={option.kind === "km" ? 0 : 0.01}
+                  step={option.kind === "km" ? 1 : 0.01}
+                  required
+                />
+              </label>
+              <label>
+                Motivo da proposta
+                <input name="reason" required minLength={8} maxLength={300} />
+              </label>
+              <button>Simular impacto</button>
+            </fieldset>
+          )}
+        </form>
+      )}
+      {draft && option && (
         <>
           <Summary item={draft.impact} />
           <button

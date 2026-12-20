@@ -144,7 +144,12 @@ export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
     };
   });
   requireThat(km || effects.length === 1, 409, "Vida indisponível.");
-  const impact = { ...item, stamp:item.stamp.toISOString(), proposed: p.proposed, effects };
+  const impact = {
+    ...item,
+    stamp: item.stamp.toISOString(),
+    proposed: p.proposed,
+    effects,
+  };
   return {
     impact,
     preview: createHash("sha256")
@@ -168,6 +173,22 @@ export function propose(db: Db, a: Actor, p: z.infer<typeof adjustmentSubmit>) {
       [p.target],
     );
     requireThat(!pending.rowCount, 409, "Já existe uma proposta pendente.");
+    const reviewer = await db.query(
+      `select 1 from memberships m join accounts u on u.id=m.actor
+       where m.tenant=$1 and m.branch=$2 and m.active and u.active
+         and m.actor<>$3 and m.role=$4 limit 1`,
+      [
+        a.tenant,
+        a.branch,
+        a.actor,
+        p.kind === "km" ? "gestor_frota" : "financeiro",
+      ],
+    );
+    requireThat(
+      reviewer.rowCount,
+      409,
+      "Não há outra pessoa habilitada para conferir. Peça a outro perfil para propor a correção.",
+    );
     const { id } = (
       await db.query(
         `insert into fleet_adjustments(reading,decision,original,proposed,reason,impact)

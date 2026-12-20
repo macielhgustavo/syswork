@@ -961,6 +961,8 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   await ok(tireman,`frota/vehicles/${v.id}/odometer`,"POST",{mutationId:id(),km:101000});
   await fail(tireman,path,403);
   const options=(await ok(manager,path)).options;
+  const older=options.find((x:any)=>x.label==="AJU1B09" && x.original===100300);
+  await fail(manager,path+"/preview",409,"POST",{kind:"km",target:older.target,proposed:102000,reason:"Ultrapassa a próxima leitura"});
   const propose=async(label:string,proposed:number,who:string,historical=false)=>{
     const row=options.find((x:any)=>x.label===label && x.historical===historical);
     assert.ok(row,label);
@@ -989,6 +991,17 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
   assert.equal((await detail(t.id)).movements.find((x:any)=>x.id===m.id).cost_cents,12000);
   assert.equal((await ok(manager,path)).rows.find((x:any)=>x.impact.label==="AJUSTE-09").original,10000);
+  const fresh=await ok(manager,"frota/vehicles","POST",newVehicle("AJU1B10"));
+  const target=(await ok(manager,path)).options.find((x:any)=>x.label==="AJU1B10").target;
+  const input={kind:"km",target,proposed:100100,reason:"Correção na leitura inicial"};
+  const simulation=await ok(manager,path+"/preview","POST",input);
+  await fail(manager,path,409,"POST",{...input,mutationId:id(),preview:simulation.preview});
+  const proposal=await ok(owner,path,"POST",{...input,mutationId:id(),preview:simulation.preview});
+  await ok(tireman,`frota/vehicles/${fresh.id}/odometer`,"POST",{mutationId:id(),km:100200});
+  await fail(owner,path,409,"POST",{...input,mutationId:id(),preview:simulation.preview});
+  await fail(manager,`${path}/${proposal.id}/review`,409,"POST",{...check,mutationId:id()});
+  await ok(manager,`${path}/${proposal.id}/review`,"POST",{...check,accepted:false,mutationId:id()});
+  assert.equal((await ok(manager,"frota/vehicles/"+fresh.id)).vehicle.odometer_km,100200);
 });
 
 test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {
@@ -1007,6 +1020,7 @@ test("F1.2: estorno de decisão devolve o custo à pendência e preserva o hist�
     mutationId: id(), decision: "aprovado", note: "Nota inicial conferida",
   });
   const path = "frota/costs/" + acquisition.id + "/reversal";
+  assert.ok(!(await ok(manager,"frota/adjustments")).options.some((x:any)=>x.label==="ESTORNO-1"));
   const decisionPath = "frota/costs/" + acquisition.id + "/decision";
   const shares = async (report: string) =>
     (await ok(manager, "frota/intelligence?report=" + report + period4())).rows
