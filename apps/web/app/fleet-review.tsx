@@ -76,6 +76,16 @@ export function Costs({ tire }: { tire?: string }) {
           )}{" "}
           pendentes na seleção
         </span>
+        {(query || order) && (
+          <button
+            onClick={() => {
+              search("");
+              sort("");
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
         <input
           type="search"
           aria-label="Buscar custo"

@@ -657,3 +657,169 @@
     grid-row: 2;
   }
 }
+.shell .passport .sectionCut {
+  background: #102e4c;
+  color: #fff;
+  --tone: #ff9e95;
+  --bg: #102e4c;
+}
+.shell .passport .sectionCut.ok {
+  --tone: #66dfcc;
+}
+.shell .passport .sectionCut.atencao {
+  --tone: #ffd077;
+}
+.sectionCut .rubberCut {
+  width: min(100%, 390px);
+}
+.passport .sectionCut {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.runShare:has(i:only-child) {
+  display: none;
+}
+.shell .instrument .readReserve {
+  margin-top: 15px;
+}
+.layerRail:has(button:focus-visible) {
+  outline-offset: -1px;
+}
+.shell .instrument .scan button {
+  color: var(--text);
+}
+.shell .instrument .scan button[aria-pressed="true"] {
+  color: var(--primary);
+}
+.swDialog:has(.quickTools) {
+  width: min(620px, 94vw);
+  top: 8%;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 14px 65px #081e3a38;
+}
+.swDialog .quickTools a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.quickTools a b {
+  font-weight: 560;
+  flex: 1;
+}
+.quickTools a > svg {
+  flex-shrink: 0;
+}
+.keyManual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 9px 6px 0;
+}
+.shell .content form :is(input, textarea, select):user-invalid {
+  border-color: var(--critical);
+  box-shadow: inset 3px 0 var(--critical);
+}
+.shell .content label:focus-within {
+  color: var(--primary);
+}
+.shell .content .formPanel form :is(input, select, textarea) {
+  border-radius: 6px;
+}
+.shell .content form :is(button[type="submit"], .primary) {
+  min-height: 41px;
+}
+.shell .content :is(button, a):active {
+  transition-duration: 0s;
+}
+.shell .content .sortBar button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--primary);
+  box-shadow: inset 0 -2px var(--primary);
+}
+.shell .content .tireRow {
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+}
+.shell .content .tireRow:focus-visible,
+.shell .content .tireRow:hover {
+  box-shadow: inset 3px 0 var(--primary);
+  background: var(--inset);
+}
+.shell .content .tireRow .tireLevel {
+  background: none;
+  justify-self: start;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 620;
+  color: var(--muted);
+}
+.shell .content .tireRow .tireLevel:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.shell .content .tireRow .ok {
+  color: var(--signal);
+}
+.shell .content .tireRow .critico {
+  color: var(--critical);
+}
+.shell .content .tireRow .atencao {
+  color: var(--warning);
+}
+.shell .biScroll:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.shell .biScroll th:first-child,
+.shell .biScroll td:first-child {
+  box-shadow: 1px 0 var(--line);
+}
+.shell .biScroll tr:focus-within td {
+  background: var(--soft);
+}
+.shell .content .commandWait:before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 56px;
+  background: var(--inset);
+  border-left: 4px solid var(--edge);
+  margin-bottom: 16px;
+}
+@media (max-width: 560px) {
+  .swDialog:has(.quickTools) {
+    top: 3%;
+    padding: 14px;
+    max-height: 94dvh;
+  }
+  .swDialog .quickTools a {
+    font-size: 13px;
+    gap: 7px;
+    padding: 8px;
+  }
+  .quickTools small {
+    font-size: 11px;
+  }
+  .keyManual {
+    font-size: 11px;
+  }
+}

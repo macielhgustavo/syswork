@@ -488,9 +488,6 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
               )}
             </div>
           )}
-          <div className="readReserve">
-            <Reading key={t.id} t={t} />
-          </div>
           <div className="flex flex-wrap gap-2">
             <a className="button primary" href={"#/pneus/" + t.id}>
               Abrir pneu
@@ -501,6 +498,9 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
                 Rodízio
               </button>
             )}
+          </div>
+          <div className="readReserve">
+            <Reading key={t.id} t={t} />
           </div>
         </>
       ) : (
