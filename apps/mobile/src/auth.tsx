@@ -29,7 +29,7 @@ type AuthState = {
   queueError: boolean;
   syncing: boolean;
   lastSyncNote: string | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, factor?:string) => Promise<void>;
   signOut: () => Promise<void>;
   switchUnit: (member: string) => Promise<void>;
   refreshQueue: () => Promise<void>;
@@ -183,9 +183,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [activate, reset, syncNow, transition]);
 
-  const signIn = (email: string, password: string) =>
+  const signIn = (email: string, password: string, factor?:string) =>
     transition(async () => {
-      await activate(await api.login(email, password));
+      await activate(await api.login(email, password,factor));
       void syncNow();
     });
   const signOut = () =>

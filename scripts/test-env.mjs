@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
 import { existsSync } from "node:fs";
@@ -35,6 +35,7 @@ const env = {
   DATABASE_URL: address(process.env.DATABASE_URL),
   APP_MODE: "demo",
   DEMO_PASSWORD: randomUUID(),
+  SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
   API_PORT: String(apiPort),
@@ -151,6 +152,7 @@ try {
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
       "tests/mobile.test.ts",
+      "tests/mfa.test.ts",
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);

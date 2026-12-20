@@ -23,6 +23,56 @@ type Info = {
   overview: { vehicles: number; people: number; tires: number; depth: number };
   grants: { id: string; expires_at: string; reason: string }[];
 };
+type FactorSetup = { version:string;secret:string;recoveryCodes:string[];expiresInSeconds:number };
+function SecondFactor({member}:{member:string}) {
+  const [status,setStatus]=useState<{enabled:boolean;configured:boolean}>();
+  const [setup,setSetup]=useState<FactorSetup>();
+  const [saved,setSaved]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    api<{enabled:boolean;configured:boolean}>("identity/mfa","GET",undefined,member)
+      .then(v=>{if(active)setStatus(v)}).catch(e=>{if(active)setError(message(e))});
+    return ()=>{active=false};
+  },[member]);
+  return <section className="panel">
+    <h2>Autenticação em duas etapas</h2>
+    {error && <p role="alert">{error}</p>}
+    {!status ? <p>Consultando proteção da conta…</p> : status.enabled ?
+      <p>Autenticador ativo em todas as suas unidades. Use um código ao entrar na web ou no aplicativo.</p> :
+      !status.configured ? <p>Cadastro indisponível neste ambiente. Contate a equipe responsável.</p> :
+      setup ? <>
+        <p>No aplicativo autenticador, adicione uma conta Syswork com a chave abaixo (TOTP, 6 dígitos, 30 segundos). Não compartilhe esta chave.</p>
+        <label>Chave do autenticador<input value={setup.secret} readOnly onFocus={e=>e.target.select()}/></label>
+        <h3>Códigos de recuperação (uso único)</h3>
+        <p>Salve todos em um gerenciador de senhas. Eles não serão exibidos novamente. O cadastro expira em 10 minutos.</p>
+        <textarea aria-label="Códigos de recuperação" rows={8} readOnly value={setup.recoveryCodes.join("\n")} onFocus={e=>e.target.select()} />
+        <form className="biFilters" onSubmit={async e=>{
+          e.preventDefault(); if(!saved||busy)return; const form=e.currentTarget; setBusy(true);setError("");
+          try{
+            await api("identity/mfa/confirm","POST",{version:setup.version,code:new FormData(form).get("code")},member);
+            setSetup(undefined);window.location.reload();
+          }catch(err){setError(message(err))}finally{setBusy(false)}
+        }}>
+          <label><input type="checkbox" checked={saved} onChange={e=>setSaved(e.target.checked)}/> Guardei os códigos de recuperação</label>
+          <label>Código atual do autenticador<input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"/></label>
+          <button disabled={!saved||busy}>Ativar e encerrar todas as sessões</button>
+          <button type="button" disabled={busy} onClick={()=>{setSetup(undefined);setSaved(false)}}>Recomeçar cadastro</button>
+        </form>
+      </> : <form className="biFilters" onSubmit={async e=>{
+        e.preventDefault();if(busy)return; const form=e.currentTarget;setBusy(true);setError("");
+        try{
+          const result=await api<FactorSetup>("identity/mfa/enroll","POST",{password:new FormData(form).get("password")},member);
+          form.reset();setSaved(false);setSetup(result);
+        }catch(err){setError(message(err))}finally{setBusy(false)}
+      }}>
+        <p>Confirme a senha para cadastrar um autenticador. Depois da ativação, todas as sessões anteriores serão encerradas.</p>
+        <label>Senha atual<input type="password" name="password" required autoComplete="current-password" /></label>
+        <button disabled={busy}>Configurar autenticador</button>
+      </form>}
+  </section>;
+}
 export function Security() {
   const { me } = useWork();
   const [devices, show] = useState<Device[]>(),
@@ -43,6 +93,7 @@ export function Security() {
   return (
     <div className="bi">
       <h1>Minha segurança</h1>
+      <SecondFactor key={me.member} member={me.member}/>
       {error && <p role="alert">{error}</p>}
       <section className="panel">
         <h2>Sessões abertas</h2>

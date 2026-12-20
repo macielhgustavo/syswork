@@ -100,6 +100,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
   }
@@ -164,7 +165,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
           : res.status === 403
             ? "Seu perfil não tem permissão para esta ação."
             : `Erro ${res.status} ao falar com o servidor.`;
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, data && typeof data === "object" && "code" in data ? String(data.code) : undefined);
   }
   return data as T;
 }
@@ -232,7 +233,7 @@ async function cached<T>(path: string): Promise<T> {
 }
 async function exchange(
   path: "/login" | "/switch",
-  body: { member?: string; email?: string; password?: string },
+  body: { member?: string; email?: string; password?: string; factor?: string },
 ) {
   const result = await request<{ accessToken?: string }>(path, {
     method: "POST",
@@ -279,9 +280,9 @@ export const api = {
     }),
   operations: () => cached<Operations>("/frota/operations"),
   summary: () => request<z.infer<typeof summary>>("/frota/summary"),
-  async login(email: string, password: string): Promise<Me> {
+  async login(email: string, password: string, factor?:string): Promise<Me> {
     await forget();
-    return exchange("/login", { email: email.trim(), password });
+    return exchange("/login", { email: email.trim(), password, ...(factor?{factor}: {}) });
   },
   me: () => request<Me>("/me"),
   async switchMember(member: string): Promise<Me> {

@@ -4,7 +4,7 @@ import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
 import { Brand } from "../../../packages/ui";
-import { api, message } from "../lib/model";
+import { api, message, ApiError } from "../lib/model";
 export default function Login({
   done,
   notice,
@@ -15,7 +15,8 @@ export default function Login({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [recover, recovery] = useState(false),
-    [show, setShow] = useState(false);
+    [show, setShow] = useState(false),
+    [factorRequired, setFactorRequired] = useState(false);
   const { spots } = arrange("cavalo_6x4", positionsOf("cavalo_6x4", 0));
   const invite =
     typeof location !== "undefined" && location.hash.startsWith("#/convite?")
@@ -75,10 +76,12 @@ export default function Login({
                   await api("login", "POST", {
                     email: f.get("email"),
                     password: f.get("password"),
+                    ...(factorRequired ? {factor:String(f.get("factor")||"").trim().toLowerCase()} : {}),
                   });
                   done();
                 }
               } catch (e) {
+                if(e instanceof ApiError && ["MFA_REQUIRED","MFA_INVALID"].includes(e.code)) setFactorRequired(true);
                 setError(message(e));
               } finally {
                 setBusy(false);
@@ -105,6 +108,7 @@ export default function Login({
                 E-mail
                 <input
                   name="email"
+                  onChange={()=>setFactorRequired(false)}
                   type="email"
                   autoComplete="username"
                   placeholder="nome@empresa.com.br"
@@ -134,6 +138,14 @@ export default function Login({
                 </button>
               </div>
             </label>
+            {!recover && !invite && factorRequired && (
+              <label>
+                Código do autenticador ou de recuperação
+                <input name="factor" required autoComplete="one-time-code"
+                  autoCapitalize="none" spellCheck={false} maxLength={32}
+                  placeholder="Código de 6 dígitos ou recuperação" />
+              </label>
+            )}
             {(error || notice) && (
               <p role="alert" className="alert">
                 {error || notice}
@@ -158,6 +170,7 @@ export default function Login({
                 recovery(!recover);
                 setError("");
                 setShow(false);
+                setFactorRequired(false);
               }}
             >
               {recover ? "Voltar ao login" : "Recuperar acesso"}
