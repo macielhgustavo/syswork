@@ -32,7 +32,8 @@ test("Passkeys web: cadastro e login com autenticador virtual Chromium",async({p
   await signIn();
   await expect(nav).toBeVisible();
   await page.goto(origin+"/#/seguranca");
-  await page.getByLabel("Senha atual",{exact:true}).first().fill(process.env.DEMO_PASSWORD!);
+  const mfaPanel=page.getByRole("heading",{name:"Autenticação em duas etapas",exact:true}).locator("..");
+  await mfaPanel.getByLabel("Senha atual",{exact:true}).fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button",{name:"Configurar autenticador",exact:true}).click();
   const secret=await page.getByLabel("Chave do autenticador",{exact:true}).inputValue();
   const codes=(await page.getByLabel("Códigos de recuperação",{exact:true}).inputValue()).split("\n");
