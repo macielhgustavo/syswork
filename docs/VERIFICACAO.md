@@ -1,5 +1,14 @@
 # Registro de verificação
 
+## Operação P1 web · 20/12/2026
+
+`feat/p1-web-operacao` até `87919c1`, sobre a composição `65d025c`. Validação local com dados sintéticos e PostgreSQL 17, usando o adaptador de PDF descrito abaixo.
+
+- Lint, TypeScript, build, contrato de 93 operações e auditoria npm de dependências de produção aprovados. Unitários: 39/39. `npm test`: 113/113, incluindo separação de acesso, falha e recuperação do monitor, mês anterior bloqueado e nova aprovação após estorno sem herdar compensação.
+- Navegador: 24/24 com API separada e 24/24 no adaptador local Vercel. Conferidos painel interno e reconciliação dos R$ 40 de diferença. O ensaio integrado também verificou 503 sem conexão de identidade e registro de sucesso do cron autenticado.
+- `db:restore-drill`: 31 migrations, 79 tabelas, restauração e verificação em 1.202 ms, com conferência dos privilégios e escopo sob o papel de negócio. API local saudável e registro recente do worker sem falhas consecutivas.
+- [Limites de homologação](rc/P1-WEB.md). O CI 151 cobre apenas a composição anterior.
+
 ## P1 web · 20/12/2026
 
 Branch local `feat/p1-web-consolidado`, aplicação em `e2f0690`. Windows, PostgreSQL 17 local e dados sintéticos. [Critérios e pendências externas](rc/P1-WEB.md).
