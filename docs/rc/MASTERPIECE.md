@@ -80,3 +80,5 @@ Roteiro da demonstração na base enriquecida local, sem enviar formulários.
 4. Buscar TX-0105 e abrir a aferição para nova conferência no pátio.
 
 A base enriquecida inclui decisões de custo e leituras adicionais. Usar bases novas para npm test, npm run test:e2e e npm run test:vercel. As prévias independentes usam componentes reais e recortes sintéticos congelados. Sem persistência de operações, autenticação real ou garantia de todos os filtros e exportações. O vídeo registra o web conectado ao banco local. Permanecem pendentes a homologação externa autorizada, a validação em dispositivos físicos e os itens anteriores de segurança e homologação. Nenhuma implantação em produção.
+
+A primeira execução local completa detectou contraste transitório no estado Em execução da superfície legada de ordens. A entrada de páginas passou a manter o texto opaco, eliminando também uma segunda animação simultânea no conteúdo da frota. O teste de acessibilidade permanece inalterado. Galeria e vídeo registram o ciclo anterior a essa correção de transição. O ensaio de desempenho também antecede esse ajuste.
