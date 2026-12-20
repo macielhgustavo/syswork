@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { arrange, chassis, paints, tread, WIDTH, TH, TW } from "../materials";
 import {
   inspection,
@@ -41,10 +41,12 @@ export function reading(i: number) {
 }
 
 export function DemoMap() {
+  const reduced=useReducedMotion();
   const [layout, change] = useState("cavalo_6x2"),
     [index, select] = useState(1);
   const positions = positionsOf(layout, 1),
     { spots, height } = arrange(layout, positions);
+  const priority=positions.reduce((best,p,i)=>p.axle && Math.min(...reading(i).values)<Math.min(...reading(best).values)?i:best,0);
   const current = positions[index],
     r = reading(index);
   return (
@@ -187,6 +189,7 @@ export function DemoMap() {
               <span>
                 <motion.i
                   initial={false}
+                  transition={reduced?{duration:0}:{duration:0.24}}
                   animate={{ width: v + "%" }}
                   style={{ background: r.color }}
                 />
@@ -199,6 +202,10 @@ export function DemoMap() {
             abaixo de 5 mm e condição crítica abaixo de 1,6 mm.
           </small>
         </motion.div>
+        <div className="sw-guide">
+          <b>{r.rank===2?"Confira antes de liberar":r.rank===1?"Programe uma nova aferição":"Acompanhe a próxima leitura"}</b>
+          <button type="button" onClick={()=>select(index===priority?0:priority)}>{index===priority?"Conferir a dianteira":"Localizar menor sulco em rodagem"} →</button>
+        </div>
       </div>
     </div>
   );

@@ -41,6 +41,7 @@ export type Tire = {
   movement_count?:number;
   spread?: number | null;
   inspected_at?: string | null;
+  inspected_vehicle?: string | null;
   inspected_position?: string | null;
   min_groove: number | null;
   pressure_psi: number | null;

@@ -16,10 +16,17 @@ async function login(page: Page, role = "gestor") {
     }),
   ).toBeVisible();
 }
-test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
+test("Mapa · dez leituras, geometria, teclado, zoom, prévia e acessibilidade", async ({
   page,
 }) => {
   await login(page);
+  await page.getByRole("button",{name:"CPK dos pneus"}).click();
+  await expect(page.locator(".sigBasis")).toContainText("Sem rateio");
+  await checkViewports(page,"cpk");
+  await page.locator(".sigList a").first().click();
+  await expect(page.locator(".sigJourney")).toBeVisible();
+  await page.locator(".sigJourney summary").click();
+  await checkViewports(page,"perfil");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Veículos", exact: true })
@@ -27,7 +34,7 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await page.locator(".vehicleCard").filter({ hasText: "RTA1B23" }).click();
   const slots = page.locator(".slot"),
     mode = page.getByLabel("Modo de diagnóstico");
-  await expect(mode.locator("option")).toHaveCount(7);
+  await expect(mode.locator("option")).toHaveCount(10);
   await slots.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(slots.nth(1)).toHaveAttribute("aria-pressed", "true");
@@ -42,7 +49,7 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   const initial = await coords();
   const frame = page.locator(".blueprint .frame").first();
   const reference = await frame.screenshot({ animations: "disabled" });
-  for (let index = 1; index < 7; index++) {
+  for (let index = 1; index < 10; index++) {
     await mode.selectOption({ index });
     expect(await coords()).toEqual(initial);
   }
@@ -91,6 +98,12 @@ test("Mapa · sete leituras, geometria, teclado, zoom, prévia e acessibilidade"
   await expect(page.locator("#slotDetail")).toContainText("TX-0105");
   await expect(page.locator("#slotDetail")).toContainText("Sem custo aprovado");
   await checkViewports(page, "mapa");
+  await button("Comparar").click();
+  await slots.filter({hasText:"TX-0103"}).press("Enter");
+  await expect(page.locator(".sigCompare")).toContainText("TX-0105");
+  await expect(page.locator(".sigCompare")).toContainText("TX-0103");
+  await expect(page.locator('.slot[aria-pressed="true"]')).toHaveCount(2);
+  await checkViewports(page,"comparacao");
   const axe = await new AxeBuilder({ page })
     .include(".blueprint")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

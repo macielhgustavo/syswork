@@ -1,4 +1,5 @@
 "use client";
+import { Journey } from "./signature-panels";
 import {TireLabel} from "./tire-label";
 import { useState } from "react";
 import { brl, can } from "../../../packages/domain";
@@ -195,6 +196,7 @@ function TireProfile({ data }: { data: Detail }) {
           </section>
         )}
       </div>
+      <Journey data={data} financial={financial}/>
       <div className="fleetSplit">
         <section className="panel formPanel">
           <h2>Histórico de movimentações</h2>

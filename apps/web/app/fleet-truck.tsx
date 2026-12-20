@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { check, contrast } from "./signature";
+import { useMemo, useEffect, useRef, useState } from "react";
 import {
   Crosshair,
   Plus,
@@ -53,6 +54,9 @@ const modes = [
   "CPK",
   "Criticidade",
   "Movimentações",
+  "Vida",
+  "Variação",
+  "Inspeção",
 ];
 const mm = (n: number | null) =>
   n == null ? "—" : (n / 10).toFixed(1).replace(".", ",") + " mm";
@@ -60,6 +64,12 @@ const state = (t: Tire | null) => (t ? (t.level ?? "none") : "free");
 const metric = (t: Tire | null, m: string) => {
   if (!t) return "Livre";
   switch (m) {
+    case "Vida":
+      return t.life ? t.life + "ª recap." : "Nova";
+    case "Variação":
+      return mm(t.spread ?? null);
+    case "Inspeção":
+      return check(t)?.label ?? "Sem sinal";
     case "Sulcos":
       return mm(t.min_groove);
     case "Pressão":
@@ -249,8 +259,79 @@ function Reading({ t }: { t: Tire }) {
     </>
   );
 }
+function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
+  const { me } = useWork();
+  const diff = contrast(a, b);
+  return (
+    <div className="sigCompare">
+      <div className="sigFlex">
+        <b>Referência · {a.code}</b>
+        <button onClick={close}>Encerrar comparação</button>
+      </div>
+      {a.code === b.code || !b.tire ? (
+        <p>Escolha outro pneu montado. Prefira o mesmo eixo, medida e vida.</p>
+      ) : (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>Posição</th>
+                {[a, b].map((p) => (
+                  <th key={p.code} scope="col">
+                    {p.code}
+                    <br />
+                    <a href={"#/pneus/" + p.tire!.id}>{p.tire!.fire_number}</a>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {["Sulcos", "Variação", "Pressão", "Vida", "Quilometragem"].map(
+                (m) => (
+                  <tr key={m}>
+                    <th scope="row">{m === "Quilometragem" ? "Rodagem" : m}</th>
+                    {[a, b].map((p) => (
+                      <td key={p.code}>{metric(p.tire, m)}</td>
+                    ))}
+                  </tr>
+                ),
+              )}
+              <tr>
+                <th scope="row">Aferição</th>
+                {[a, b].map((p) => (
+                  <td key={p.code}>
+                    {p.tire?.inspected_at
+                      ? dateTime(p.tire.inspected_at, me.timezone)
+                      : "—"}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+          {diff === null ? (
+            <p>
+              Sem diferença calculada. Confira eixo, medida, vida e origem das
+              aferições nas posições atuais.
+            </p>
+          ) : (
+            <div className="sigNote">
+              <b>Diferença entre mínimos · {mm(diff)}</b>
+              <p>
+                {diff >= 20 ? "Confira os dois pneus no pátio. " : ""}As
+                leituras podem ser de datas diferentes. A diferença não
+                determina a causa do desgaste.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
   const t = p.tire;
+  const { me } = useWork();
+  const advice = t && check(t);
   return (
     <div className={"diag " + state(t)} key={p.code}>
       <div className="flex items-center justify-between">
@@ -277,6 +358,22 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
             ))}
           </div>
           <Cpk tire={t} />
+          {advice && (
+            <div className="sigNote">
+              <b>
+                {advice.priority} · {advice.label} {t.fire_number}
+              </b>
+              <p>{advice.reason}</p>
+              <small>
+                {t.inspected_at
+                  ? dateTime(t.inspected_at, me.timezone) +
+                    " · " +
+                    (t.inspected_position ?? "sem posição")
+                  : "Sem data de aferição"}{" "}
+                · Triagem por leitura manual
+              </small>
+            </div>
+          )}
           <Reading key={t.id} t={t} />
           <div className="flex flex-wrap gap-2">
             <a className="button primary" href={"#/pneus/" + t.id}>
@@ -301,7 +398,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     { me, online } = useWork();
   const layout = v.axle_layout,
     spec = axleLayouts[layout],
-    { spots, height, ys } = arrange(layout, positions);
+    { spots, height, ys } = useMemo(
+      () => arrange(layout, positions),
+      [layout, positions],
+    ),
+    drawing = useMemo(() => chassis(layout), [layout]);
   const [mode, setMode] = useState(modes[0]),
     [code, pick] = useState(
       positions.find((p) => p.tire?.level === "critico")?.code ??
@@ -311,7 +412,11 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     [zoom, scale] = useState(1),
     [pan, offset] = useState({ x: 0, y: 0 }),
     [hover, tip] = useState<Slot>(),
-    [origin, start] = useState<string>();
+    [origin, start] = useState<string>(),
+    [anchor, pin] = useState<string>();
+  const reference = anchor
+    ? positions.find((p) => p.tire?.id === anchor)
+    : undefined;
   const board = useRef<HTMLDivElement>(null),
     drag = useRef<{ x: number; y: number } | undefined>(undefined),
     reduce = useReducedMotion();
@@ -327,6 +432,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        pin(undefined);
         expand(false);
         start(undefined);
         reset();
@@ -439,7 +545,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             <defs dangerouslySetInnerHTML={{ __html: paints }} />
             <g
               className="frame"
-              dangerouslySetInnerHTML={{ __html: chassis(layout) }}
+              dangerouslySetInnerHTML={{ __html: drawing }}
             />
             {ys.map((y, i) => (
               <g
@@ -472,7 +578,10 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                       ? 26
                       : -26
                     : 0);
-              const on = p.code === selected.code || origin === p.code,
+              const on =
+                  p.code === selected.code ||
+                  origin === p.code ||
+                  reference === p,
                 text = metric(p.tire, mode);
               return (
                 <g
@@ -706,6 +815,13 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             Detalhes ↓
           </button>
         </div>
+        <div className="sigLegend">
+          {mode === "Variação"
+            ? "Maior menos menor sulco da mesma leitura. A partir de 2 mm, confira a medição."
+            : mode === "Inspeção"
+              ? "Triagem pelo sulco da vida atual. Sem sinal não equivale a liberação."
+              : "Cores pelo menor sulco da vida atual · crítico abaixo de 1,6 mm"}
+        </div>
         <div className="keyRow">
           {Object.entries(labels).map(([key, l]) => (
             <span key={key} className={key}>
@@ -717,7 +833,12 @@ export function TruckMap({ data }: { data: VehicleMap }) {
       </div>
       <div className="desk">
         <section className="panel" id="slotDetail" aria-live="polite">
-          <h2>Pneu selecionado</h2>
+          <div className="sigFlex">
+            <h2>{reference ? "Comparação" : "Pneu selecionado"}</h2>
+            {!active && !reference && target && (
+              <button onClick={() => pin(target.id)}>Comparar</button>
+            )}
+          </div>
           {active && from ? (
             <>
               <div className="flex justify-between items-center">
@@ -768,6 +889,14 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                     {target
                       ? target.fire_number + " · " + code + " → " + origin
                       : "Destino livre"}
+                    <p>
+                      {selected.axle === 0
+                        ? "Na reserva, o pneu deixa de acumular km."
+                        : from.axle === 0
+                          ? "Ao sair da reserva, o pneu passa a acumular km."
+                          : "O hodômetro fecha os trechos anteriores e inicia os novos."}{" "}
+                      Nada será gravado até confirmar.
+                    </p>
                   </div>
                   <Km
                     initial={v.odometer_km ?? undefined}
@@ -776,6 +905,8 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                 </Action>
               )}
             </>
+          ) : reference ? (
+            <Compare a={reference} b={selected} close={() => pin(undefined)} />
           ) : (
             <Diagnostic
               p={selected}

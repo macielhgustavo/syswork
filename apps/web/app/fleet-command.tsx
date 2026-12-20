@@ -1,3 +1,5 @@
+import { BasisPanel } from "./signature-panels";
+import { useState } from "react";
 import { SignalCount } from "./signals";
 import AxleProfile from "./axle-profile";
 import { PieChart, Pie } from "recharts";
@@ -56,6 +58,7 @@ export default function Command() {
   const { me, online, reload } = useWork();
   const { data: d, error } = useRead<z.infer<typeof summary>>("frota/summary");
   const f = d?.finance;
+  const [basis,showBasis]=useState(false);
   return (
     <div className="command central">
       <div className="pageHead">
@@ -89,7 +92,7 @@ export default function Command() {
           <section className="panel strip" aria-label="Resumo da filial">
             {f && (
               <div>
-                <span>CPK dos pneus</span>
+                <button className="sigLink" aria-expanded={basis} onClick={()=>showBasis(!basis)}>CPK dos pneus</button>
                 <strong>{f.approved ? formatCpk(f.cpk) : "—"}</strong>
                 <small>
                   {f.eligible} de {d.tires} com km válidos · só custos aprovados
@@ -116,6 +119,7 @@ export default function Command() {
               <small>Montados abaixo de 1,6 mm</small>
             </div>
           </section>
+          {basis && f && <BasisPanel pending={f.pending}/>}
           {!d.vehicles && !d.tires && (
             <p>
               Filial sem cadastros. Acesse Veículos ou Pneus para começar com um
@@ -128,7 +132,7 @@ export default function Command() {
               <h2>Prioridades do pátio</h2>
               <p>
                 {d.critical
-                  ? "Até cinco pneus com menor sulco crítico"
+                  ? "Prioridade alta · confira os menores sulcos antes de liberar o veículo. Até cinco leituras por filial."
                   : "Nenhum sulco crítico registrado nos pneus montados."}
               </p>
               {d.priorities.map((t) => (

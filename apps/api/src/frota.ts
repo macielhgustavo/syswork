@@ -480,7 +480,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
  b.name brand,m.name model,s.name size,l.cost,l.unverified,
  (run.km is null or l.partial_history) as km_incomplete,
  run.km is null as period_incomplete, (l.km+coalesce(run.km,0))::int km,
- i.min_groove,i.spread,i.position inspected_position,i.pressure_psi,i.at inspected_at
+ i.min_groove,i.spread,i.vehicle inspected_vehicle,i.position inspected_position,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
  cross join lateral (select case
@@ -496,7 +496,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
      count(*)<>t.life+1 or max(life)<>t.life as partial_history
    from fleet_life_totals where tire=t.id
  ) l on true
- left join lateral (select greatest(groove_ext,groove_center,groove_int)-least(groove_ext,groove_center,groove_int) spread,position,least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
+ left join lateral (select greatest(groove_ext,groove_center,groove_int)-least(groove_ext,groove_center,groove_int) spread,vehicle,position,least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
 
 // Compartilhado entre o indicador e a memória de cálculo. Custo zero não invalida km.
 const eligibleCpk = "not km_incomplete and not unverified and km>0";
