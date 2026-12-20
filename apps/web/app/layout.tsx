@@ -6,6 +6,7 @@ import "./finish.css";
 import "./intelligence.css";
 import "./signature.css";
 import "./studio.css";
+import "./master.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Syswork · Gestão operacional",

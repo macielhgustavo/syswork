@@ -150,7 +150,7 @@ export default function Fleet({
           </section>
         </>
       ) : section === "custos" ? (
-        <Costs />
+        <Costs tire={id} />
       ) : section === "sync" ? (
         <Readings />
       ) : section === "pneus" ? (

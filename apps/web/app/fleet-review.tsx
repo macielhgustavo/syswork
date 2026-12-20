@@ -30,16 +30,17 @@ type Cost = {
   note?: string;
   decidable: boolean;
 };
-export function Costs() {
+export function Costs({ tire }: { tire?: string }) {
   const { me, online } = useWork();
   const { data, error } = useRead<Rows<Cost>>("frota/costs");
-  const [mode, setMode] = useRouteFilter("history");
+  const [mode, setMode] = useRouteFilter("history", tire ? "all" : "");
   const all = mode === "all";
   const [query, search] = useRouteFilter("cost");
   const [order, sort] = useRouteFilter("costSort");
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
-  const open = data.rows.filter((c) => c.state === "pendente");
-  const rows = (all ? data.rows : open).filter((c) =>
+  const scope = tire ? data.rows.filter((c) => c.tire === tire) : data.rows;
+  const open = scope.filter((c) => c.state === "pendente");
+  const rows = (all ? scope : open).filter((c) =>
     [c.fire_number, c.author, c.state, eventName(c.type)]
       .join(" ")
       .toLowerCase()
@@ -51,6 +52,12 @@ export function Costs() {
       <div className="pageHead">
         <div>
           <h1>Custos</h1>
+          {tire && (
+            <p>
+              Filtro por pneu · {scope[0]?.fire_number ?? "Sem lançamentos"}　
+              <a href="#/custos">Ver todos os pneus</a>
+            </p>
+          )}
           <p>
             {open.length} pendentes · Somente valores aprovados entram no CPK.
           </p>
