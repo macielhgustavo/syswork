@@ -75,6 +75,11 @@ export function LoginScreen() {
             <Text style={styles.tagline}>
               Operação de pátio e gestão de pneus
             </Text>
+            {process.env.EXPO_PUBLIC_REVISION && (
+              <Text style={styles.preview}>
+                HOMOLOGAÇÃO · RC.3 · {process.env.EXPO_PUBLIC_REVISION.slice(0, 7)}
+              </Text>
+            )}
             {localPreview && (
               <Text style={styles.preview}>HOMOLOGAÇÃO LOCAL</Text>
             )}

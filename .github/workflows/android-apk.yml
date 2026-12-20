@@ -227,3 +227,81 @@ jobs:
           name: android-capturas
           path: captures/
           if-no-files-found: warn
+  rc3:
+    if: github.head_ref == 'integration/bloco-05-4' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: "true"
+      SYSWORK_RC: "3"
+      EXPO_PUBLIC_API_URL: "https://syswork-git-integration-bloco-05-4-gustavos-projects-99423559.vercel.app/api/v1"
+      EXPO_PUBLIC_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+      - run: npm ci
+      - run: npm run assets --workspace @syswork/mobile
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - name: Fix Expo template for mandatory React Native Fabric architecture
+        working-directory: apps/mobile/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("app/src/main/java").rglob("MainActivity.kt"):
+              original = p.read_text()
+              patched = re.sub(r"(?m)^import [^\n]*\bfabricEnabled\s*\n", "", original)
+              patched = re.sub(r"\bfabricEnabled\b", "true", patched)
+              if patched != original:
+                  p.write_text(patched)
+                  print("Patched", p)
+          PY
+      - name: Use current React Native JNI signature for SVG
+        run: node apps/mobile/svg-jni.mjs
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: |
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          sed -i '/^networkTimeout=/d' "$wrapper"
+          printf '\nnetworkTimeout=120000\n' >> "$wrapper"
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+        working-directory: apps/mobile/android
+      - name: Validar binário externo e registrar procedência
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$EXPO_PUBLIC_REVISION"
+          mkdir rc
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk rc/Syswork-RC3.apk
+          unzip -p rc/Syswork-RC3.apk assets/index.android.bundle > /tmp/rc.bundle
+          grep -aqF "$EXPO_PUBLIC_API_URL" /tmp/rc.bundle
+          grep -aqF "$EXPO_PUBLIC_REVISION" /tmp/rc.bundle
+          ! grep -aqF 'https://syswork.vercel.app/api/v1' /tmp/rc.bundle || exit 1
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$sdk" verify --print-certs rc/Syswork-RC3.apk
+          "$(dirname "$sdk")/aapt" dump badging rc/Syswork-RC3.apk > /tmp/rc.manifest
+          grep -F "package: name='br.com.syswork.rc3'" /tmp/rc.manifest
+          cd rc
+          echo "$EXPO_PUBLIC_REVISION" > commit.txt
+          sha256sum Syswork-RC3.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syswork-rc3-https
+          path: rc/
+          if-no-files-found: error

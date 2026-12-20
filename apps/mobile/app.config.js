@@ -13,6 +13,24 @@ module.exports = ({ config }) => {
       microphonePermission: false,
     },
   ]);
+  if (process.env.SYSWORK_RC === "3") {
+    const api = "https://syswork-git-integration-bloco-05-4-gustavos-projects-99423559.vercel.app/api/v1";
+    if (process.env.EXPO_PUBLIC_API_URL !== api ||
+        !/^[0-9a-f]{40}$/.test(process.env.EXPO_PUBLIC_REVISION || ""))
+      throw Error("RC.3 exige a prévia HTTPS e o SHA completo da revisão.");
+    config.name = "Syswork · RC.3";
+    config.version = "0.1.0-rc.3";
+    config.android.package = "br.com.syswork.rc3";
+    config.android.versionCode = 3;
+    config.android.allowBackup = false;
+    config.android.blockedPermissions = ["android.permission.RECORD_AUDIO"];
+    config.scheme = "syswork-rc3";
+    config.extra.apiUrl = api;
+    return withAndroidManifest(config, (c) => {
+      c.modResults.manifest.application[0].$["android:usesCleartextTraffic"] = "false";
+      return c;
+    });
+  }
   if (process.env.EXPO_PUBLIC_API_URL !== "http://127.0.0.1:3000/api/v1")
     return config;
   config.name = "Syswork · Homologação";
