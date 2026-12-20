@@ -29,7 +29,8 @@
     "db:backup": "bash scripts/backup.sh",
     "security:db": "node scripts/security-db.mjs",
     "api:spec": "node --import tsx scripts/openapi.ts",
-    "api:spec:check": "node --import tsx scripts/openapi.ts --check"
+    "api:spec:check": "node --import tsx scripts/openapi.ts --check",
+    "security:mfa-readiness": "node scripts/security-mfa-readiness.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
@@ -38,6 +39,8 @@
     "@nestjs/platform-express": "11.2.12",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "@vercel/functions": "4.0.0",
     "bcryptjs": "3.0.3",
     "csv-parse": "7.0.3",
@@ -60,6 +63,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@levischuck/tiny-cbor": "0.2.13",
     "@playwright/test": "1.66.0",
     "@types/express": "5.0.6",
     "@types/node": "22.20.8",

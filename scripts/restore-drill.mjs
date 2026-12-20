@@ -45,6 +45,8 @@ async function fingerprint(db) {
     "branches",
     "accounts",
     "account_mfa",
+    "account_passkeys",
+    "passkey_challenges",
     "memberships",
     "sessions",
     "invitations",
@@ -90,7 +92,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "sessions"
+      table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"
@@ -328,6 +330,11 @@ try {
       [mfaActor,"restore-mfa-"+suffix+"@example.invalid"]);
     await source.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,clock_timestamp(),$4,$5)",
       [mfaActor,mfaVersion,mfaBox,mfaStep,mfaCodes.slice(1)]);
+    const credential= randomBytes(32).toString("base64url");
+    await source.query("insert into account_passkeys(credential_id,actor,public_key,counter,label) values($1,$2,$3,7,'Synthetic restore')",
+      [credential,mfaActor,randomBytes(64)]);
+    await source.query("insert into passkey_challenges(id,actor,purpose,challenge,origin,rp_id,label,password_version,expires_at) values(gen_random_uuid(),$1,'login',$2,'https://restore.example.invalid','restore.example.invalid','login',$3,now()-interval '1 minute')",
+      [mfaActor,randomBytes(32).toString("base64url"),createHash("sha256").update("disabled").digest("hex")]);
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -361,6 +368,10 @@ try {
     const expectedToken=new TOTP({secret:mfaSecret}).generate({timestamp:stamp});
     if(new TOTP({secret:clear}).validate({token:expectedToken,timestamp:stamp,window:0})!==0)
       throw Error("Autenticador restaurado não confere.");
+    const pk=await restored.query("select counter from account_passkeys where actor=$1",[mfaActor]);
+    if(pk.rowCount!==1||Number(pk.rows[0].counter)!==7)throw Error("Contador WebAuthn divergente no restore.");
+    const staleChallenge=await restored.query("select id from passkey_challenges where actor=$1 and expires_at<=now()",[mfaActor]);
+    if(staleChallenge.rowCount!==1)throw Error("Desafio expirado não reconciliado.");
     // As migrations 007/008 protegem novas escritas mas preservam dados legados.
     // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
     const pending = await restored.query(`
@@ -404,6 +415,7 @@ try {
         {
           result: "restaurado",
           mfaEnvelopeAndReplayStateVerified: true,
+          passkeyCounterAndChallengeVerified: true,
           legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(

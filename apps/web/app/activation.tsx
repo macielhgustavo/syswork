@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { startRegistration, browserSupportsWebAuthn, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
 import { useRead, useWork } from "../lib/context";
 import { api, message } from "../lib/model";
 import { dateTime, type Catalog } from "./fleet-shared";
@@ -73,6 +74,56 @@ function SecondFactor({member}:{member:string}) {
       </form>}
   </section>;
 }
+type PasskeyItem={credential_id:string;label:string;created_at:string;last_used_at:string|null;backed_up:boolean};
+function PasskeyManager({member}:{member:string}) {
+  const [data,setData]=useState<{configured:boolean;credentials:PasskeyItem[]}>();
+  const [edit,setEdit]=useState<"add"|PasskeyItem|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    let alive=true;
+    api<{configured:boolean;credentials:PasskeyItem[]}>("identity/passkeys","GET",undefined,member)
+      .then(result=>{if(alive)setData(result)}).catch(err=>{if(alive)setError(message(err))});
+    return ()=>{alive=false};
+  },[member,refresh]);
+  return <section className="panel">
+    <h2>Chaves de acesso</h2>
+    {error&&<p role="alert">{error}</p>}
+    {!data?<p>Consultando chaves de acesso…</p>:<>
+      {data.credentials.map(key=><div key={key.credential_id} className="biNotice">
+        <span>{key.label}<small>Adicionada em {new Date(key.created_at).toLocaleDateString("pt-BR")}</small></span>
+        <span>{key.backed_up?"Sincronizada":"Dispositivo"}</span>
+        <button disabled={!data.configured||busy} onClick={()=>{setEdit(key);setError("")}}>Revogar chave</button>
+      </div>)}
+      {!data.configured?<p>Chaves de acesso indisponíveis neste ambiente.</p>:<>
+       {!edit?<button disabled={busy||data.credentials.length>=8} onClick={()=>{setEdit("add");setError("")}}>Adicionar chave de acesso</button>:
+       <form key={edit==="add"?"add":edit.credential_id} className="biFilters" onSubmit={async e=>{
+          e.preventDefault();if(busy)return;const form=e.currentTarget;const f=new FormData(form);setError("");setBusy(true);
+          try{
+            const proof={password:f.get("password"),factor:String(f.get("factor")||"").trim().toLowerCase()};
+            if(edit==="add"){
+              if(!browserSupportsWebAuthn())throw Error("Este navegador não suporta chaves de acesso.");
+              const {id,options}=await api<{id:string;options:PublicKeyCredentialCreationOptionsJSON}>("identity/passkeys/register/options","POST",{...proof,label:f.get("label")},member);
+              const response=await startRegistration({optionsJSON:options});
+              await api("identity/passkeys/register/verify","POST",{id,response},member);
+              form.reset();setEdit(null);setRefresh(v=>v+1);
+            }else{
+              await api("identity/passkeys/revoke","POST",{...proof,id:edit.credential_id},member);
+              window.location.reload();
+            }
+          }catch(err){setError(message(err))}finally{setBusy(false)}
+        }}>
+          <p>{edit==="add"?"Confirme a senha e um código novo do autenticador. Depois use o PIN, biometria ou chave física do dispositivo.":"Confirme a revogação. Todas as sessões serão encerradas."}</p>
+          {edit==="add"&&<label>Nome da chave<input name="label" required maxLength={80} placeholder="Ex.: Meu computador"/></label>}
+          <label>Senha atual da conta<input name="password" type="password" required autoComplete="current-password"/></label>
+          <label>Código novo ou de recuperação<input name="factor" required maxLength={32} autoComplete="one-time-code" spellCheck={false}/></label>
+          <button disabled={busy}>{edit==="add"?"Cadastrar chave":"Confirmar revogação"}</button>
+          <button type="button" disabled={busy} onClick={()=>setEdit(null)}>Cancelar</button>
+        </form>}
+      </>}
+    </>}
+  </section>;
+}
 export function Security() {
   const { me } = useWork();
   const [devices, show] = useState<Device[]>(),
@@ -94,6 +145,7 @@ export function Security() {
     <div className="bi">
       <h1>Minha segurança</h1>
       <SecondFactor key={me.member} member={me.member}/>
+      <PasskeyManager key={"passkeys-"+me.member} member={me.member}/>
       {error && <p role="alert">{error}</p>}
       <section className="panel">
         <h2>Sessões abertas</h2>

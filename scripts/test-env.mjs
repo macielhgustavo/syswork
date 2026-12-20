@@ -35,6 +35,9 @@ const env = {
   DATABASE_URL: address(process.env.DATABASE_URL),
   APP_MODE: "demo",
   DEMO_PASSWORD: randomUUID(),
+  SYSWORK_WEBAUTHN_ORIGIN: "http://localhost:"+webPort,
+  SYSWORK_WEBAUTHN_RP_ID: "localhost",
+  SYSWORK_REQUIRE_PRIVILEGED_MFA: "0",
   SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
@@ -96,6 +99,12 @@ try {
   } else {
     start("--import", ["tsx", "apps/api/src/main.ts"]);
     await healthy(env.API_URL + "health");
+    if(mode==="integration"){
+      const policyPort=await freePort();
+      start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(policyPort),SYSWORK_REQUIRE_PRIVILEGED_MFA:"1"});
+      env.POLICY_API_URL="http://127.0.0.1:"+policyPort+"/api/v1/";
+      await healthy(env.POLICY_API_URL+"health");
+    }
   }
   if (mode === "e2e" || mode === "vercel") {
     start(binOf("next", "next"), [
@@ -153,6 +162,7 @@ try {
       "tests/truck-geometry.test.ts",
       "tests/mobile.test.ts",
       "tests/mfa.test.ts",
+      "tests/passkeys.test.ts",
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);

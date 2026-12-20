@@ -6,7 +6,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { acceptedStep, openFactor, sealFactor, newFactor, newRecoveryCodes, mfaConfigured } from "./mfa";
 import { z } from "zod";
 import * as c from "../../../packages/contracts";
-import { pool, setScope, transaction } from "../../../packages/db";
+import { pool, setScope, transaction, type Db } from "../../../packages/db";
+import { criticalMfaRequired, criticalRoles } from "./mfa-policy";
 import { segmentRoles } from "../../../packages/domain";
 import {
   audit,
@@ -23,7 +24,23 @@ import {
   sessionHash,
   verifyPassword,
 } from "./security";
-const dummy = hashPassword(randomBytes(32).toString("hex"));
+export const dummy = hashPassword(randomBytes(32).toString("hex"));
+export async function openAccountSession(db:Db,req:Request,res:Response,actor:string,method:"none"|"totp"|"recovery"|"passkey"){
+      const member = (
+        await db.query(
+          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
+          [actor],
+        )
+      ).rows[0];
+      requireThat(member, 403, "Nenhuma unidade disponível.");
+      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
+      await setScope(db, member);
+      await db.query(
+        "insert into audit(actor,action,resource,correlation,detail) values($1,'sessao.aberta',$2,$3,$4)",
+        [member.actor, member.id, res.getHeader("x-request-id"),JSON.stringify({factor:method})],
+      );
+      return issueSession(db,member.id,res,req.get("x-syswork-native")==="1",undefined,method!=="none");
+}
 @Controller()
 export class Auth {
   @Get("openapi.json") spec() {
@@ -70,20 +87,11 @@ export class Auth {
           user.id,user.password,factor.version,step,isRecovery?digest(input.factor):null]);
         requireThat(used.rows[0]?.ok,401,"Código inválido, expirado ou já usado.","MFA_INVALID");
       }
-      const member = (
-        await db.query(
-          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
-          [user.id],
-        )
-      ).rows[0];
-      requireThat(member, 403, "Nenhuma unidade disponível.");
-      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
-      await setScope(db, member);
-      await db.query(
-        "insert into audit(actor,action,resource,correlation,detail) values($1,'sessao.aberta',$2,$3,$4)",
-        [member.actor, member.id, res.getHeader("x-request-id"),JSON.stringify({factor:factor?(input.factor?.length===32?"recovery":"totp"):"none"})],
-      );
-      return issueSession(db,member.id,res,req.get("x-syswork-native")==="1",undefined,!!factor);
+      if (!factor && criticalMfaRequired()) {
+        const critical=(await db.query("select web_mfa_actor_critical($1) required",[user.id])).rows[0]?.required;
+        requireThat(!critical,403,"Este perfil exige MFA cadastrado. Contate a equipe de segurança.","MFA_ENROLL_REQUIRED");
+      }
+      return openAccountSession(db,req,res,user.id,factor?(input.factor?.length===32?"recovery":"totp"):"none");
     });
   }
   @Get("identity/mfa") async mfaStatus(@Req() req:Request) {
@@ -222,6 +230,10 @@ export class Auth {
             [invite.email, v.name, await hashPassword(v.password)],
           )
         ).rows[0];
+      }
+      if(criticalMfaRequired() && criticalRoles.has(invite.role)){
+        const enrolled=(await db.query("select web_mfa_actor_enrolled($1) enrolled",[u.id])).rows[0]?.enrolled;
+        requireThat(enrolled,403,"O perfil exige cadastro prévio de MFA. Contate a equipe de segurança.","MFA_ENROLL_REQUIRED");
       }
       await db.query(
         "insert into memberships(tenant,branch,actor,role) values($1,$2,$3,$4)",

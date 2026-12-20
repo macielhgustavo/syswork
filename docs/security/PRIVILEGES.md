@@ -15,3 +15,5 @@ Base de referência: instalação sintética PostgreSQL 17, migração 030, sche
 As cinco funções de web e as cinco de console (incluindo internal_session) mantêm os contratos existentes. A migration 030 endurece o caminho de resolução de todas as funções privilegiadas do schema e remove execução pública. A segurança não depende de ocultar nomes de tabelas ou funções.
 
 O gate verifica que tabelas operacionais com tenant + branch usam RLS forçada, exceto memberships (fronteira de identidade já registrada). Rejeita tabelas novas sem RLS forçada fora da lista revisada. Não comprova semanticamente a correção de cada política: testes API/SQL e pentest continuam necessários. A próxima fase deve remover as exceções de identidade desnecessárias e testar falha fechada em caso de identidade de conexão incorreta.
+
+Atualização Fase 2B: migration 032 acrescenta duas tabelas de passkeys/desafios com FORCE RLS, sem grants diretos de runtime, e dez funções privilegiadas verificadas no gate. A separação de roles de identidade/operação permanece pendente. Ver [Fase 2B](PHASE-2B-PASSKEYS.md).
