@@ -256,6 +256,31 @@ test("F1: isolamento entre empresas — API e banco", async () => {
   assert.deepEqual(direct.rows[0], { t: 0, v: 0, m: 0, i: 0 });
 });
 
+test("F1: catálogo global recusa escrita direta e publicação exige sessão interna", async () => {
+  const denied = (e: unknown) =>
+    (e as { code?: string }).code === "42501";
+  for (const sql of [
+    "insert into tire_brands(name) values('Marca Direta Proibida')",
+    "insert into tire_sizes(name) values('315/80 R22.5')",
+    "insert into retreaders(name) values('Recapadora Direta Proibida')",
+    "insert into tire_models(brand,name) values(gen_random_uuid(),'Modelo Direto Proibido')",
+  ])
+    await assert.rejects(pool.query(sql), denied, sql);
+  await assert.rejects(
+    pool.query("select publish_catalog_entry('brands','Marca Sem Sessão')"),
+    denied,
+  );
+  const created = await admin.query(
+    `select
+      (select count(*)::int from tire_brands where name in ('Marca Direta Proibida','Marca Sem Sessão')) brands,
+      (select count(*)::int from tire_sizes where name='315/80 R22.5') sizes,
+      (select count(*)::int from retreaders where name='Recapadora Direta Proibida') retreaders,
+      (select count(*)::int from tire_models where name='Modelo Direto Proibido') models`,
+  );
+  assert.deepEqual(created.rows[0], { brands: 0, sizes: 0, retreaders: 0, models: 0 });
+  assert.ok((await pool.query("select count(*)::int n from tire_brands")).rows[0].n > 0);
+});
+
 test("F1: catálogo comum, auditoria e consentimento", async () => {
   const brand = await ok(manager, "frota/catalog/brands", "POST", { name: "Marca Teste Catálogo" });
   await fail(manager, "frota/catalog/brands", 409, "POST", { name: "marca teste catálogo" }, "DUPLICADO");
@@ -1787,6 +1812,13 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
  assert.equal(await visible(),false)
  await send({kind:"moderate",id:suggestion.id,approve:true,reason})
  assert.equal(await visible(),true)
+ const publishedSize=await send({kind:"publish",category:"sizes",name:"315/80 R22.5"})
+ const publishedModel=await send({kind:"publish",category:"models",name:"X Multi Z",brand:suggestion.id})
+ const publishedRetreader=await send({kind:"publish",category:"retreaders",name:"Recapadora Homologada"})
+ const publishedCatalog=await ok(manager,"frota/catalog")
+ assert.ok(publishedCatalog.sizes.some((v:any)=>v.id===publishedSize.id))
+ assert.ok(publishedCatalog.models.some((v:any)=>v.id===publishedModel.id))
+ assert.ok(publishedCatalog.retreaders.some((v:any)=>v.id===publishedRetreader.id))
  const contract={kind:"contract",tenant,revision:1,status:"suspensa",reason,plan:next.id}
  await send(contract)
  await fail(user,"me",401)

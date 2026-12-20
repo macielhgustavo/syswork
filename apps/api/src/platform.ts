@@ -78,26 +78,13 @@ async function publish(
   const input = catalogEntry[category].parse(
     category === "models" ? { name, brand } : { name },
   );
-  if ("brand" in input)
-    return (
-      await db.query(
-        "insert into tire_models(id,name,brand) values(coalesce($1,gen_random_uuid()),$2,$3) returning id",
-        [id, input.name, input.brand],
-      )
-    ).rows[0];
-  const table = {
-    brands: "tire_brands",
-    sizes: "tire_sizes",
-    retreaders: "retreaders",
-    models: "tire_models",
-  }[category];
   return (
-    await db.query(
-      "insert into " +
-        table +
-        "(id,name) values(coalesce($1,gen_random_uuid()),$2) returning id",
-      [id, input.name],
-    )
+    await db.query("select publish_catalog_entry($1,$2,$3,$4) id", [
+      category,
+      input.name,
+      "brand" in input ? input.brand : null,
+      id ?? null,
+    ])
   ).rows[0];
 }
 async function execute(db: Db, c: z.infer<typeof control>) {
