@@ -823,3 +823,92 @@
     font-size: 11px;
   }
 }
+
+/* Context attached to the active vehicle, reading and financial basis. */
+.odPairs,
+.odEvidence {
+  border-inline-start: 3px solid var(--primary);
+  background: var(--soft);
+  padding: 12px 16px;
+  margin: 12px 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.odPairs strong {
+  display: block;
+}
+.odPairs small,
+.odEvidence span {
+  color: var(--muted);
+}
+.odPairs > div,
+.odActions,
+.odEvidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.odPairs > div {
+  margin-top: 8px;
+}
+.odActions {
+  margin: 8px 0 16px;
+}
+.odEvidence p {
+  margin: 4px 0 0;
+}
+.odEvidence a {
+  margin-inline-start: auto;
+}
+.odPairs a,
+.odActions a,
+.odEvidence a,
+.shell .odBasis a.odDecision {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.odPairs a {
+  padding: 3px 9px;
+  background: var(--panel);
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.odPairs a:hover,
+.odActions a:hover,
+.odEvidence a:hover,
+.odDecision:hover {
+  text-decoration: underline;
+}
+.odBasis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.odBasis > a {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .odBasis {
+    grid-template-columns: 1fr;
+  }
+  .odPairs a,
+  .odActions a,
+  .odEvidence a,
+  .shell .odBasis a.odDecision {
+    min-height: 44px;
+  }
+  .odEvidence a {
+    margin-inline-start: 0;
+  }
+  .odActions {
+    gap: 4px 14px;
+  }
+}

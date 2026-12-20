@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
@@ -157,11 +158,20 @@ function Form({
 function Empty({ children }: { children: ReactNode }) {
   return <p className="opEmpty">{children}</p>;
 }
-function Search({ set, label }: { set: (s: string) => void; label: string }) {
+function Search({
+  set,
+  label,
+  initial,
+}: {
+  initial?: string;
+  set: (s: string) => void;
+  label: string;
+}) {
   return (
     <input
       type="search"
       aria-label={label}
+      defaultValue={initial}
       placeholder={label}
       onChange={(e) => set(e.target.value.toLowerCase().trim())}
     />
@@ -913,7 +923,7 @@ function Checks({
   const { me, queue, online, sync, reload } = useWork();
   const admin = adminRoles.includes(me.role);
   const [editor, edit] = useState<Template | null>();
-  const [q, search] = useState(""),
+  const [q, search] = useRouteFilter("checkPlate"),
     [pending, filter] = useState(false);
   const rows = queue.filter((r) => r.body.kind === "check");
   const tasks = missing(d).filter(
@@ -1036,7 +1046,11 @@ function Checks({
           ) : (
             <>
               <div className="opTools">
-                <Search label="Buscar placa, motorista ou falha" set={search} />
+                <Search
+                  initial={q}
+                  label="Buscar placa, motorista ou falha"
+                  set={search}
+                />
                 <button aria-pressed={pending} onClick={() => filter(!pending)}>
                   Sem revisão
                 </button>
@@ -1504,7 +1518,7 @@ function Plans({ d }: { d: Operations }) {
 function Maintenance({ d, id }: { d: Operations; id?: string }) {
   const { me } = useWork(),
     admin = adminRoles.includes(me.role);
-  const [q, search] = useState(""),
+  const [q, search] = useRouteFilter("maintenancePlate"),
     [late, toggleLate] = useState(false),
     [day, choose] = useState(""),
     [status, set] = useState(""),
@@ -1605,7 +1619,7 @@ function Maintenance({ d, id }: { d: Operations; id?: string }) {
           </section>
           <Agenda d={d} day={day} choose={choose} />
           <div className="opTools orderFilters">
-            <Search set={search} label="Buscar placa ou serviço" />
+            <Search initial={q} set={search} label="Buscar placa ou serviço" />
             <button aria-pressed={late} onClick={() => toggleLate(!late)}>
               Só vencidas
             </button>

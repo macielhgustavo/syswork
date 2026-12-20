@@ -1,6 +1,6 @@
 "use client";
 import { useRouteFilter } from "./filters";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { can, brl } from "../../../packages/domain";
 import { Busy, Empty } from "../../../packages/ui";
 import { useRead, useWork } from "../lib/context";
@@ -13,7 +13,8 @@ import {
   value,
   type Rows,
 } from "./fleet-shared";
-import { message } from "../lib/model";
+import type { Detail } from "./fleet-tire";
+import { api, message } from "../lib/model";
 
 type Cost = {
   id: string;
@@ -39,6 +40,7 @@ export function Costs({ tire }: { tire?: string }) {
   const [order, sort] = useRouteFilter("costSort");
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
   const scope = tire ? data.rows.filter((c) => c.tire === tire) : data.rows;
+  const approved = scope.filter((c) => c.state === "aprovado");
   const open = scope.filter((c) => c.state === "pendente");
   const rows = (all ? scope : open).filter((c) =>
     [c.fire_number, c.author, c.state, eventName(c.type)]
@@ -66,6 +68,23 @@ export function Costs({ tire }: { tire?: string }) {
           {all ? "Ver pendentes" : "Ver histórico"}
         </button>
       </div>
+      {tire && scope.length > 0 && (
+        <div className="odEvidence">
+          <strong>
+            {approved.length
+              ? brl(approved.reduce((total, c) => total + c.cost_cents, 0)) +
+                " aprovados nos lançamentos consultados"
+              : "Sem aprovação nos lançamentos consultados"}
+          </strong>
+          <span>
+            {open.length
+              ? brl(open.reduce((total, c) => total + c.cost_cents, 0)) +
+                " aguardando decisão"
+              : "Sem pendências nesta consulta"}
+          </span>
+          <a href={"#/pneus/" + scope[0].tire}>Ver vida e CPK ↗</a>
+        </div>
+      )}
       <div className="filterRail">
         <span>
           {rows.length} lançamentos ·{" "}
@@ -175,6 +194,7 @@ type Conflict = {
   reading: {
     kind: string;
     observedAt: string;
+    mutationId?: string;
     km?: number;
     odometerKm?: number;
     baseVersion?: number;
@@ -187,6 +207,97 @@ type Conflict = {
   reviewer?: string;
   resolved_at?: string;
 };
+function Receipt({ conflicts }: { conflicts?: Conflict[] }) {
+  const { me, queue, online, revision } = useWork();
+  const ref = history.state?.inspectionRef;
+  const scoped =
+    ref &&
+    ref.member === me.member &&
+    ref.branch === me.branch &&
+    ref.tenant === me.tenant &&
+    ref.role === me.role &&
+    Number.isFinite(Date.parse(ref.observedAt)) &&
+    /^[a-f0-9-]{36}$/i.test(ref.entity);
+  const target = scoped ? ref.entity : "";
+  const pending = queue.some((q) => q.id === ref?.mutationId);
+  const conflict = conflicts?.find(
+    (c) => c.reading.mutationId === ref?.mutationId && !!ref?.mutationId,
+  );
+  const observed = scoped ? ref.observedAt : "";
+  const tire = scoped && ref.kind === "afericao";
+  const verify = online && tire && !pending && !conflict && !!conflicts;
+  const [proof, show] = useState<{ key: string; description: string }>();
+  const key = [me.member, target, observed, revision].join(":");
+  useEffect(() => {
+    if (!verify) return;
+    let live = true;
+    api<Detail>("frota/tires/" + target, "GET", undefined, me.member)
+      .then((d) => {
+        const row = d.inspections.find(
+          (i) =>
+            i.observed_at && Date.parse(i.observed_at) === Date.parse(observed),
+        );
+        if (live)
+          show({
+            key,
+            description: row
+              ? d.tire.fire_number +
+                " · " +
+                (row.position ?? "Sem posição") +
+                " · " +
+                row.pressure_psi +
+                " psi · " +
+                (
+                  Math.min(row.groove_ext, row.groove_center, row.groove_int) /
+                  10
+                ).toLocaleString("pt-BR") +
+                " mm · " +
+                row.actor
+              : "",
+          });
+      })
+      .catch(() => {
+        if (live) show({ key, description: "" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [verify, key, me.member, observed, target]);
+  if (!target) return null;
+  const detail = proof?.key === key ? proof.description : "";
+  return (
+    <section className="odEvidence" aria-label="Conferência do envio">
+      <div role="status">
+        <strong>
+          {pending
+            ? "Envio pendente neste dispositivo"
+            : !online
+              ? "Sem rede para consultar o registro"
+              : conflict
+                ? conflict.resolution
+                  ? "Conflito com decisão registrada"
+                  : "Conflito · requer decisão"
+                : !conflicts
+                  ? "Resultado ainda não confirmado"
+                  : !tire
+                    ? "Confira o hodômetro atualizado"
+                    : proof?.key !== key
+                      ? "Conferindo histórico…"
+                      : detail
+                        ? "Aferição localizada no histórico"
+                        : "Aferição não confirmada no histórico recente"}
+        </strong>
+        <p>
+          {detail && verify ? detail + " · " : ""}
+          {dateTime(observed, me.timezone)}
+        </p>
+      </div>
+      <a className="odVerify" href={(tire ? "#/pneus/" : "#/painel/") + target}>
+        {tire ? "Ver perfil e trajetória" : "Ver veículo"} ↗
+      </a>
+    </section>
+  );
+}
 export function Readings() {
   const { me, online, queue, sync, notice } = useWork();
   const { data, error } = useRead<Rows<Conflict>>("frota/conflicts");
@@ -241,6 +352,7 @@ export function Readings() {
       {queue.some((q) => q.body.kind === "check") && (
         <a href="#/inspecoes">Revisar inspeções na fila</a>
       )}
+      <Receipt conflicts={data?.rows} />
       <div className="syncState" role="status">
         <strong>
           {queue.length

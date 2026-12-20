@@ -1,5 +1,5 @@
 "use client";
-import { useRouteFilter } from "./filters";
+import { useRouteFilter, useInvestigation } from "./filters";
 import Intelligence from "./intelligence";
 import Signals from "./signals";
 import { ChartNoAxesCombined, Bell, Files } from "lucide-react";
@@ -96,12 +96,16 @@ export const fleetGroups = [
 ] as const;
 
 export default function Fleet({
+  focus,
+  peer,
   inspect,
   section,
   id,
 }: {
   section: string;
   inspect?: boolean;
+  focus?: string;
+  peer?: string;
   id?: string;
 }) {
   const { me } = useWork();
@@ -160,7 +164,7 @@ export default function Fleet({
           <Inventory />
         )
       ) : id ? (
-        <MapView id={id} />
+        <MapView id={id} focus={focus} peer={peer} />
       ) : (
         <Vehicles />
       )}
@@ -376,7 +380,16 @@ function Vehicles() {
   );
 }
 
-function MapView({ id }: { id: string }) {
+function MapView({
+  id,
+  focus,
+  peer,
+}: {
+  id: string;
+  focus?: string;
+  peer?: string;
+}) {
+  const link = useInvestigation();
   const { me } = useWork();
 
   const { data, error } = useRead<VehicleMap>("frota/vehicles/" + id);
@@ -400,7 +413,39 @@ function MapView({ id }: { id: string }) {
           </a>
         )}
       </div>
-      <TruckMap data={data} />
+      <nav className="odActions" aria-label="Investigar placa">
+        {can(me.role, "fleet_admin") && (
+          <>
+            <a
+              className="odMaintenance"
+              {...link("manutencao", {
+                maintenancePlate: v.plate.toLowerCase(),
+              })}
+            >
+              Ordens da placa
+            </a>
+            <a {...link("inspecoes", { checkPlate: v.plate.toLowerCase() })}>
+              Histórico de inspeções
+            </a>
+          </>
+        )}
+        {can(me.role, "fleet_cost_view") && (
+          <>
+            <a
+              className="odFuel"
+              {...link("abastecimentos", { "abastecimentos-text": v.plate })}
+            >
+              Abastecimentos
+            </a>
+            {me.intelligence !== false && (
+              <a {...link("intelligence", { "bi.setVehicle": v.id })}>
+                Analisar período
+              </a>
+            )}
+          </>
+        )}
+      </nav>
+      <TruckMap data={data} focus={focus} peer={peer} />
       <Composition data={data} />
     </>
   );
@@ -595,10 +640,16 @@ function TireTable({
   clear: () => void;
 }) {
   const [sorting, onSortingChange] = useState<SortingState>([]),
-    [risk, set] = useRouteFilter("risk");
+    [risk, set] = useRouteFilter("risk"),
+    [mounted, restrict] = useRouteFilter("onlyMounted");
   const data = useMemo(
-    () => rows.filter((t) => !risk || (t.level ?? "none") === risk),
-    [rows, risk],
+    () =>
+      rows.filter(
+        (t) =>
+          (!mounted || t.status === "montado") &&
+          (!risk || (t.level ?? "none") === risk),
+      ),
+    [rows, risk, mounted],
   );
   const table = useReactTable({
     data,
@@ -613,10 +664,14 @@ function TireTable({
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <b>{table.getRowModel().rows.length} pneus</b>
-        {(query || risk || sorting.length > 0) && (
+        {mounted && (
+          <button onClick={() => restrict("")}>Somente montados ×</button>
+        )}
+        {(query || mounted || risk || sorting.length > 0) && (
           <button
             onClick={() => {
               set("");
+              restrict("");
               clear();
               onSortingChange([]);
             }}

@@ -1,3 +1,4 @@
+import { useRouteFilter } from "./filters";
 import { useState } from "react";
 import { brl } from "../../../packages/domain";
 import { formatCpk, mm } from "../../../packages/domain/frota";
@@ -34,8 +35,10 @@ type Basis = {
   }[];
 };
 export function BasisPanel() {
-  const [page, setPage] = useState(1);
-  const [group, filter] = useState("todos");
+  const [index, go] = useRouteFilter("cpkPage", "1");
+  const page = Number(index);
+  const setPage = (n: number) => go(String(n));
+  const [group, filter] = useRouteFilter("cpkGroup", "todos");
   const { me } = useWork();
   const { data: d, error } = useRead<Basis>(
     "frota/cpk-basis?page=" + page + "&group=" + group,
@@ -58,8 +61,19 @@ export function BasisPanel() {
       </div>
       <p>
         <strong>
-          {brl(d.amount)} ÷ {distance(d.distance)} ={" "}
-          {d.amount ? formatCpk(d.cpk) : "—"}
+          {!d.total
+            ? "Ainda não há pneus nesta filial."
+            : !d.distance
+              ? "Não há quilômetros elegíveis para o cálculo."
+              : !d.amount
+                ? "Sem custos aprovados na base elegível de " +
+                  distance(d.distance) +
+                  "."
+                : brl(d.amount) +
+                  " ÷ " +
+                  distance(d.distance) +
+                  " = " +
+                  formatCpk(d.cpk)}
         </strong>{" "}
         · {d.eligible} de {d.total} pneus
       </p>
@@ -95,19 +109,28 @@ export function BasisPanel() {
       {!d.rows.length && <p role="status">Nenhum pneu nesta seleção.</p>}
       <div className="sigList">
         {d.rows.map((r) => (
-          <a key={r.id} href={"#/pneus/" + r.id}>
-            <b>{r.fire_number}</b>
-            <span>
-              {r.brand} {r.model} · {r.size} · Vida {r.life}
-            </span>
-            <span>
-              {r.basis === "incluido"
-                ? (r.cost ? brl(r.cost) : "Sem custo aprovado") +
-                  " / " +
-                  distance(r.km)
-                : reasons[r.basis]}
-            </span>
-          </a>
+          <div key={r.id} className="odBasis">
+            <a href={"#/pneus/" + r.id}>
+              <b>{r.fire_number}</b>
+              <span>
+                {r.brand} {r.model} · {r.size} · Vida {r.life}
+              </span>
+              <span>
+                {r.basis === "incluido"
+                  ? (r.cost ? brl(r.cost) : "Sem custo aprovado") +
+                    " / " +
+                    distance(r.km)
+                  : reasons[r.basis]}
+              </span>
+            </a>
+            <a
+              className="odDecision"
+              aria-label={"Decisões de " + r.fire_number}
+              href={"#/custos/" + r.id}
+            >
+              Decisões ↗
+            </a>
+          </div>
         ))}
       </div>
       <div className="sigFlex">

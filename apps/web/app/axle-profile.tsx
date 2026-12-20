@@ -1,5 +1,7 @@
+import { contrast } from "./signature";
+import { useRouteFilter } from "./filters";
 import { arrange, chassis, paints, TH, TW, tread } from "./materials";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useRead } from "../lib/context";
 import type { Rows, Vehicle, VehicleMap } from "./fleet-shared";
@@ -85,14 +87,16 @@ function Locator({
             : tire.pressure_psi + " psi"}
         </small>
         {tire && <a href={"#/pneus/" + tire.id}>{tire.fire_number} ↗</a>}
-        <a href={"#/painel/" + data.vehicle.id}>Ver mapa ↗</a>
+        <a href={"#/painel/" + data.vehicle.id + (tire ? "/" + tire.id : "")}>
+          Ver mapa ↗
+        </a>
       </div>
     </div>
   );
 }
 function Depth({ id }: { id: string }) {
   const { data, error } = useRead<VehicleMap>("frota/vehicles/" + id);
-  const [focus, change] = useState("");
+  const [focus, change] = useRouteFilter("plot-" + id);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Consultando aferições…</p>;
   const slots = data.positions.filter((s) => s.tire);
@@ -106,6 +110,21 @@ function Depth({ id }: { id: string }) {
           : best,
       undefined,
     );
+  const pairs = slots
+    .flatMap((a, i) =>
+      slots.slice(i + 1).flatMap((b) => {
+        const diff = contrast(a, b);
+        if (diff === null || diff < 20) return [];
+        const [low, high] =
+          a.tire!.min_groove! <= b.tire!.min_groove! ? [a, b] : [b, a];
+        return [{ low, high, diff }];
+      }),
+    )
+    .sort(
+      (a, b) =>
+        a.low.tire!.min_groove! - b.low.tire!.min_groove! ||
+        a.high.code.localeCompare(b.high.code, "pt-BR", { numeric: true }),
+    );
   const values = slots.flatMap((s) =>
     s.tire?.min_groove == null ? [] : [s.tire.min_groove],
   );
@@ -113,6 +132,35 @@ function Depth({ id }: { id: string }) {
   return (
     <>
       {current && <Locator data={data} code={current.code} focus={change} />}
+      {pairs.length > 0 && (
+        <div className="odPairs">
+          <strong>Conferir no eixo</strong>
+          <small>
+            Diferenças de pelo menos 2 mm entre mínimos na mesma medida e vida.
+            As datas podem variar.
+          </small>
+          <div>
+            {pairs.map(({ low, high, diff }) => (
+              <a
+                key={low.code + high.code}
+                className="odCompare"
+                href={
+                  "#/painel/" + id + "/" + low.tire!.id + "/" + high.tire!.id
+                }
+              >
+                {low.code} × {high.code}{" "}
+                <b>
+                  {(diff / 10).toLocaleString("pt-BR", {
+                    minimumFractionDigits: 1,
+                  })}{" "}
+                  mm
+                </b>{" "}
+                ↗
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
       {values.length ? (
         <div className="depthPlot">
           {[0, 0.5, 1].map((f) => (
@@ -178,7 +226,7 @@ function Depth({ id }: { id: string }) {
 }
 export default function AxleProfile({ priority }: { priority?: string }) {
   const { data, error } = useRead<Rows<Vehicle>>("frota/vehicles");
-  const [plate, select] = useState("");
+  const [plate, select] = useRouteFilter("plotPlate");
   const fleet = data?.rows.filter((v) => v.active) ?? [];
   const current =
     fleet.find((v) => v.id === plate) ??

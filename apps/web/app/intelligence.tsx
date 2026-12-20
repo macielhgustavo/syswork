@@ -145,10 +145,22 @@ function Visualization({
   report: Report;
   page: number;
 }) {
-  const [picked, pick] = useState<number>();
-  const chosen = picked == null ? null : r.rows[picked];
+  const [savedPlate, remember] = useRouteFilter(
+    "detail-" + plateQuery + "-" + page,
+  );
+  const picked =
+    plateQuery && savedPlate
+      ? r.rows.findIndex((row) => row[0] === savedPlate)
+      : -1;
+  const pick = (index?: number) =>
+    remember(index === undefined ? "" : String(r.rows[index][0]));
+  const chosen = picked >= 0 ? r.rows[picked] : null;
   const [metric, choose] = useState(axes[report]);
-  const [compare, showComparison] = useState(false);
+  const [comparison, rememberComparison] = useRouteFilter(
+    "comparison-" + plateQuery + "-" + page,
+  );
+  const compare = comparison === "yes";
+  const showComparison = (on: boolean) => rememberComparison(on ? "yes" : "");
   const reduced = useReducedMotion();
   const values = r.rows.map((row) => ({
     name:

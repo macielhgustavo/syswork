@@ -131,6 +131,7 @@ export default function Control() {
     [tab, choose] = useState(0),
     [selected, pick] = useState(""),
     [search, query] = useState(""),
+    [catalogSearch, searchCatalog] = useState(""),
     [filter, change] = useState(""),
     [order, sort] = useState(false),
     [page, go] = useState(0),
@@ -146,6 +147,9 @@ export default function Control() {
   function denied(e: unknown) {
     if (e instanceof ApiError && e.status === 401) {
       set(undefined);
+      query("");
+      searchCatalog("");
+      change("");
       reset();
     }
     fail(message(e));
@@ -177,6 +181,9 @@ export default function Control() {
           : data,
       );
       if (path.endsWith("logout")) {
+        query("");
+        searchCatalog("");
+        change("");
         set(undefined);
         pick("");
         choose(0);
@@ -410,7 +417,6 @@ export default function Control() {
               onClick={() => {
                 reset();
                 choose(i);
-                query("");
               }}
             >
               <Icon size={16} />
@@ -790,14 +796,14 @@ export default function Control() {
                   <input
                     placeholder="Buscar marca ou modelo"
                     aria-label="Buscar marca ou modelo"
-                    value={search}
-                    onChange={(e) => query(e.target.value)}
+                    value={catalogSearch}
+                    onChange={(e) => searchCatalog(e.target.value)}
                   />
                   {board.models
                     .filter((m) =>
                       m.name
                         .toLowerCase()
-                        .includes(search.trim().toLowerCase()),
+                        .includes(catalogSearch.trim().toLowerCase()),
                     )
                     .map((m) => (
                       <p key={m.id}>{m.name}</p>
