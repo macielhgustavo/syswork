@@ -5,9 +5,14 @@ import { pool } from "./index";
 export async function retentionSweep() {
   const client = await pool.connect();
   try {
-    await client.query("set statement_timeout = 0");
+    await client.query("set statement_timeout = '20s'");
     const result = await client.query("select retention_tick() result");
-    return result.rows[0]?.result;
+    const run = result.rows[0]?.result;
+    if (run?.state === "falha") {
+      console.error(JSON.stringify({event:"retention.failed",run:run.run}));
+      throw Error("Falha registrada no processamento da retenção.");
+    }
+    return run;
   } finally {
     await client.query("reset statement_timeout").catch(() => undefined);
     client.release();

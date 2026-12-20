@@ -75,6 +75,8 @@ async function fingerprint(db) {
     "tire_movements",
     "tire_cost_decisions",
     "tire_cost_reversals",
+    "fleet_adjustments",
+    "fleet_adjustment_reviews",
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
@@ -198,10 +200,18 @@ try {
     await source.query(
       `with movement as (
          insert into tire_movements(tenant,branch,tire,life,actor,type,cost_cents)
-         values($1,$2,$3,$4,$5,'conserto',1500) returning *
+         values($1,$2,$3,$4,$5,'conserto',1400) returning *
+       ), decision as (
+         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
+         select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement returning *
+       ), proposal as (
+         insert into fleet_adjustments(tenant,branch,actor,decision,original,proposed,reason,impact)
+         select tenant,branch,actor,id,1400,1500,'Correção do ensaio','{"synthetic":true}' from decision returning *
        )
-       insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
-       select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement`,
+       insert into fleet_adjustment_reviews(tenant,branch,actor,adjustment,target,accepted,reason)
+       select p.tenant,p.branch,m.actor,p.id,p.target,true,'Conferência sintética' from proposal p
+       join memberships m on m.tenant=p.tenant and m.branch=p.branch
+       where m.role='financeiro' and m.active and m.actor<>p.actor limit 1`,
       [tenant, branch, tire, life, actor],
     );
     await source.query(
