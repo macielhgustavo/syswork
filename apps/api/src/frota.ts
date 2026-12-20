@@ -480,7 +480,7 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
  b.name brand,m.name model,s.name size,l.cost,l.unverified,
  (run.km is null or l.partial_history) as km_incomplete,
  run.km is null as period_incomplete, (l.km+coalesce(run.km,0))::int km,
- i.min_groove,i.pressure_psi,i.at inspected_at
+ i.min_groove,i.spread,i.position inspected_position,i.pressure_psi,i.at inspected_at
  from tires t join tire_models m on m.id=t.model join tire_brands b on b.id=m.brand join tire_sizes s on s.id=t.size
  left join vehicles v on v.id=t.vehicle
  cross join lateral (select case
@@ -496,7 +496,10 @@ const tireSelect = `select t.id,t.fire_number,t.life,t.status,t.dot,t.version,t.
      count(*)<>t.life+1 or max(life)<>t.life as partial_history
    from fleet_life_totals where tire=t.id
  ) l on true
- left join lateral (select least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
+ left join lateral (select greatest(groove_ext,groove_center,groove_int)-least(groove_ext,groove_center,groove_int) spread,position,least(groove_ext,groove_center,groove_int) min_groove,pressure_psi,coalesce(observed_at,at) at from tire_inspections where tire=t.id and life=t.life order by coalesce(observed_at,at) desc,id desc limit 1) i on true`;
+
+// Compartilhado entre o indicador e a memória de cálculo. Custo zero não invalida km.
+const eligibleCpk = "not km_incomplete and not unverified and km>0";
 
 function hideFinancialFields<T extends object, K extends keyof T>(
   row: T, visible: boolean, ...fields: K[]
@@ -569,7 +572,7 @@ export class Frota {
           end finance,
           case when $6 then (select json_build_object('eligible',count(*),
             'cpk',round(sum(cost)::numeric*1000/nullif(sum(km),0)))
-            from inventory where not km_incomplete and not unverified and km>0)
+            from inventory where ${eligibleCpk})
           end efficiency
         from totals`, [LEGAL_MIN_GROOVE, warn, can(a.role,"inspect"), a.actor,
           ["admin","gestor_frota"].includes(a.role), can(a.role,"fleet_cost_view")]);
@@ -579,6 +582,32 @@ export class Frota {
         ...(conflicts !== null ? { conflicts } : {}),
         ...(finance ? { finance: { ...finance, ...efficiency } } : {}),
       });
+    });
+  }
+
+  @Get("cpk-basis") async basis(@Req() req: Request, @Query() raw: unknown) {
+    const { page } = z.strictObject({ page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(raw);
+    return fleet(req, "fleet_cost_view", async (db, a) => {
+      permit(a, "fleet_view");
+      // Uma leitura MVCC por página. Não somar resultados de snapshots distintos no cliente.
+      const { rows: [result] } = await db.query(`
+        with inventory as materialized (
+          select id,fire_number,brand,model,size,life,cost,km,case
+            when ${eligibleCpk} then 'incluido'
+            when km_incomplete then 'parcial'
+            when unverified is distinct from false then 'evidencia'
+            else 'distancia' end as basis
+          from (${tireSelect}) t
+        ), sample as (select * from inventory where basis='incluido')
+        select now() as updated, (select count(*)::int from inventory) total,
+          count(*)::int eligible, count(*) filter(where cost=0)::int unpaid,
+          coalesce(sum(cost),0)::float8 amount,coalesce(sum(km),0)::float8 distance,
+          round(sum(cost)::numeric*1000/nullif(sum(km),0))::float8 cpk,
+          coalesce((select json_agg(r order by basis,fire_number,id) from (
+            select * from inventory order by basis,fire_number,id limit 20 offset $1
+          ) r),'[]') as rows
+        from sample`, [(page-1)*20]);
+      return result;
     });
   }
 
@@ -889,7 +918,7 @@ export class Frota {
         ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state")),
         inspections: (
           await db.query(
-            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by i.at desc limit 20",
+            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by coalesce(i.observed_at,i.at) desc,i.id desc limit 20",
             [id],
           )
         ).rows,

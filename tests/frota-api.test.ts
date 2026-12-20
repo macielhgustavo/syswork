@@ -987,6 +987,13 @@ test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()
     insert into tire_lives(tenant,tire,life) select tenant,id,0 from added`,[tenant,branch,model,size]);
   assert.equal((await ok(manager,"frota/tires")).rows.length,200);
   const after=await ok(manager,"frota/summary");
+  await fail(tireman,"frota/cpk-basis",403);
+  await fail(manager,"frota/cpk-basis?page=0",422);
+  const basis=await ok(manager,"frota/cpk-basis");
+  assert.deepEqual([basis.cpk,basis.eligible,basis.amount,basis.distance,basis.total],
+    [after.finance.cpk,eligible.length,cost,distance,after.tires]);
+  const nextPage=await ok(manager,"frota/cpk-basis?page=2");
+  assert.equal(new Set([...basis.rows,...nextPage.rows].map(r=>r.id)).size,40);
   assert.equal(after.tires,before.tires+201);
   assert.equal(after.storage,before.storage+201);
   assert.equal(after.finance.cpk,before.finance.cpk);

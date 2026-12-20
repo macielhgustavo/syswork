@@ -391,6 +391,10 @@ endpoint("get","/frota/supplies/proof/{id}","Comprovante privado",{response:obj(
 endpoint("get","/frota/operations","Painel operacional autorizado por função e filial",{response:z.looseObject({today:s,orders:z.array(z.looseObject({id}))})});
 endpoint("post","/frota/operations","Comando idempotente de escala, inspeção ou manutenção",{request:command,response:z.looseObject({id})});
 endpoint("get","/frota/operations/photo/{id}","Evidência privada da inspeção",{response:obj({data:s})});
+endpoint("get", "/frota/cpk-basis", "Memória do CPK acumulado da filial, 20 pneus por página", {
+  query: ["page"], response: z.object({updated:s, total:int, eligible:int, unpaid:int, amount:int, distance:int, cpk:int.nullable(),
+    rows:z.array(z.object({id:s,fire_number:s,brand:s,model:s,size:s,life:int,cost:int,km:int,basis:z.enum(["incluido","parcial","distancia","evidencia"])}))})
+});
 endpoint("get", "/frota/summary", "Indicadores da filial conforme permissões do vínculo", { response: fr.summary });
 endpoint("get", "/frota/vehicles", "Listar veículos da frota própria", { response: fleetRows });
 endpoint("post", "/frota/vehicles", "Cadastrar veículo da frota própria", {
