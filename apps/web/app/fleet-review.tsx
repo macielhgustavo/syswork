@@ -1,5 +1,6 @@
 "use client";
 import { useRouteFilter } from "./filters";
+import { Adjustments } from "./adjustments";
 import { useEffect, useState } from "react";
 import { can, brl } from "../../../packages/domain";
 import { Busy, Empty } from "../../../packages/ui";
@@ -79,6 +80,7 @@ export function Costs({ tire }: { tire?: string }) {
           {all ? "Ver pendentes" : "Ver histórico"}
         </button>
       </div>
+      {!tire && online && <Adjustments key={me.member} />}
       {tire && scope.length > 0 && (
         <div className="odEvidence">
           <strong>
