@@ -1061,3 +1061,8 @@ body:has(.sw-view[open]) {
 .sw-guide {display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin-top:20px;font-size:14px}
 .sw-guide button {background:#0b5fa4;color:white;border:0;border-radius:8px;min-height:46px;padding:10px 15px;font:inherit;cursor:pointer}
 .sw-guide button:hover {background:#09497c}
+.sw-site .sw-explore {display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 14px}
+.sw-site .sw-explore button {display:flex;align-items:center;gap:7px;background:white;padding:11px 12px;border:1px solid #a6bbcf;color:#193a56;font:550 14px "Geist Variable",sans-serif;cursor:pointer;border-radius:5px}
+.sw-site .sw-explore button[aria-pressed=true]{color:white;background:#0b3b6a;border-color:#0b3b6a}
+.sw-site .sw-explore button span {font-size:11px;font-weight:650}
+.sw-site .sw-explore button:hover{border-color:#0061bf}

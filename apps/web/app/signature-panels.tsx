@@ -136,6 +136,7 @@ export function Journey({
   financial: boolean;
 }) {
   const { me } = useWork();
+  const [kind, setKind] = useState("Todos");
   const [life, choose] = useState(data.tire.life);
   const readings = data.inspections.filter((x) => x.life === life);
   const endpoints = data.endpoints?.filter((row) => row.life === life);
@@ -147,6 +148,7 @@ export function Journey({
   const events = [
     ...readings.map((i) => ({
       id: i.id,
+      type: "Aferições",
       at: i.observed_at ?? i.at,
       title: "Aferição · " + (i.position ?? "sem posição"),
       info:
@@ -160,6 +162,7 @@ export function Journey({
       .filter((m) => m.life === life)
       .map((m) => ({
         id: m.id,
+        type: "Movimentações",
         at: m.at,
         title:
           (m.type === "cadastro" ? "Cadastro" : eventName(m.type)) +
@@ -187,7 +190,10 @@ export function Journey({
         <select
           aria-label="Vida na trajetória"
           value={life}
-          onChange={(e) => choose(Number(e.target.value))}
+          onChange={(e) => {
+            choose(Number(e.target.value));
+            setKind("Todos");
+          }}
         >
           {data.lives.map((l) => (
             <option value={l.life} key={l.life}>
@@ -247,17 +253,38 @@ export function Journey({
       {events.length > 0 && (
         <details>
           <summary>Ver sequência · {events.length} eventos disponíveis</summary>
-          <ol>
-            {events.map((e) => (
-              <li key={e.id}>
-                <time dateTime={e.at}>{time(e.at)}</time>
-                <div>
-                  <b>{e.title}</b> {e.info}
-                  <br />
-                  <small>{e.actor}</small>
-                </div>
-              </li>
+          <div
+            className="traceFilters"
+            role="group"
+            aria-label="Filtrar trajetória"
+          >
+            {["Todos", "Aferições", "Movimentações"].map((k) => (
+              <button
+                key={k}
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+              >
+                {k} ·{" "}
+                {events.filter((e) => k === "Todos" || e.type === k).length}
+              </button>
             ))}
+          </div>
+          {!events.some((e) => kind === "Todos" || e.type === kind) && (
+            <p>Nenhum evento desta categoria na vida selecionada.</p>
+          )}
+          <ol>
+            {events
+              .filter((e) => kind === "Todos" || e.type === kind)
+              .map((e) => (
+                <li key={e.id} data-type={e.type}>
+                  <time dateTime={e.at}>{time(e.at)}</time>
+                  <div>
+                    <b>{e.title}</b> {e.info}
+                    <br />
+                    <small>{e.actor}</small>
+                  </div>
+                </li>
+              ))}
           </ol>
         </details>
       )}

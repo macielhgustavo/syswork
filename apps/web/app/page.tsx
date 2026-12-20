@@ -533,7 +533,7 @@ export default function Page() {
               <b>{title}</b>
             </div>
             <div className="actions">
-              <CommandMenu
+              <CommandMenu key={me.member+me.unit+me.role}
                 links={menu.flatMap((group) =>
                   group.items
                     .filter(([k]) => allowed(k))
@@ -563,7 +563,7 @@ export default function Page() {
               )}
             </div>
           </header>
-          <div className="content">
+          <div className="content" data-page={section}>
             {profile && (
               <section className="panel formPanel profile">
                 <div className="panelHead">

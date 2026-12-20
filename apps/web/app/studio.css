@@ -1,0 +1,444 @@
+/* Crystal Blue · surfaces, measurements and keyboard navigation */
+:root {
+  --step: 4px;
+  --rail: #0d2947;
+  --rail-muted: #bed2eb;
+  --interact: 155ms;
+  --inset: color-mix(in srgb, var(--bg) 68%, var(--panel));
+  --edge: color-mix(in srgb, var(--primary) 32%, var(--line));
+  --measure: clamp(21px, 1.85vw, 30px);
+  --radius: 9px;
+}
+.shell .navGroup a.active {
+  background: #123e68;
+  color: #fff;
+}
+.shell .navGroup a.active::before {
+  background: #64cdff;
+  width: 3px;
+}
+.shell .org {
+  background: #ffffff06;
+  border: 1px solid #ffffff20;
+  border-radius: 7px;
+  padding: 12px 8px;
+  margin: 2px 0 18px;
+}
+.shell .content .eyebrow,
+.caption {
+  font:
+    650 11px/1.5 "Geist Variable",
+    sans-serif;
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+}
+.shell .content h1 {
+  font-weight: 650;
+  letter-spacing: -0.045em;
+}
+.shell :is(a, button, summary):focus-visible,
+.swDialog :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+.shell .content :is(th, .sortBar) {
+  background: var(--inset);
+  color: var(--muted);
+  font-weight: 600;
+}
+.shell .content tbody tr:hover td {
+  background: var(--soft);
+}
+.shell .content :is(.formPanel, .opForm) label {
+  line-height: 1.5;
+}
+.shell .content :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.shell .content :is(.empty, [role="alert"]) {
+  overflow-wrap: anywhere;
+}
+.dispatch,
+.assetLine {
+  background: var(--rail);
+  border: 1px solid #244968;
+  color: white;
+  display: grid;
+  gap: 24px;
+  align-items: center;
+  padding: clamp(18px, 2vw, 32px);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.dispatch {
+  grid-template-columns: 1fr 1.12fr;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.dispatch .caption {
+  color: #83d4ff;
+}
+.shell .dispatch h2 {
+  font-size: clamp(21px, 1.9vw, 32px);
+  color: white;
+  letter-spacing: -0.04em;
+  margin: 7px 0;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.shell .central .dispatch a {
+  color: #c7ebff;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 14px;
+  border: 0;
+  padding: 3px 0;
+}
+.shell .dispatch a:focus-visible {
+  outline-color: white;
+}
+.conditionTitle,
+.conditionLabels {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--rail-muted);
+}
+.conditionLabels b,
+.conditionTitle b {
+  color: white;
+  font-weight: 640;
+}
+.conditionBar {
+  display: flex;
+  gap: 3px;
+  height: 13px;
+  margin: 14px 0;
+  background: #ffffff0d;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.conditionBar i {
+  min-width: 3px;
+}
+.conditionLabels span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.conditionLabels i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.shell .central .strip {
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  margin-top: 0;
+}
+.shell .central .strip > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .central .strip strong {
+  letter-spacing: -0.04em;
+  font-size: var(--measure);
+}
+.shell .central .strip a {
+  color: var(--primary);
+}
+.shell .commandGrid > .panel:nth-child(2) a:hover,
+.shell .sigList a:hover {
+  background: var(--soft);
+}
+.assetLine {
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  margin-bottom: 16px;
+}
+.assetLine small,
+.assetLine strong {
+  display: block;
+  color: var(--rail-muted);
+  font-size: 13px;
+}
+.assetLine strong {
+  color: white;
+  font-size: var(--measure);
+  letter-spacing: -0.03em;
+  margin-top: 6px;
+}
+.traceFilters,
+.axleTrack,
+.axleTrack > div > div,
+.swapRoute,
+.layerRead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.traceFilters {
+  margin-block: 8px 16px;
+}
+.shell :is(.traceFilters, .axleTrack) button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.sigJourney li[data-type="Aferições"]:before {
+  background: var(--signal);
+}
+.sigJourney li b {
+  display: block;
+}
+.sigJourney li time {
+  min-width: 142px;
+}
+.sigJourney li div {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.shell .sigBasis > p:first-of-type strong {
+  display: block;
+  font-size: var(--measure);
+  letter-spacing: -0.03em;
+}
+.layerRead {
+  background: var(--rail);
+  color: #fff;
+  padding: 10px 16px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.layerRead b {
+  letter-spacing: 0.055em;
+}
+.layerRead span {
+  color: #c7e1ff;
+}
+.axleTrack {
+  justify-content: space-evenly;
+  align-items: start;
+  padding: 12px 6px;
+  border-block: 1px solid var(--line);
+  gap: 10px;
+}
+.axleTrack > div {
+  min-width: 0;
+  text-align: center;
+}
+.axleTrack small {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+.axleTrack > div > div {
+  gap: 3px;
+  justify-content: center;
+}
+.shell .axleTrack button {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  min-width: 34px;
+  padding: 6px 4px;
+  min-height: 38px;
+  font: 600 12px var(--tab);
+}
+.axleTrack button:before {
+  content: "";
+  width: 16px;
+  height: 3px;
+  background: var(--muted);
+  border-radius: 1px;
+}
+.axleTrack [data-state="ok"]:before {
+  background: var(--signal);
+}
+.axleTrack [data-state="atencao"]:before {
+  background: var(--warning);
+}
+.axleTrack [data-state="critico"]:before {
+  background: var(--critical);
+}
+.axleTrack [data-state="free"]:before {
+  background: transparent;
+  border: 1px dashed var(--muted);
+}
+.instrument .desk #slotDetail > .sigFlex {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.instrument .diag .serial {
+  font-size: clamp(25px, 2vw, 34px);
+  letter-spacing: -0.04em;
+}
+.instrument .readout {
+  background: var(--inset);
+  border-block: 1px solid var(--line);
+  padding: 14px;
+  gap: 14px;
+}
+.instrument .readout b {
+  font-size: 17px;
+}
+.instrument .diag.critico .sigNote,
+.compareFlag td {
+  background: color-mix(in srgb, var(--critical) 7%, var(--panel));
+  border-inline-start-color: var(--critical);
+}
+.instrument .readDate {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.swapRoute {
+  background: var(--rail);
+  color: white;
+  justify-content: space-evenly;
+  padding: 14px;
+  letter-spacing: 0.04em;
+  font-size: 20px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.swapRoute span {
+  color: #88deff;
+}
+@media (min-width: 1000px) {
+  .instrument.expanded .blueprint {
+    height: max(420px, calc(100dvh - 322px));
+  }
+  .instrument.expanded .desk {
+    max-height: calc(100dvh - 36px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 1040px) {
+  .dispatch {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+@media (max-width: 640px) {
+  .conditionLabels,
+  .assetLine {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .conditionLabels b {
+    margin-left: auto;
+  }
+  .assetLine strong {
+    font-size: 18px;
+  }
+  .axleTrack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .axleTrack button {
+    min-width: 30px;
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes revealReading {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+  .layerRead span,
+  .swapRoute,
+  .sigJourney details[open] ol,
+  .sigBasis {
+    animation: revealReading var(--interact) var(--ease);
+  }
+  .depthPlot a span {
+    transition: width var(--interact) var(--ease);
+  }
+  .depthPlot a:hover span {
+    width: 84%;
+  }
+}
+.quickTools small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.quickTools [aria-current="true"] small {
+  color: inherit;
+}
+.quickTools [role="status"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+.swDialog .quickTools {
+  max-height: 52dvh;
+  overflow: auto;
+  padding: 4px;
+}
+.explore {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.explore button {
+  white-space: normal;
+  text-align: left;
+}
+.explore .traceFilters {
+  margin: 0;
+}
+.bi .biStats {
+  background: var(--inset);
+  padding: 16px;
+  margin: 16px 0;
+  border-block: 1px solid var(--line);
+}
+.bi .biStats strong {
+  font-size: var(--measure);
+  overflow-wrap: anywhere;
+}
+.bi .biData td:not(:first-child) {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.bi .biData th:not(:first-child) {
+  text-align: right;
+}
+.biData td a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+.login .authBox h1 {
+  font-size: clamp(32px, 3.2vw, 44px);
+  letter-spacing: -0.055em;
+}
+.login .authBox :is(input, button.primary) {
+  min-height: 47px;
+}
+.login .authBox input {
+  background: var(--inset);
+}
+.login .artTop {
+  border-radius: 4px;
+  border: 0;
+  border-left: 3px solid #80c9ff;
+}
+.login .loginArt h2 {
+  font-size: clamp(44px, 5.5vw, 88px);
+}
+.login .loginRig {
+  right: -4%;
+  top: -12%;
+  transform: rotate(25deg);
+}

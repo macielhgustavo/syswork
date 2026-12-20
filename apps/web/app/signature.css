@@ -191,3 +191,10 @@
   }
 }
 .sigAction {display:block;width:fit-content;padding:10px 0 2px;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.sigCompare time {
+  display: block;
+  overflow-wrap: normal;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

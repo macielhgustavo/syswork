@@ -126,21 +126,17 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?:boolean }) {
           Atualizar mapa
         </button>
       </div>
+      <section className="assetLine" aria-label="Condição e uso">
+        <div><small>Sulco mínimo</small><strong>{t.min_groove==null?"—":(t.min_groove/10).toFixed(1).replace(".",",")+" mm"}</strong></div>
+        <div><small>Pressão</small><strong>{t.pressure_psi==null?"—":t.pressure_psi+" psi"}</strong></div>
+        <div><small>Rodagem {t.km_incomplete?"parcial":"acumulada"}</small><strong>{distance(t.km)}</strong></div>
+        {financial && <div><small>Investimento aprovado</small><strong>{brl(t.cost!)}</strong></div>}
+      </section>
       <div className="fleetSplit">
         <section className="panel formPanel">
           <h2>Carcaça</h2>
-          <strong className="fleetNumber">
-            {t.km_incomplete ? "KM incompleto" : distance(t.km)}
-          </strong>
-          <p>
-            {t.min_groove === null
-              ? "Sem aferição nesta vida"
-              : "Menor sulco " +
-                t.min_groove / 10 +
-                " mm · " +
-                t.pressure_psi +
-                " psi"}
-          </p>
+          {t.km_incomplete && <p>KM incompleto</p>}
+          {t.min_groove==null && <p>Sem aferição nesta vida</p>}
           {financial && (
             <>
               <b>

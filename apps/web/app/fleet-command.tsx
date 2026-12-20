@@ -59,6 +59,19 @@ export default function Command() {
   const { data: d, error } = useRead<z.infer<typeof summary>>("frota/summary");
   const f = d?.finance;
   const [basis, showBasis] = useState(false);
+  const first = d?.priorities[0];
+  const counts = d
+    ? ([
+        ["Crítico", d.critical, "#ff8585"],
+        ["Atenção", d.attention, "#ffd077"],
+        [
+          "Regular",
+          Math.max(0, d.mounted - d.critical - d.attention - d.unchecked),
+          "#50d9bd",
+        ],
+        ["Sem leitura", d.unchecked, "#91a8c5"],
+      ] as const)
+    : [];
   return (
     <div className="command central">
       <div className="pageHead">
@@ -89,6 +102,57 @@ export default function Command() {
         </div>
       ) : (
         <>
+          <section
+            className="dispatch"
+            aria-label="Condição dos pneus montados"
+          >
+            <div>
+              <span className="caption">Foco do pátio · {me.unit}</span>
+              <h2>
+                {first
+                  ? "Conferir " +
+                    first.fire +
+                    (first.plate ? " em " + first.plate : "")
+                  : d.unchecked
+                    ? "Completar as aferições"
+                    : d.attention
+                      ? "Revisar pneus em atenção"
+                      : d.mounted
+                        ? "Sem sulcos críticos registrados"
+                        : "Sem pneus montados"}
+              </h2>
+              {first ? (
+                <a href={"#/pneus/" + first.id}>
+                  Menor sulco ·{" "}
+                  {(first.groove / 10).toFixed(1).replace(".", ",")} mm{" "}
+                  <ArrowUpRight size={16} />
+                </a>
+              ) : (
+                <a href="#/pneus">
+                  Abrir inventário <ArrowUpRight size={16} />
+                </a>
+              )}
+            </div>
+            <div>
+              <div className="conditionTitle">
+                Condição dos montados <b>{d.mounted} pneus</b>
+              </div>
+              <div className="conditionBar" aria-hidden="true">
+                {counts.map(
+                  ([k, n, c]) =>
+                    n > 0 && <i key={k} style={{ flex: n, background: c }} />,
+                )}
+              </div>
+              <div className="conditionLabels">
+                {counts.map(([k, n, c]) => (
+                  <span key={k}>
+                    <i style={{ background: c }} />
+                    {k} <b>{n}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </section>
           <section className="panel strip" aria-label="Resumo da filial">
             {f && (
               <div>
@@ -124,13 +188,29 @@ export default function Command() {
               <strong>{d.mounted}</strong>
               <small>{d.unchecked} sem aferição nesta vida</small>
             </div>
-            <div>
-              <span>Sulco crítico</span>
-              <strong className={d.critical ? "urgent" : ""}>
-                {d.critical}
-              </strong>
-              <small>Montados abaixo de 1,6 mm</small>
-            </div>
+            {f ? (
+              <div>
+                <a href="#/custos">Aprovado · 30 dias ↗</a>
+                <strong>{money(f.current)}</strong>
+                <small>
+                  {f.previous
+                    ? (f.current / f.previous - 1).toLocaleString("pt-BR", {
+                        style: "percent",
+                        signDisplay: "exceptZero",
+                        maximumFractionDigits: 1,
+                      }) + " sobre os 30 anteriores"
+                    : "Sem base anterior positiva"}
+                </small>
+              </div>
+            ) : (
+              <div>
+                <span>Sulco crítico</span>
+                <strong className={d.critical ? "urgent" : ""}>
+                  {d.critical}
+                </strong>
+                <small>Montados abaixo de 1,6 mm</small>
+              </div>
+            )}
           </section>
           {basis && f && <BasisPanel />}
           {!d.vehicles && !d.tires && (
@@ -145,7 +225,7 @@ export default function Command() {
               <h2>Prioridades do pátio</h2>
               <p>
                 {d.critical
-                  ? "Prioridade alta · confira os menores sulcos antes de liberar o veículo. Até cinco leituras por filial."
+                  ? "Até cinco menores sulcos abaixo de 1,6 mm. Confira antes de liberar."
                   : "Nenhum sulco crítico registrado nos pneus montados."}
               </p>
               {d.priorities.map((t) => (

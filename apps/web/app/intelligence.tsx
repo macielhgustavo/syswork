@@ -1,4 +1,5 @@
 "use client";
+import { BasisPanel } from "./signature-panels";
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -53,6 +54,14 @@ const numeric = (v: string | number | null) =>
     : typeof v === "number"
       ? v.toLocaleString("pt-BR", { maximumFractionDigits: 5 })
       : v;
+const formatted = (v: string | number | null, label: string) =>
+  typeof v === "number" && /R\$|CPK/i.test(label)
+    ? v.toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+        maximumFractionDigits: /CPK|km/i.test(label) ? 5 : 2,
+      })
+    : numeric(v);
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([v, l]) => (
     <option key={v} value={v}>
@@ -112,8 +121,8 @@ function Visualization({
         <>
           <div className="biStats">
             {[
-              ["Maior valor", numeric(Math.max(...nums))],
-              ["Menor valor", numeric(Math.min(...nums))],
+              ["Maior valor", formatted(Math.max(...nums), r.columns[metric])],
+              ["Menor valor", formatted(Math.min(...nums), r.columns[metric])],
               ["Com informação", sample.length + " / " + values.length],
             ].map(([label, n]) => (
               <div key={label}>
@@ -155,7 +164,7 @@ function Visualization({
                     borderColor: "var(--line)",
                     borderRadius: 8,
                   }}
-                  formatter={(n) => numeric(Number(n))}
+                  formatter={(n) => formatted(Number(n), r.columns[metric])}
                 />
                 <Bar
                   dataKey="amount"
@@ -163,7 +172,7 @@ function Visualization({
                   fill="var(--primary)"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={54}
-                  isAnimationActive={!reduced}
+                  isAnimationActive={false}
                   animationDuration={280}
                 />
               </BarChart>
@@ -193,6 +202,7 @@ export default function Intelligence({
     new Intl.DateTimeFormat("sv-SE", { timeZone: me.timezone }).format(
       Date.now() + offset * 86400000,
     );
+  const [memory, toggle] = useState(false);
   const [report, select] = useState<Report>("fleet"),
     [group, setGroup] = useState("plate"),
     [from, start] = useState(date(-89)),
@@ -313,6 +323,38 @@ export default function Intelligence({
           ))}
         </div>
       ) : null}
+      <div className="explore">
+        <div
+          className="traceFilters"
+          role="group"
+          aria-label="Períodos rápidos"
+        >
+          {[30, 90, 365].map((n) => (
+            <button
+              key={n}
+              aria-pressed={from === date(1 - n) && to === date(0)}
+              onClick={() => {
+                start(date(1 - n));
+                end(date(0));
+                setPage(0);
+              }}
+            >
+              {n} dias
+            </button>
+          ))}
+        </div>
+        <button aria-expanded={memory} onClick={() => toggle(!memory)}>
+          CPK acumulado da filial ativa · memória de cálculo
+        </button>
+      </div>
+      {memory && (
+        <div>
+          <p>
+            Base independente dos filtros e do período da análise · {me.unit}
+          </p>
+          <BasisPanel />
+        </div>
+      )}
       <div className="biFilters panel" onChange={() => setPage(0)}>
         {!library && (
           <label>
@@ -445,9 +487,16 @@ export default function Intelligence({
               <h2>{library ? r.title : "Dados da análise"}</h2>
               <span>{r.total} registros</span>
             </div>
-            {tire && <p className="biCriteria">
-              Nesta página, {r.rows.filter(row=>Number(row[2])<Number(row[1])).length} de {r.rows.length} grupos têm cobertura parcial e {r.rows.filter(row=>Number(row[2])<2).length} têm menos de duas vidas elegíveis. Confira medida, vida e aplicação antes de comparar. Menor custo observado não comprova superioridade.
-            </p>}
+            {tire && (
+              <p className="biCriteria">
+                Nesta página,{" "}
+                {r.rows.filter((row) => Number(row[2]) < Number(row[1])).length}{" "}
+                de {r.rows.length} grupos têm cobertura parcial e{" "}
+                {r.rows.filter((row) => Number(row[2]) < 2).length} têm menos de
+                duas vidas elegíveis. Confira medida, vida e aplicação antes de
+                comparar. Menor custo observado não comprova superioridade.
+              </p>
+            )}
             {library && <p className="biCriteria">{r.definition}</p>}
             <div
               className="biScroll"
@@ -469,7 +518,24 @@ export default function Intelligence({
                   {r.rows.map((row, i) => (
                     <tr key={i}>
                       {row.map((v, j) => (
-                        <td key={j}>{numeric(v)}</td>
+                        <td key={j}>
+                          {j === 0 &&
+                          report === "fleet" &&
+                          group === "plate" &&
+                          !unit &&
+                          r.vehicles.some((a) => a.plate === v) ? (
+                            <a
+                              href={
+                                "#/painel/" +
+                                r.vehicles.find((a) => a.plate === v)!.id
+                              }
+                            >
+                              {v} ↗
+                            </a>
+                          ) : (
+                            formatted(v, r.columns[j])
+                          )}
+                        </td>
                       ))}
                     </tr>
                   ))}
