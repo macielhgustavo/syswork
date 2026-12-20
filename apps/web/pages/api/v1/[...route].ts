@@ -73,6 +73,7 @@ function unavailable(res: NextApiResponse, stage: "proxy" | "config" | "runtime"
     correlationId,
     ...(stage === "config" && {
       databaseConfigured: Boolean(process.env.DATABASE_URL),
+      identityConfigured: Boolean(process.env.IDENTITY_DATABASE_URL),
       signingKeyConfigured: Boolean(process.env.PHOTO_SIGNING_KEY),
     }),
   }));
@@ -92,7 +93,7 @@ export default async function handler(
 ) {
   if (process.env.VERCEL !== "1") return proxy(req, res);
 
-  if (!process.env.DATABASE_URL || !process.env.PHOTO_SIGNING_KEY)
+  if (!process.env.DATABASE_URL || !process.env.IDENTITY_DATABASE_URL || !process.env.PHOTO_SIGNING_KEY)
     return unavailable(res, "config");
 
   try {
@@ -117,7 +118,7 @@ export default async function handler(
     ) {
       waitUntil(
         import("../../../../worker/src/drain")
-          .then(({ drain }) => drain())
+          .then(({ drain }) => drain("request"))
           .catch(() => console.error("worker.indisponivel")),
       );
     }

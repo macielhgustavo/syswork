@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   SunMoon,
   ShieldCheck,
+  Activity,
 } from "lucide-react";
 import { Requests } from "./requests";
 import { Retention, type RetentionBoard } from "./retention";
@@ -63,7 +64,36 @@ type Board = {
     result: { previous?: { status: string; plan: string } };
   })[];
   retention: RetentionBoard;
+  operations: {
+    source:"worker"|"cron"; checked:string; success:string|null; failures:number; late:boolean;
+    outboxFailed:number; outboxLate:number; alertsFailed:number; alertsLate:number; retention:string;
+  };
 };
+function Operations({report:r,refresh}:{report:Board["operations"];refresh:()=>void}){
+  const stamp=(date:string)=>new Date(date).toLocaleString("pt-BR");
+  const problems=[
+    r.late && (r.success?"Processamento atrasado.":"Nenhum ciclo concluído registrado."),
+    r.failures>0 && `${r.failures} ciclo(s) consecutivo(s) com falha.`,
+    (r.outboxFailed+r.outboxLate)>0 && "Confira a fila de integração antes de reenviar.",
+    (r.alertsFailed+r.alertsLate)>0 && "Verifique o processamento dos alertas.",
+    ["falha","atrasada"].includes(r.retention) && "Confira a última execução na aba Retenção.",
+  ].filter(Boolean);
+  return <section className="panel formPanel">
+    <div className="biSplit">
+      <h2>Saúde da operação</h2>
+      <button type="button" onClick={refresh}>Atualizar indicadores</button>
+    </div>
+    <p>{r.source==="cron"?"Cron diário · tolerância de 26 h":"Worker local · tolerância de 5 min"} · Consulta: {stamp(r.checked)}</p>
+    <p>Último ciclo concluído: {r.success?stamp(r.success):"sem registro"}</p>
+    <div className="meter">
+      {Object.entries({"Integrações com falha":r.outboxFailed,"Integrações atrasadas":r.outboxLate,
+        "Alertas com falha":r.alertsFailed,"Alertas atrasados":r.alertsLate}).map(([name,n])=>
+        <div key={name}><small>{name}</small><strong>{n}</strong></div>)}
+    </div>
+    <p>Retenção: {r.retention==="rascunho"?"sem política aprovada · expurgo inativo":r.retention}</p>
+    {problems.length?<ul role="alert">{problems.map(p=><li key={String(p)}>{p}</li>)}</ul>:<p role="status">Nenhum alerta operacional nesta consulta.</p>}
+  </section>;
+}
 const tabs = [
   ["Transportadoras", Building2],
   ["Planos", Layers3],
@@ -71,6 +101,7 @@ const tabs = [
   ["Auditoria", History],
   ["Comercial", Inbox],
   ["Retenção", ShieldCheck],
+  ["Operação", Activity],
 ] as const;
 const labels: Record<string, string> = {
   demoRead: "Consulta comercial",
@@ -442,6 +473,7 @@ export default function Control() {
         {alerts}
         <fieldset disabled={busy} key={tab}>
           {tab === 4 && <Requests />}
+          {tab === 6 && <Operations report={board.operations} refresh={()=>read(page).catch(denied)} />}
           {tab === 5 && (
             <Retention
               data={board.retention}

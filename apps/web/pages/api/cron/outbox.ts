@@ -24,7 +24,7 @@ export default async function outbox(
   res.setHeader("X-Request-Id", correlationId);
   try {
     const { drain } = await import("../../../../worker/src/drain");
-    const result = await drain();
+    const result = await drain("cron");
     console.info(JSON.stringify({
       event: "outbox.completed", correlationId, durationMs: Date.now() - started, ...result,
     }));

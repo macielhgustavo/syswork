@@ -468,6 +468,8 @@ export class Platform {
         )
       ).rows;
       return {
+        operations: (await db.query("select operation_status($1) as report",
+          [process.env.VERCEL==="1"?"cron":"worker"])).rows[0].report,
         plans: (
           await db.query(
             "select * from platform_plans order by name,version desc",

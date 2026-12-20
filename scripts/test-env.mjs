@@ -112,7 +112,7 @@ try {
       const port = String(await freePort());
       const isolated = start(binOf("next", "next"),
         ["start", "apps/web", "-p", port, "-H", "127.0.0.1"],
-        { ...env, PORT: port, DATABASE_URL: "", PHOTO_SIGNING_KEY: "" });
+        { ...env, PORT: port, IDENTITY_DATABASE_URL: "" });
       const origin = "http://127.0.0.1:" + port;
       await healthy(origin);
       const failure = await fetch(origin + "/api/v1/health");
@@ -141,6 +141,14 @@ try {
       assert.match(run.headers.get("x-request-id") || "", /^[a-f0-9-]{36}$/);
       assert.match(run.headers.get("cache-control") || "", /no-store/);
       assert.ok((await run.json()).processed > 0);
+      const pulse = new pg.Client({ connectionString: env.DATABASE_ADMIN_URL });
+      await pulse.connect();
+      try {
+        const status = await pulse.query("select failures,last_success is not null as success from operation_pulse where id='cron'");
+        assert.deepEqual(status.rows,[{failures:0,success:true}]);
+      } finally {
+        await pulse.end();
+      }
     }
     await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else

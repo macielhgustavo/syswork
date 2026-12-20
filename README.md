@@ -29,6 +29,8 @@ npm run build
 npm start
 ```
 
+Se o `.env` da demonstração local é anterior à migration 030, pare a aplicação e rode `node scripts/identity-env.mjs` antes de `npm run db:migrate`. Instalações novas já recebem `IDENTITY_DATABASE_URL` em `env:init`. Veja [operação e identidade](docs/runbooks/operacao-web.md).
+
 Abra `http://localhost:3000`. O comando de início sobe Next.js, API em loopback e worker local. Use `npm run dev` durante desenvolvimento. A PWA registrada pelo build de produção permite o ensaio offline. `env:init` cria um .env privado e recusa sobrescrever um arquivo existente. Migration e seed podem ser executados novamente. O seed exige APP_MODE=demo e preserva organizações já criadas. Para encerrar a demo e manter o banco, use Ctrl+C e `docker compose stop`.
 
 ## Usuários sintéticos

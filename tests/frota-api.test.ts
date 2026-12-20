@@ -941,7 +941,9 @@ test("F1.2: legado sem prova continua intacto e não recebe decisão automática
 });
 
 test("Console: runtime não lê material de autenticação nem cria sessões diretamente",async()=>{
-  for(const sql of ["select password from accounts","select digest from recovery_keys",
+  for(const sql of ["select token from sessions","insert into sessions default values",
+    "select * from web_login_record('teste@example.invalid')","select * from operation_status('worker')",
+    "select password from accounts","select digest from recovery_keys",
     "update accounts set password='denied' where false","select password from platform_users","select digest from platform_codes",
     "select digest from platform_sessions","insert into platform_sessions default values",
     "update platform_codes set used_at=now() where false"]) {
@@ -1970,6 +1972,14 @@ test("Plataforma · identidade separada, contrato, onboarding, limite global, su
   assert.ok(draft)
   assert.equal(draft.items.length,retention.definitions.length)
   const tickBefore=(await pool.query("select retention_tick() result")).rows[0].result
+  await pool.query("select record_operation('worker',false)")
+  const failedCycle=(await ok(staff,path)).operations
+  assert.equal(failedCycle.failures,1)
+  assert.equal(failedCycle.retention,"rascunho")
+  await pool.query("select record_operation('worker',true)")
+  const recoveredCycle=(await ok(staff,path)).operations
+  assert.equal(recoveredCycle.failures,0)
+  assert.equal(recoveredCycle.late,false)
   assert.deepEqual(tickBefore,{skipped:"sem_politica_aprovada"})
   await fail(staff,path,409,"POST",{kind:"retentionRun",policy:draft.id,mode:"execucao",mutationId:id()})
   await fail(staff,path,409,"POST",{kind:"retentionSaveDraft",policy:draft.id,notes:"Incompleto",items:[{dataClass:"leads",retentionDays:90}],mutationId:id()})

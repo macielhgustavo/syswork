@@ -28,6 +28,9 @@ test("Console · cadastrar faixa, convidar e importar em uma nova transportadora
     .getByLabel("Código de uso único")
     .fill(process.env.TEST_OPERATOR_CODE!);
   await page.getByRole("button", { name: "Acessar console" }).click();
+  await page.getByRole("button",{name:"Operação",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Saúde da operação"})).toBeVisible();
+  await expect(page.getByText(/sem política aprovada · expurgo inativo/)).toBeVisible();
   await page.getByRole("button", { name: "Comercial", exact: true }).click();
   await expect(
     page.getByRole("cell", { name: "Validação Comercial" }),
