@@ -1,9 +1,10 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import Intelligence from "./intelligence";
 import Signals from "./signals";
 import { ChartNoAxesCombined, Bell, Files } from "lucide-react";
-import Activation,{Security} from "./activation";
-import {ShieldCheck,ListChecks} from "lucide-react";
+import Activation, { Security } from "./activation";
+import { ShieldCheck, ListChecks } from "lucide-react";
 import Supplies from "./supplies";
 import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
 import {
@@ -88,8 +89,8 @@ export const fleetGroups = [
       ["custos", "Custos", ReceiptText],
       ["sync", "Sincronização", RefreshCw],
       ["members", "Equipe", UsersRound],
-      ["ativacao","Primeiros passos",ListChecks],
-      ["seguranca","Minha segurança",ShieldCheck],
+      ["ativacao", "Primeiros passos", ListChecks],
+      ["seguranca", "Minha segurança", ShieldCheck],
     ],
   },
 ] as const;
@@ -100,13 +101,17 @@ export default function Fleet({
   id,
 }: {
   section: string;
-  inspect?:boolean;
+  inspect?: boolean;
   id?: string;
 }) {
   const { me } = useWork();
   return (
     <div className="fleet">
-      {section === "ativacao"?<Activation key={me.member}/>:section==="seguranca"?<Security key={me.member}/>:section === "alertas" ? (
+      {section === "ativacao" ? (
+        <Activation key={me.member} />
+      ) : section === "seguranca" ? (
+        <Security key={me.member} />
+      ) : section === "alertas" ? (
         <Signals key={me.member} />
       ) : section === "intelligence" || section === "relatorios" ? (
         <Intelligence
@@ -180,12 +185,21 @@ function Vehicles() {
   const { me, online } = useWork();
   const { data, error } = useRead<Rows<Vehicle>>("frota/vehicles");
   const [adding, setAdding] = useState(false);
-  const [search, setSearch] = useState("");
-  const rows = (data?.rows ?? []).filter((v) =>
-    [v.plate, v.brand, v.model, axleLayouts[v.axle_layout]?.label]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
+  const [search, setSearch] = useRouteFilter("vehicle");
+  const [view, setView] = useRouteFilter("view");
+  const [scope, setScope] = useRouteFilter("scope");
+  const rows = (data?.rows ?? []).filter(
+    (v) =>
+      (!scope ||
+        (scope === "missing"
+          ? v.active && v.odometer_km == null
+          : scope === "active"
+            ? v.active
+            : !v.active)) &&
+      [v.plate, v.brand, v.model, axleLayouts[v.axle_layout]?.label]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
   return (
     <>
@@ -217,6 +231,30 @@ function Vehicles() {
             </button>
           )}
         </div>
+      </div>
+      <div className="filterRail">
+        <div>
+          <b>
+            {rows.length} de {data?.rows.length ?? "—"}
+          </b>{" "}
+          veículos
+        </div>
+        <select
+          aria-label="Condição do veículo"
+          value={scope}
+          onChange={(e) => setScope(e.target.value)}
+        >
+          <option value="">Todos os veículos</option>
+          <option value="active">Ativos</option>
+          <option value="missing">Ativos sem hodômetro</option>
+          <option value="inactive">Inativos</option>
+        </select>
+        <button
+          aria-pressed={view === "list"}
+          onClick={() => setView(view === "list" ? "" : "list")}
+        >
+          {view === "list" ? "Mostrar desenhos" : "Lista compacta"}
+        </button>
       </div>
       {adding && (
         <section className="panel formPanel">
@@ -292,7 +330,7 @@ function Vehicles() {
             : "Não há veículos nesta filial."}
         </Empty>
       ) : (
-        <div className="fleetGrid">
+        <div className={view === "list" ? "plateList" : "fleetGrid"}>
           {rows.map((v) => (
             <a
               className="panel vehicleCard"
@@ -300,7 +338,10 @@ function Vehicles() {
               href={"#/painel/" + v.id}
             >
               <div className="panelHead">
-                <strong>{v.plate}</strong>
+                <strong>
+                  {v.plate}
+                  {!v.active && " · Inativo"}
+                </strong>
                 <ChevronRight size={18} />
               </div>
               <img
@@ -310,7 +351,8 @@ function Vehicles() {
                 src={drawings[v.axle_layout]}
               />
               <p>
-                {axleLayouts[v.axle_layout]?.label} · {v.mounted} montados
+                {v.brand} {v.model} · {axleLayouts[v.axle_layout]?.label} ·{" "}
+                {v.mounted} montados
               </p>
               <div className="fleetMeter">
                 <Gauge size={17} />
@@ -356,7 +398,7 @@ function MapView({ id }: { id: string }) {
 
 function Inventory() {
   const { me, online } = useWork();
-  const [q, search] = useState(""),
+  const [q, search] = useRouteFilter("tire"),
     [adding, setAdding] = useState(false);
   const { data, error } = useRead<Rows<Tire>>(
     "frota/tires" + (q ? "?q=" + encodeURIComponent(q) : ""),
@@ -532,7 +574,7 @@ const columns = [
 ];
 function TireTable({ rows }: { rows: Tire[] }) {
   const [sorting, onSortingChange] = useState<SortingState>([]),
-    [risk, set] = useState("");
+    [risk, set] = useRouteFilter("risk");
   const data = useMemo(
     () => rows.filter((t) => !risk || (t.level ?? "none") === risk),
     [rows, risk],

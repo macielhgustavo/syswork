@@ -465,6 +465,19 @@ export default function Control() {
                       ))}
                     </select>
                   </div>
+                  <p className="consoleCount" role="status">
+                    {shown.length} de {clients.length} transportadoras
+                    {(search || filter) && (
+                      <button
+                        onClick={() => {
+                          query("");
+                          change("");
+                        }}
+                      >
+                        Limpar filtros
+                      </button>
+                    )}
+                  </p>
                   <div className="scroll">
                     <table>
                       <thead>

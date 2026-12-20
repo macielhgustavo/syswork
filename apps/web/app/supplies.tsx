@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import { useState, type ReactNode } from "react";
 import { intervals, type Fill } from "../../../packages/contracts/supplies";
 import { useRead, useWork } from "../lib/context";
@@ -351,7 +352,8 @@ function Log({ f, warning }: { f: LogFill; warning: boolean }) {
 export default function Supplies({ section }: { section: string }) {
   const { data: d, error } = useRead<Board>(path),
     { me, reload } = useWork(),
-    [text, set] = useState("");
+    [text, set] = useRouteFilter(section + "-text"),
+    [focus, toggle] = useRouteFilter(section + "-focus");
   const fuel = section === "abastecimentos",
     buy = section === "compras",
     admin = ["gestor_frota", "admin"].includes(me.role),
@@ -376,8 +378,10 @@ export default function Supplies({ section }: { section: string }) {
     v.toLowerCase().includes(text.toLowerCase().trim());
   const records = fuel
     ? d.fills
-        .filter((f) =>
-          matches([f.plate, f.receipt, f.supplier, f.state].join(" ")),
+        .filter(
+          (f) =>
+            (!focus || f.state === "pendente") &&
+            matches([f.plate, f.receipt, f.supplier, f.state].join(" ")),
         )
         .map((f) => (
           <Log
@@ -399,7 +403,11 @@ export default function Supplies({ section }: { section: string }) {
         ))
     : buy
       ? d.purchases
-          .filter((p) => matches(title(p) + " " + find(d.vendors, p.vendor)))
+          .filter(
+            (p) =>
+              (!focus || p.received < p.qty) &&
+              matches(title(p) + " " + find(d.vendors, p.vendor)),
+          )
           .map((p) => (
             <article key={p.id}>
               <header>
@@ -452,7 +460,9 @@ export default function Supplies({ section }: { section: string }) {
             </article>
           ))
       : d.balances
-          .filter((b) => matches(title(b)))
+          .filter(
+            (b) => (!focus || b.qty - b.held < b.minimum) && matches(title(b)),
+          )
           .map((b) => (
             <article key={b.item + b.depot}>
               <header>
@@ -485,6 +495,26 @@ export default function Supplies({ section }: { section: string }) {
         />
       </div>
       {!buyer && !warehouse && <Stats d={d} />}
+      <div className="filterRail">
+        <span aria-live="polite">{records.length} registros na seleção</span>
+        <button aria-pressed={!!focus} onClick={() => toggle(focus ? "" : "1")}>
+          {fuel
+            ? "Só pendentes"
+            : buy
+              ? "Recebimento em aberto"
+              : "Só abaixo do mínimo"}
+        </button>
+        {(focus || text) && (
+          <button
+            onClick={() => {
+              toggle("");
+              set("");
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
       <div className="supplies">
         <section className="panel">
           <h2>
@@ -498,8 +528,8 @@ export default function Supplies({ section }: { section: string }) {
             records
           ) : (
             <p>
-              {text
-                ? "Nenhum resultado para a busca."
+              {text || focus
+                ? "Nenhum resultado para os filtros."
                 : fuel
                   ? "Sem abastecimentos nesta filial."
                   : buy

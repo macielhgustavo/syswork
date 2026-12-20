@@ -58,6 +58,18 @@ const modes = [
   "Variação",
   "Inspeção",
 ];
+const layers: Record<string, string> = {
+  "Condição geral": "Número de fogo em cada posição",
+  Sulcos: "Menor dos três sulcos aferidos · mm",
+  Pressão: "Última pressão registrada · psi",
+  Quilometragem: "Rodagem acumulada da carcaça · km",
+  CPK: "Custos aprovados por km · todas as vidas",
+  Criticidade: "Classificação pelo menor sulco",
+  Movimentações: "Eventos registrados por pneu",
+  Vida: "Pneu novo ou número de recapagens",
+  Variação: "Amplitude transversal · mm",
+  Inspeção: "Próxima conferência sugerida",
+};
 const mm = (n: number | null) =>
   n == null ? "—" : (n / 10).toFixed(1).replace(".", ",") + " mm";
 const state = (t: Tire | null) => (t ? (t.level ?? "none") : "free");
@@ -148,6 +160,18 @@ function History({ data, t }: { data: Detail; t: Tire }) {
   );
 }
 function Reading({ t }: { t: Tire }) {
+  const [settled, show] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => show(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled ? (
+    <ReadingHistory t={t} />
+  ) : (
+    <p role="status">Consultando histórico…</p>
+  );
+}
+function ReadingHistory({ t }: { t: Tire }) {
   const { me } = useWork();
   const { data, error } = useRead<Detail>("frota/tires/" + t.id);
   if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
@@ -296,7 +320,14 @@ function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
             <tbody>
               {["Sulcos", "Variação", "Pressão", "Vida", "Quilometragem"].map(
                 (m) => (
-                  <tr key={m}>
+                  <tr
+                    key={m}
+                    className={
+                      m === "Sulcos" && diff != null && diff >= 20
+                        ? "compareFlag"
+                        : undefined
+                    }
+                  >
                     <th scope="row">{m === "Quilometragem" ? "Rodagem" : m}</th>
                     {[a, b].map((p) => (
                       <td key={p.code}>{metric(p.tire, m)}</td>
@@ -308,9 +339,23 @@ function Compare({ a, b, close }: { a: Slot; b: Slot; close: () => void }) {
                 <th scope="row">Aferição</th>
                 {[a, b].map((p) => (
                   <td key={p.code}>
-                    {p.tire?.inspected_at
-                      ? dateTime(p.tire.inspected_at, me.timezone)
-                      : "—"}
+                    {p.tire?.inspected_at ? (
+                      <time
+                        dateTime={p.tire.inspected_at}
+                        title={dateTime(p.tire.inspected_at, me.timezone)}
+                      >
+                        {new Date(p.tire.inspected_at).toLocaleString("pt-BR", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: me.timezone,
+                        })}
+                      </time>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                 ))}
               </tr>
@@ -366,6 +411,19 @@ function Diagnostic({ p, move }: { p: Slot; move?: () => void }) {
             ))}
           </div>
           <Cpk tire={t} />
+          {!advice && (
+            <p className="readDate">
+              {t.inspected_at
+                ? "Aferido em " + dateTime(t.inspected_at, me.timezone)
+                : "Data não registrada"}{" "}
+              ·{" "}
+              {t.inspected_position === p.code &&
+              t.vehicle &&
+              t.inspected_vehicle === t.vehicle
+                ? "Posição correspondente"
+                : "Conferir origem da leitura"}
+            </p>
+          )}
           {advice && (
             <div className="sigNote">
               <b>
@@ -483,6 +541,7 @@ export function TruckMap({ data }: { data: VehicleMap }) {
     <div
       className={"instrument " + (expanded ? "expanded" : "")}
       data-skin="alloy"
+      data-layer={mode}
     >
       <div className="panel mapPlot">
         <div className="plotHead">
@@ -807,6 +866,9 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             </div>
           )}
         </div>
+        <div className="layerRead" aria-live="polite">
+          <b>{v.plate}</b> <span key={mode}>{layers[mode]}</span>
+        </div>
         <div className="pickSummary">
           <select
             aria-label={
@@ -840,6 +902,35 @@ export function TruckMap({ data }: { data: VehicleMap }) {
           >
             Detalhes ↓
           </button>
+        </div>
+        <div className="axleTrack" role="group" aria-label="Localizar no eixo">
+          {Array.from(new Set(positions.map((p) => p.axle))).map((axle) => (
+            <div key={axle}>
+              <small>{axle ? "Eixo " + axle : "Reserva"}</small>
+              <div>
+                {positions
+                  .filter((p) => p.axle === axle)
+                  .map((p) => (
+                    <button
+                      key={p.code}
+                      type="button"
+                      aria-pressed={p === selected}
+                      data-state={state(p.tire)}
+                      title={p.code + " · " + metric(p.tire, mode)}
+                      aria-label={
+                        "Localizar " + p.code + " · " + metric(p.tire, mode)
+                      }
+                      onClick={() => {
+                        reset();
+                        choose(p);
+                      }}
+                    >
+                      {p.code}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ))}
         </div>
         <div className="sigLegend">
           {mode === "Variação"
@@ -924,7 +1015,12 @@ export function TruckMap({ data }: { data: VehicleMap }) {
                         };
                   }}
                 >
-                  <div className="preview">
+                  <div className="preview" key={code}>
+                    <div className="swapRoute" aria-hidden="true">
+                      <b>{origin}</b>
+                      <span>{target ? "⇄" : "→"}</span>
+                      <b>{code}</b>
+                    </div>
                     {active.fire_number} · {origin} → {code}
                     <br />
                     {target
@@ -949,7 +1045,36 @@ export function TruckMap({ data }: { data: VehicleMap }) {
               )}
             </>
           ) : reference ? (
-            <Compare a={reference} b={selected} close={() => pin(undefined)} />
+            <>
+              {positions.some((p) => contrast(reference, p) != null) && (
+                <div
+                  className="peerPick"
+                  role="group"
+                  aria-label="Pneus comparáveis no eixo"
+                >
+                  <small>Mesmo eixo, medida e vida</small>
+                  {positions
+                    .filter((p) => contrast(reference, p) != null)
+                    .map((p) => (
+                      <button
+                        key={p.code}
+                        aria-pressed={p === selected}
+                        onClick={() => {
+                          reset();
+                          choose(p);
+                        }}
+                      >
+                        {p.code} · {mm(p.tire!.min_groove)}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <Compare
+                a={reference}
+                b={selected}
+                close={() => pin(undefined)}
+              />
+            </>
           ) : (
             <Diagnostic
               p={selected}

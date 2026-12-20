@@ -41,7 +41,7 @@ export default function Login({
               ? "Use a chave pessoal gerada em Minha segurança. A alteração encerra todas as sessões."
               : invite
                 ? "Crie sua senha ou confirme a senha da conta existente."
-                : "Acesse sua oficina ou transportadora."}
+                : "Use o e-mail cadastrado pela sua organização."}
           </p>
           <form
             key={recover ? "recover" : invite ? "invite" : "login"}
@@ -181,16 +181,16 @@ export default function Login({
           ))}
         </svg>
         <div className="artTop">
-          <Wrench size={17} /> GESTÃO OPERACIONAL
+          <Wrench size={17} /> SYSWORK / FROTAS
         </div>
         <div>
           <span className="rule" />
           <h2>
-            Central de
+            Da aferição
             <br />
-            operações<span>.</span>
+            à decisão<span>.</span>
           </h2>
-          <p>Frota, pneus e ordens de serviço.</p>
+          <p>Pneus, custos e manutenção da frota no mesmo lugar.</p>
         </div>
       </section>
     </main>

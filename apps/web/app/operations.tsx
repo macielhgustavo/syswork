@@ -385,6 +385,7 @@ function Drivers({ d, id }: { d: Operations; id?: string }) {
       <div className="opTools">
         <Search label="Buscar nome, categoria ou placa" set={search} />
         <select
+          value={filter}
           aria-label="Filtrar disponibilidade"
           onChange={(e) => choose(e.target.value)}
         >
@@ -392,6 +393,13 @@ function Drivers({ d, id }: { d: Operations; id?: string }) {
           {options(["disponivel", "afastado", "inativo"])}
           <option value="alert">CNH vencida ou até 30 dias</option>
         </select>
+        <button
+          aria-pressed={filter === "alert"}
+          onClick={() => choose(filter === "alert" ? "" : "alert")}
+        >
+          CNH até 30 dias ou vencida ·{" "}
+          {d.drivers.filter((r) => r.days <= 30).length}
+        </button>
         <a className="button primary" href="#/motoristas/novo">
           <Plus size={16} />
           Novo motorista
@@ -1017,6 +1025,12 @@ function Checks({
         </div>
         <section className="panel opDetail">
           <h2>Histórico de inspeções</h2>
+          {!d.offline && (
+            <small>
+              {checks.length} na seleção ·{" "}
+              {checks.filter((c) => !c.decision).length} sem revisão
+            </small>
+          )}
           {d.offline ? (
             <Empty>Reconecte para revisar o histórico.</Empty>
           ) : (
@@ -1491,6 +1505,7 @@ function Maintenance({ d, id }: { d: Operations; id?: string }) {
   const { me } = useWork(),
     admin = adminRoles.includes(me.role);
   const [q, search] = useState(""),
+    [late, toggleLate] = useState(false),
     [day, choose] = useState(""),
     [status, set] = useState(""),
     [severity, level] = useState("");
@@ -1500,7 +1515,8 @@ function Maintenance({ d, id }: { d: Operations; id?: string }) {
       (r.plate + " " + r.title).toLowerCase().includes(q) &&
       (!status || r.status === status) &&
       (!severity || r.severity === severity) &&
-      (!day || r.scheduled === day),
+      (!day || r.scheduled === day) &&
+      (!late || (r.status !== "concluida" && r.scheduled < d.today)),
   );
   const selected = rows.find((o) => o.id === id) ?? rows[0];
   return (
@@ -1590,6 +1606,9 @@ function Maintenance({ d, id }: { d: Operations; id?: string }) {
           <Agenda d={d} day={day} choose={choose} />
           <div className="opTools orderFilters">
             <Search set={search} label="Buscar placa ou serviço" />
+            <button aria-pressed={late} onClick={() => toggleLate(!late)}>
+              Só vencidas
+            </button>
             <select
               aria-label="Etapa da manutenção"
               onChange={(e) => set(e.target.value)}

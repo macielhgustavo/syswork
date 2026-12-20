@@ -171,10 +171,25 @@ export function DemoMap() {
       </div>
       <div className="sw-diag">
         <div className="sw-kicker">Demonstração · dados sintéticos</div>
-        <h2>Veja o que cada pneu revela.</h2>
+        <h2>Do sulco à decisão.</h2>
+        <div className="sw-explore" role="group" aria-label="Explorar leituras">
+          {[
+            [0, "Dianteira"],
+            [1, "Atenção"],
+            [priority, "Menor sulco"],
+          ].map(([i, title], step) => (
+            <button
+              key={step}
+              aria-pressed={index === Number(i)}
+              onClick={() => select(Number(i))}
+            >
+              <span>0{step + 1}</span> {title}
+            </button>
+          ))}
+        </div>
         <p>
-          Escolha uma posição no mapa para conferir o desgaste e a pressão da
-          última aferição.
+          Selecione um pneu ou siga as três leituras. Compare os sulcos e
+          confira a ação indicada para cada posição.
         </p>
         <motion.div className="sw-read" aria-live="polite" aria-atomic="true">
           <div>
