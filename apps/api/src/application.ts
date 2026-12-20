@@ -23,6 +23,8 @@ import { Analytics } from "./analytics";
 import { Settings } from "./settings";
 import { Imports } from "./imports";
 import { Auth } from "./auth";
+import { Passkeys } from "./passkeys";
+import { configuredWebAuthn,criticalMfaRequired } from "./mfa-policy";
 import { Catalog } from "./catalog";
 import { Orders } from "./orders";
 import { Reports } from "./reports";
@@ -31,7 +33,7 @@ import { Frota } from "./frota";
 import { Fault } from "./security";
 @Module({
   controllers: [
-    Auth, Platform, Activation,
+    Auth, Passkeys, Platform, Activation,
     Catalog,
     Orders,
     Reports,
@@ -107,7 +109,7 @@ class Errors implements ExceptionFilter {
   }
 }
 function allowedOrigin(origin: string) {
-  if (process.env.APP_ORIGIN === origin) return true;
+  if (process.env.APP_ORIGIN === origin || configuredWebAuthn()?.origin===origin) return true;
   if (process.env.VERCEL !== "1") return false;
   return [
     process.env.VERCEL_URL,
@@ -116,6 +118,7 @@ function allowedOrigin(origin: string) {
 }
 
 export async function createApi() {
+  criticalMfaRequired();
   await requireRestrictedRole();
   const app = await NestFactory.create(Api, {
     bodyParser: false,
@@ -145,6 +148,7 @@ export async function createApi() {
     next();
   });
   app.use("/api/v1/platform/demonstrations", json({ limit: "4kb" }));
+  app.use("/api/v1/identity/passkeys",json({limit:"128kb"}));
   app.use(json({ limit: "6mb" }));
   return app;
 }

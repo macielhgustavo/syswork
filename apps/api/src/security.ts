@@ -10,6 +10,7 @@ import {
   type Db,
   type Scope,
 } from "../../../packages/db";
+import { criticalMfaRequired } from "./mfa-policy";
 import { can, type Action, type Segment } from "../../../packages/domain";
 export class Fault extends Error {
   constructor(
@@ -109,8 +110,8 @@ export async function scoped<T>(
       await db.query<Actor>(
         `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,least(s.expires_at,(select trial_end from subscriptions where tenant=o.id and status='avaliacao')) expires_at
  from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
- where token=$1 and s.expires_at>now() and web_mfa_session_valid(s.token) and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
-        [sessionHash(req)],
+ where token=$1 and s.expires_at>now() and web_mfa_session_valid(s.token) and (not $2::boolean or s.mfa_verified_at is not null or not web_mfa_actor_critical(m.actor)) and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
+        [sessionHash(req),criticalMfaRequired()],
       )
     ).rows[0];
     requireThat(a, 401, "Entre novamente para continuar.", "SESSAO");

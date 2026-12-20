@@ -2,6 +2,7 @@
 import { chassis, tread, paints, arrange } from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
+import { startAuthentication, browserSupportsWebAuthn, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
 import { Brand } from "../../../packages/ui";
 import { api, message, ApiError } from "../lib/model";
@@ -145,6 +146,22 @@ export default function Login({
                   autoCapitalize="none" spellCheck={false} maxLength={32}
                   placeholder="Código de 6 dígitos ou recuperação" />
               </label>
+            )}
+            {!recover && !invite && factorRequired && (
+              <button type="button" disabled={busy} onClick={async e=>{
+                const form=e.currentTarget.form;
+                if(!form||busy)return;
+                const f=new FormData(form);
+                setError("");setBusy(true);
+                try{
+                  if(!browserSupportsWebAuthn())throw Error("Este navegador não suporta chaves de acesso.");
+                  const {id,options}=await api<{id:string;options:PublicKeyCredentialRequestOptionsJSON}>("identity/passkeys/login/options","POST",
+                    {email:f.get("email"),password:f.get("password")});
+                  const response=await startAuthentication({optionsJSON:options});
+                  await api("identity/passkeys/login/verify","POST",{id,response});
+                  done();
+                }catch(err){setError(message(err))}finally{setBusy(false)}
+              }}>Entrar com chave de acesso</button>
             )}
             {(error || notice) && (
               <p role="alert" className="alert">

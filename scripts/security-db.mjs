@@ -59,7 +59,7 @@ try {
     const t=byName.get(name);
     check(t && !t.can_update && !t.can_delete, "mutable_history", name);
   }
-  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa"]){
+  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges"]){
     const t=byName.get(name);
     check(t && !t.can_read && !t.can_insert && !t.can_update && !t.can_delete,"sensitive_table_access",name);
   }
@@ -80,7 +80,7 @@ try {
       exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE') public_execute
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$1 and p.prosecdef and p.prokind='f'
     and not exists(select from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e')`,[schema]);
-  check(tables.length >= 79 && functions.length >= 29,"incomplete_schema");
+  check(tables.length >= 81 && functions.length >= 39,"incomplete_schema");
   for(const f of functions){
     check(f.safe_path,"unsafe_definer_path",f.name);
     check(!f.public_execute,"public_definer_execute",f.name);
