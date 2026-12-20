@@ -136,6 +136,7 @@ export function Journey({
   financial: boolean;
 }) {
   const { me } = useWork();
+  const [highlight, mark] = useState("");
   const [kind, setKind] = useState("Todos");
   const [life, choose] = useState(data.tire.life);
   const readings = data.inspections.filter((x) => x.life === life);
@@ -193,6 +194,7 @@ export function Journey({
           onChange={(e) => {
             choose(Number(e.target.value));
             setKind("Todos");
+            mark("");
           }}
         >
           {data.lives.map((l) => (
@@ -272,11 +274,78 @@ export function Journey({
           {!events.some((e) => kind === "Todos" || e.type === kind) && (
             <p>Nenhum evento desta categoria na vida selecionada.</p>
           )}
+          {readings.length > 1 && kind !== "Movimentações" && (
+            <div className="historyProfile">
+              <p>
+                Menor sulco por aferição · da mais antiga à mais recente no
+                recorte
+              </p>
+              <div>
+                {readings
+                  .slice()
+                  .reverse()
+                  .map((i) => {
+                    const low = Math.min(
+                      i.groove_ext,
+                      i.groove_center,
+                      i.groove_int,
+                    );
+                    const caption =
+                      time(i.observed_at ?? i.at) +
+                      " · " +
+                      mm(low) +
+                      " · " +
+                      i.pressure_psi +
+                      " psi";
+                    return (
+                      <button
+                        title={caption}
+                        aria-label={caption}
+                        aria-pressed={highlight === i.id}
+                        key={i.id}
+                        onClick={() => {
+                          mark(i.id);
+                          document
+                            .getElementById("event-" + i.id)
+                            ?.scrollIntoView({ block: "nearest" });
+                        }}
+                      >
+                        <span
+                          style={{
+                            height:
+                              Math.max(
+                                2,
+                                (low /
+                                  Math.max(
+                                    ...readings.map((r) =>
+                                      Math.min(
+                                        r.groove_ext,
+                                        r.groove_center,
+                                        r.groove_int,
+                                      ),
+                                    ),
+                                    1,
+                                  )) *
+                                  100,
+                              ) + "%",
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
           <ol>
             {events
               .filter((e) => kind === "Todos" || e.type === kind)
               .map((e) => (
-                <li key={e.id} data-type={e.type}>
+                <li
+                  key={e.id}
+                  id={"event-" + e.id}
+                  data-type={e.type}
+                  data-highlight={highlight === e.id}
+                >
                   <time dateTime={e.at}>{time(e.at)}</time>
                   <div>
                     <b>{e.title}</b> {e.info}

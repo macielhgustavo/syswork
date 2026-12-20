@@ -12,7 +12,9 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
     .getByLabel("Senha", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page.getByRole("region", { name:"Resumo da filial" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Resumo da filial" }),
+  ).toBeVisible();
   const pages = await page
     .locator('nav a[href^="#/"]')
     .evaluateAll((links) => links.map((l) => l.getAttribute("href")!.slice(2)));
@@ -72,5 +74,20 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
       });
     }),
   );
+  await page.goto("/#/veiculos");
+  await page.getByLabel("Buscar veículo", { exact: true }).fill("RTA1");
+  await page.getByRole("button", { name: "Lista compacta" }).click();
+  await page.locator(".plateList a").first().click();
+  await expect(page.locator(".slot").first()).toBeVisible();
+  await page.goBack();
+  await expect(page.getByLabel("Buscar veículo", { exact: true })).toHaveValue(
+    "RTA1",
+  );
+  await page.keyboard.press("Control+k");
+  const search = page.getByLabel("Buscar ferramenta", { exact: true });
+  await search.fill("TX-0105");
+  await expect(page.locator(".quickTools a").first()).toContainText("TX-0105");
+  await search.press("Enter");
+  await expect(page.locator(".sigJourney")).toBeVisible();
   expect(errors).toEqual([]);
 });

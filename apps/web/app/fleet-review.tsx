@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import { useState } from "react";
 import { can, brl } from "../../../packages/domain";
 import { Busy, Empty } from "../../../packages/ui";
@@ -32,10 +33,19 @@ type Cost = {
 export function Costs() {
   const { me, online } = useWork();
   const { data, error } = useRead<Rows<Cost>>("frota/costs");
-  const [all, show] = useState(false);
+  const [mode, setMode] = useRouteFilter("history");
+  const all = mode === "all";
+  const [query, search] = useRouteFilter("cost");
+  const [order, sort] = useRouteFilter("costSort");
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
   const open = data.rows.filter((c) => c.state === "pendente");
-  const rows = all ? data.rows : open;
+  const rows = (all ? data.rows : open).filter((c) =>
+    [c.fire_number, c.author, c.state, eventName(c.type)]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  if (order === "amount") rows.sort((a, b) => b.cost_cents - a.cost_cents);
   return (
     <>
       <div className="pageHead">
@@ -45,9 +55,35 @@ export function Costs() {
             {open.length} pendentes · Somente valores aprovados entram no CPK.
           </p>
         </div>
-        <button onClick={() => show(!all)}>
+        <button onClick={() => setMode(all ? "" : "all")}>
           {all ? "Ver pendentes" : "Ver histórico"}
         </button>
+      </div>
+      <div className="filterRail">
+        <span>
+          {rows.length} lançamentos ·{" "}
+          {brl(
+            rows
+              .filter((c) => c.state === "pendente")
+              .reduce((s, c) => s + c.cost_cents, 0),
+          )}{" "}
+          pendentes na seleção
+        </span>
+        <input
+          type="search"
+          aria-label="Buscar custo"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          placeholder="Fogo, responsável ou situação"
+        />
+        <select
+          aria-label="Ordenar custos"
+          value={order}
+          onChange={(e) => sort(e.target.value)}
+        >
+          <option value="">Ordem original</option>
+          <option value="amount">Maior valor</option>
+        </select>
       </div>
       <div className="fleetGrid">
         {rows.map((c) => (
@@ -97,8 +133,8 @@ export function Costs() {
                 </Action>
               ) : (
                 <p>
-                  Você registrou este custo. Outro gestor ou o financeiro precisa
-                  decidir.
+                  Você registrou este custo. Outro gestor ou o financeiro
+                  precisa decidir.
                 </p>
               ))}
           </article>
@@ -164,26 +200,43 @@ export function Readings() {
           Sincronizar agora
         </button>
       </div>
-      {queue.filter(q=>q.body.kind!=="check").map((q) => (
-        <article className="panel formPanel" key={q.id}>
-          <a
-            href={
-              q.body.kind === "km"
-                ? "#/painel/" + q.entity
-                : "#/pneus/" + q.entity
-            }
-          >
-            {q.body.kind === "km"
-              ? distance(q.body.km)
-              : "Aferição · " + q.body.pressurePsi + " psi"}
-          </a>
-          <p>
-            {q.state} · {dateTime(new Date(q.at).toISOString(), me.timezone)}{" "}
-            {q.error}
-          </p>
-        </article>
-      ))}
-      {queue.some(q=>q.body.kind==="check")&&<a href="#/inspecoes">Revisar inspeções na fila</a>}
+      {queue
+        .filter((q) => q.body.kind !== "check")
+        .map((q) => (
+          <article className="panel formPanel" key={q.id}>
+            <a
+              href={
+                q.body.kind === "km"
+                  ? "#/painel/" + q.entity
+                  : "#/pneus/" + q.entity
+              }
+            >
+              {q.body.kind === "km"
+                ? distance(q.body.km)
+                : "Aferição · " + q.body.pressurePsi + " psi"}
+            </a>
+            <p>
+              {q.state} · {dateTime(new Date(q.at).toISOString(), me.timezone)}{" "}
+              {q.error}
+            </p>
+          </article>
+        ))}
+      {queue.some((q) => q.body.kind === "check") && (
+        <a href="#/inspecoes">Revisar inspeções na fila</a>
+      )}
+      <div className="syncState" role="status">
+        <strong>
+          {queue.length
+            ? "Envios pendentes no dispositivo"
+            : "Fila local vazia"}
+        </strong>
+        <span>
+          {online && data
+            ? data.rows.filter((c) => !c.resolution).length +
+              " conflitos sem decisão na consulta"
+            : "Situação da filial ainda não confirmada"}
+        </span>
+      </div>
       <h2>Conflitos na filial</h2>
       {!online ? (
         <p>Reconecte para consultar as decisões do gestor.</p>

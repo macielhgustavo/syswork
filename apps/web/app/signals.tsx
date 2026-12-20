@@ -33,6 +33,7 @@ function guidance(r: Rules): Record<keyof typeof categories, string> {
 }
 export default function Signals() {
   const { me, revision } = useWork(),
+    [priority, limit] = useState(0),
     [history, past] = useState(false),
     [page, go] = useState(0),
     [seq, reload] = useState(0),
@@ -268,54 +269,74 @@ export default function Signals() {
               ))}
             </div>
             <span>{data.unread} não lidos</span>
+            <select
+              aria-label="Prioridade nesta página"
+              value={priority}
+              onChange={(e) => limit(Number(e.target.value))}
+            >
+              <option value={0}>Todas as prioridades</option>
+              {["Urgente", "Atenção", "Revisão"].map((title, i) => (
+                <option key={title} value={i + 1}>
+                  {title} ·{" "}
+                  {data.rows.filter((r) => r.priority === i + 1).length} nesta
+                  página
+                </option>
+              ))}
+            </select>
           </div>
           <p className="biCriteria">
             Avaliação ao abrir a central ou reavaliar.{" "}
             {data.last &&
               "Última execução em " + dateTime(data.last, me.timezone)}
           </p>
-          {data.rows.length ? (
-            data.rows.map((x) => (
-              <div className="biNotice" key={x.id}>
-                <span className={"biLevel level" + x.priority}>
-                  <Bell size={14} />
-                  {["", "Urgente", "Atenção", "Revisão"][x.priority]}
-                </span>
-                <div>
-                  <a href={"#/" + x.route}>{x.title}</a>
-                  {!x.resolved && (
-                    <details className="sigReason">
-                      <summary>Por que revisar?</summary>
-                      <p>{guidance(data.rules)[x.code]}</p>
-                      <small>
-                        Regra atual ·{" "}
-                        {data.last
-                          ? "última avaliação em " +
-                            dateTime(data.last, me.timezone)
-                          : "avaliação sem data"}
-                      </small>
-                    </details>
-                  )}
-                  <small>
-                    {categories[x.code]} · {dateTime(x.created, me.timezone)}
-                    {x.resolved &&
-                      " · Arquivado em " + dateTime(x.resolved, me.timezone)}
-                  </small>
+          {priority && !data.rows.some((x) => x.priority === priority) ? (
+            <p role="status">Sem alertas dessa prioridade nesta página.</p>
+          ) : data.rows.length ? (
+            data.rows
+              .filter((x) => !priority || x.priority === priority)
+              .map((x) => (
+                <div className="biNotice" data-unread={!x.seen} key={x.id}>
+                  <span className={"biLevel level" + x.priority}>
+                    <Bell size={14} />
+                    {["", "Urgente", "Atenção", "Revisão"][x.priority]}
+                  </span>
+                  <div>
+                    <a href={"#/" + x.route}>{x.title}</a>
+                    {!x.resolved && (
+                      <details className="sigReason">
+                        <summary>Por que revisar?</summary>
+                        <p>{guidance(data.rules)[x.code]}</p>
+                        <small>
+                          Regra atual ·{" "}
+                          {data.last
+                            ? "última avaliação em " +
+                              dateTime(data.last, me.timezone)
+                            : "avaliação sem data"}
+                        </small>
+                      </details>
+                    )}
+                    <small>
+                      {categories[x.code]} · {dateTime(x.created, me.timezone)}
+                      {x.resolved &&
+                        " · Arquivado em " + dateTime(x.resolved, me.timezone)}
+                    </small>
+                  </div>
+                  {!x.resolved &&
+                    (x.seen ? (
+                      <span>Lido</span>
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void command({ action: "read", id: x.id })
+                        }
+                      >
+                        <Check size={15} />
+                        Marcar como lido
+                      </button>
+                    ))}
                 </div>
-                {!x.resolved &&
-                  (x.seen ? (
-                    <span>Lido</span>
-                  ) : (
-                    <button
-                      disabled={busy}
-                      onClick={() => void command({ action: "read", id: x.id })}
-                    >
-                      <Check size={15} />
-                      Marcar como lido
-                    </button>
-                  ))}
-              </div>
-            ))
+              ))
           ) : (
             <p className="biQuiet">Nenhum aviso nesta página.</p>
           )}

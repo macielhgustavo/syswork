@@ -160,6 +160,18 @@ function History({ data, t }: { data: Detail; t: Tire }) {
   );
 }
 function Reading({ t }: { t: Tire }) {
+  const [settled, show] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => show(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled ? (
+    <ReadingHistory t={t} />
+  ) : (
+    <p role="status">Consultando histórico…</p>
+  );
+}
+function ReadingHistory({ t }: { t: Tire }) {
   const { me } = useWork();
   const { data, error } = useRead<Detail>("frota/tires/" + t.id);
   if (!data) return <p role="status">{error || "Consultando histórico…"}</p>;
@@ -564,9 +576,6 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </button>
         </div>
-        <div className="layerRead" aria-live="polite">
-          <b>{v.plate}</b> <span key={mode}>{layers[mode]}</span>
-        </div>
         <div
           ref={board}
           className="chartWell"
@@ -857,6 +866,9 @@ export function TruckMap({ data }: { data: VehicleMap }) {
             </div>
           )}
         </div>
+        <div className="layerRead" aria-live="polite">
+          <b>{v.plate}</b> <span key={mode}>{layers[mode]}</span>
+        </div>
         <div className="pickSummary">
           <select
             aria-label={
@@ -1033,7 +1045,36 @@ export function TruckMap({ data }: { data: VehicleMap }) {
               )}
             </>
           ) : reference ? (
-            <Compare a={reference} b={selected} close={() => pin(undefined)} />
+            <>
+              {positions.some((p) => contrast(reference, p) != null) && (
+                <div
+                  className="peerPick"
+                  role="group"
+                  aria-label="Pneus comparáveis no eixo"
+                >
+                  <small>Mesmo eixo, medida e vida</small>
+                  {positions
+                    .filter((p) => contrast(reference, p) != null)
+                    .map((p) => (
+                      <button
+                        key={p.code}
+                        aria-pressed={p === selected}
+                        onClick={() => {
+                          reset();
+                          choose(p);
+                        }}
+                      >
+                        {p.code} · {mm(p.tire!.min_groove)}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <Compare
+                a={reference}
+                b={selected}
+                close={() => pin(undefined)}
+              />
+            </>
           ) : (
             <Diagnostic
               p={selected}

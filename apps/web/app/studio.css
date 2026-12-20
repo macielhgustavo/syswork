@@ -442,3 +442,233 @@
   top: -12%;
   transform: rotate(25deg);
 }
+/* Action bars across vehicle, stock, cost and fuel investigations */
+.filterRail,
+.syncState,
+.consoleCount,
+.peerPick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.filterRail,
+.syncState {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.filterRail > :first-child,
+.syncState > strong {
+  margin-right: auto;
+}
+.filterRail :is(select, input) {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.shell :is(.filterRail, .peerPick) button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.plateList {
+  border-block: 1px solid var(--line);
+}
+.shell .plateList .vehicleCard {
+  padding: 15px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  margin: 0;
+}
+.plateList .vehicleCard :is(.vehicleDrawing, svg) {
+  display: none;
+}
+.plateList .vehicleCard :is(.panelHead, .fleetMeter, p) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.plateList .vehicleCard:hover {
+  background: var(--soft);
+}
+.shell .fleetGrid .vehicleDrawing {
+  background: var(--inset);
+  height: 162px;
+  padding: 19px;
+}
+.shell .tireRow:hover,
+.shell .vehicleCard:hover {
+  border-color: var(--edge);
+}
+.shell .sortBar {
+  padding: 6px;
+}
+.shell .opList h2,
+.shell .supplies > .panel > h2 {
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.shell .opList h2 {
+  background: var(--inset);
+  padding: 16px 18px;
+}
+.shell .opList > :is(a, button) {
+  padding: 13px 18px;
+}
+.shell .opList [aria-current="true"] {
+  border-left: 3px solid var(--primary);
+  box-shadow: none;
+}
+.shell .opRecord[open] {
+  border-color: var(--edge);
+  background: var(--inset);
+}
+.shell .opRecord[open] > summary {
+  color: var(--primary);
+}
+.shell .opTitle h2 {
+  line-height: 1.3;
+}
+.shell .opNumbers b {
+  font-size: var(--measure);
+  letter-spacing: -0.04em;
+}
+.shell .opWeek button.today {
+  border-color: var(--primary);
+}
+.shell .supplies article > header {
+  padding-block: 6px;
+}
+.shell .supplies article > header span,
+.syncState strong {
+  color: var(--text);
+  font-weight: 650;
+}
+.shell .supplies .panel:has(form) h2,
+.shell .opForm legend {
+  font-weight: 630;
+}
+.shell .opList .opAvatar {
+  background: var(--soft);
+  border: none;
+  border-radius: 5px;
+}
+.shell .opTools input {
+  min-width: 0;
+}
+.shell .biNotice[data-unread="true"] {
+  border-inline-start: 3px solid var(--primary);
+  padding-inline: 14px;
+}
+.shell .biNotice:has(details[open]) {
+  background: var(--inset);
+}
+.shell .sigReason[open] {
+  padding-block-end: 12px;
+}
+.console .consoleCount {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 14px 0;
+  justify-content: space-between;
+}
+.console .bi .meter {
+  background: var(--rail);
+  color: white;
+  border: 0;
+  border-radius: var(--radius);
+}
+.console .bi .meter small {
+  color: var(--rail-muted);
+}
+.console .bi .meter > div {
+  border-color: #395673;
+}
+.console .bi .meter strong {
+  color: white;
+}
+.shell .syncState {
+  padding: 17px 18px;
+  background: var(--panel);
+  border-left: 3px solid var(--primary);
+}
+@media (max-width: 660px) {
+  .filterRail > :first-child {
+    flex-basis: 100%;
+  }
+  .filterRail :is(select, input) {
+    width: 100%;
+  }
+  .shell .plateList .vehicleCard {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .shell .plateList p {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .shell .plateList .fleetMeter {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .shell .plateList .vehicleCard {
+    padding: 11px;
+  }
+  .shell .ops .opList > a {
+    padding: 12px 10px;
+    gap: 7px;
+  }
+  .shell .ops .opList > a > span:not(.opTag) {
+    overflow-wrap: anywhere;
+  }
+}
+.peerPick {
+  margin: 12px 0;
+}
+.peerPick small {
+  width: 100%;
+  color: var(--muted);
+}
+.historyProfile {
+  background: var(--inset);
+  padding: 14px;
+  margin: 10px 0;
+}
+.historyProfile > div {
+  display: flex;
+  overflow: auto;
+  gap: 4px;
+}
+.shell .historyProfile button {
+  flex: 1 0 28px;
+  max-width: 52px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  height: 75px;
+  display: flex;
+  align-items: end;
+}
+.historyProfile button span {
+  display: block;
+  width: 100%;
+  background: var(--primary);
+  border-radius: 3px 3px 0 0;
+}
+.historyProfile button[aria-pressed="true"] span {
+  background: var(--signal);
+}
+.sigJourney [data-highlight="true"] {
+  background: var(--soft);
+  outline: 1px solid var(--edge);
+}
