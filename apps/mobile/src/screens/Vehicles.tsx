@@ -1,3 +1,4 @@
+import { roundSteps } from "../round";
 import { VehicleMap } from "../VehicleMap";
 import React, { useState } from "react";
 import {
@@ -110,7 +111,7 @@ export function VehicleDetailScreen({
   route: { params: { id: string; plate: string } };
 }) {
   const { id } = route.params;
-  const { me, refreshQueue, syncNow } = useAuth();
+  const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
   const [kmInput, setKmInput] = useState("");
   const submitting = React.useRef(false);
@@ -180,6 +181,7 @@ export function VehicleDetailScreen({
 
   if (loading && !data) return <Loading label="Carregando veículo…" />;
   const vehicle = data?.vehicle;
+  const steps = roundSteps(data?.positions ?? [], queue);
   return (
     <FlatList
       style={styles.root}
@@ -192,6 +194,13 @@ export function VehicleDetailScreen({
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           <Title>{route.params.plate}</Title>
+          {me && canCollect(me.member) && !queueError && steps.length > 0 && (
+            <Button label={`Aferir em sequência · ${steps.length} em rodagem`} onPress={() =>
+              navigation.navigate("Pneus", {
+                screen: "Inspection", initial: false,
+                params: { ...steps[0], round: { steps, index: 0, plate: route.params.plate } },
+              })} />
+          )}
           {error ? (
             <ErrorBox message={error} onRetry={() => void reload()} />
           ) : null}

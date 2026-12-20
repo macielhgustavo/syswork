@@ -212,10 +212,12 @@ def count_readings():
 def check_recovery():
     initial = count_readings()
     restart()
+    started = time.monotonic()
     tap(find("Aferir pneu"))
     tap(find("TX-0101"))
     tap(find("Nova aferição"))
     find("Externo")
+    print("Ficha individual, pátio até formulário (3 toques)", time.monotonic()-started)
     adb("reverse", "--remove", "tcp:3000")
     try:
         for label, value in [("Externo", "7"), ("Central", "6"), ("Interno", "7")]:
@@ -263,3 +265,11 @@ if not before:
     except Exception:
         capture("falha-recuperacao")
         raise
+
+    started = time.monotonic()
+    tap(find("Veículos",tab=True))
+    tap(find("RTA1B23"))
+    tap(find("Aferir em sequência"))
+    find("Externo")
+    print("Sequência, pátio até formulário (3 toques)", time.monotonic()-started)
+    capture("12-sequencia")

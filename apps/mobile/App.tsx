@@ -49,7 +49,7 @@ const VehicleStack = createNativeStackNavigator<VehicleParams>();
 type TireParams = {
   Tires: undefined;
   TireDetail: { id: string; fireNumber: string };
-  Inspection: { id: string; fireNumber: string; baseVersion?: number };
+  Inspection: { id: string; fireNumber: string; baseVersion?: number; round?: import("./src/round").Round };
 };
 const TireStack = createNativeStackNavigator<TireParams>();
 

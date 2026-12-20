@@ -1,3 +1,4 @@
+import type { Round } from "../round";
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {Scanner} from "../Scanner";
@@ -11,6 +12,7 @@ import { colors, font } from "../theme";
 import { fmtCpk, fmtDate, fmtKm, num, text, type Row } from "../types";
 
 type Nav = {
+  replace: (screen:string,params:object)=>void;
   navigate: (screen: string, params?: object) => void;
   goBack: () => void;
   addListener?: (event: "focus", listener: () => void) => () => void;
@@ -298,9 +300,9 @@ export function InspectionScreen({
   route,
 }: {
   navigation: Nav;
-  route: { params: { id: string; fireNumber: string; baseVersion?: number } };
+  route: { params: { id: string; fireNumber: string; baseVersion?: number; round?: Round } };
 }) {
-  const { me, refreshQueue, syncNow } = useAuth();
+  const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
   const [values, setValues] = useState<MeasurementValues>({ ext: "", center: "", int: "", pressure: "", odometer: "" });
   const [attempted, setAttempted] = useState(false);
   const [failure, setFailure] = useState("");
@@ -314,7 +316,9 @@ export function InspectionScreen({
     return () => { active.current = false; };
   }, []);
   const errors = measureErrors(values);
-  const { baseVersion, id, fireNumber } = route.params;
+  const { baseVersion, id, fireNumber, round } = route.params;
+  const next = round?.steps[round.index + 1];
+  const blocked = !!round && (queueError || queue.some(row => row.kind==="afericao" && row.target===id));
   const validVersion = typeof baseVersion === "number" && Number.isInteger(baseVersion) && baseVersion > 0;
   const permission = !!me && canCollect(me.member);
   const draft=useDraft("afericao/"+id+"/"+baseVersion,values,setValues);
@@ -323,7 +327,7 @@ export function InspectionScreen({
     if (submitting.current) return;
     setFailure("");
     setAttempted(true);
-    if (!me || !permission || !validVersion) return;
+    if (blocked || !me || !permission || !validVersion) return;
     const invalid = measurementFields.find((key) => errors[key]);
     if (invalid) {
       inputs.current[invalid]?.focus();
@@ -393,7 +397,7 @@ export function InspectionScreen({
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.hero}>
-        <Text style={styles.eyebrow}>COLETA NO PÁTIO</Text>
+        <Text style={styles.eyebrow}>{round ? `${round.plate}  ·  ${round.steps[round.index].code}  ·  ${round.index+1} de ${round.steps.length}` : "COLETA NO PÁTIO"}</Text>
         <Text accessibilityRole="header" style={styles.heroTitle}>Pneu {fireNumber}</Text>
         <Text style={styles.heroDetail}>A aferição é salva neste aparelho mesmo sem internet.</Text>
       </View>
@@ -402,10 +406,16 @@ export function InspectionScreen({
         <Card>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.cardHeading}>Aferição salva no aparelho</Text>
           <Muted>Abra Envios para acompanhar o envio ou ver se a coleta precisa de revisão.</Muted>
-          <Button label="Voltar à ficha" onPress={() => navigation.goBack()} />
+          {round ? <>
+            <Muted>{fireNumber} · {values.ext} / {values.center} / {values.int} mm · {values.pressure} psi</Muted>
+            {next && <Button label={`Próxima · ${next.code} · ${next.fireNumber}`} onPress={() =>
+              navigation.replace("Inspection", { ...next, round: {...round, index: round.index+1} })} />}
+            <Button label="Conferir envios" onPress={()=>{ navigation.goBack(); navigation.navigate("Sincronizar"); }} />
+          </> : <Button label="Voltar à ficha" onPress={() => navigation.goBack()} />}
         </Card>
       ) : (
         <>
+          {blocked && <ErrorBox message="Confira Envios antes de continuar. Há uma pendência ou a fila está indisponível." />}
           {!validVersion && <ErrorBox message="A ficha está sem a versão do pneu. Volte à ficha e atualize os dados antes de coletar." />}
           {!permission && <ErrorBox message="A sessão não permite nova coleta. Confira seu acesso antes de registrar." />}
           <Card>
@@ -424,7 +434,7 @@ export function InspectionScreen({
           <Button
             label={busy ? "Salvando no aparelho…" : "Salvar aferição"}
             onPress={() => void submit()}
-            disabled={busy || !validVersion || !permission}
+            disabled={!!blocked || busy || !validVersion || !permission}
           />
         </>
       ))}
