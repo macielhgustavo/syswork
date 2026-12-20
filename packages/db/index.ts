@@ -40,8 +40,8 @@ export type Scope = {
   actor: string;
   role: string;
 };
-export async function transaction<T>(fn: (db: Db) => Promise<T>) {
-  const db = await pool.connect();
+export async function transaction<T>(fn: (db: Db) => Promise<T>, connection = pool) {
+  const db = await connection.connect();
   try {
     await db.query("BEGIN");
     const result = await fn(db);

@@ -33,6 +33,7 @@ const env = {
   ...process.env,
   DATABASE_ADMIN_URL: address(process.env.DATABASE_ADMIN_URL),
   DATABASE_URL: address(process.env.DATABASE_URL),
+  IDENTITY_DATABASE_URL: address(process.env.IDENTITY_DATABASE_URL),
   APP_MODE: "demo",
   DEMO_PASSWORD: randomUUID(),
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),

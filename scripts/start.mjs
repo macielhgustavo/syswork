@@ -34,11 +34,14 @@ for (const key of [
 ])
   delete env[key];
 const webEnv = { ...env };
+const workerEnv = { ...env };
+delete workerEnv.IDENTITY_DATABASE_URL;
+delete webEnv.IDENTITY_DATABASE_URL;
 delete webEnv.DATABASE_URL;
 delete webEnv.PHOTO_SIGNING_KEY;
 for (const [args, childEnv] of [
   [["--import", "tsx", "apps/api/src/main.ts"], env],
-  [["--import", "tsx", "apps/worker/src/main.ts"], env],
+  [["--import", "tsx", "apps/worker/src/main.ts"], workerEnv],
   [
     [
       "node_modules/next/dist/bin/next",

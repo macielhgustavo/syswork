@@ -5,6 +5,7 @@ import {SuppliesController} from "./supplies";
 import {OperationsController} from "./operations";
 import "reflect-metadata";
 import { requireRestrictedRole } from "../../../packages/db";
+import { verifyIdentity } from "./identity";
 import {
   Module,
   type ExceptionFilter,
@@ -117,6 +118,7 @@ function allowedOrigin(origin: string) {
 
 export async function createApi() {
   await requireRestrictedRole();
+  await verifyIdentity();
   const app = await NestFactory.create(Api, {
     bodyParser: false,
     abortOnError: false,

@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { compare, hash } from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { identity, identityTransaction } from "./identity";
 import {
   pool,
   setScope,
@@ -35,7 +36,7 @@ export const hashPassword = (password: string) => hash(digest(password), 12);
 export const verifyPassword = (password: string, encoded: string) =>
   compare(digest(password), encoded);
 export const prisma = new PrismaClient({
-  adapter: new PrismaPg(pool, {
+  adapter: new PrismaPg(identity, {
     schema: process.env.SYSWORK_DB_SCHEMA || "public",
   }),
 });
@@ -103,13 +104,12 @@ export async function issueSession(
 export async function scoped<T>(
   req: Request,
   fn: (db: Db, a: Actor) => Promise<T>,
+  run = transaction,
 ) {
-  return transaction(async (db) => {
+  return run(async (db) => {
     const a = (
       await db.query<Actor>(
-        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,least(s.expires_at,(select trial_end from subscriptions where tenant=o.id and status='avaliacao')) expires_at
- from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
- where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
+        "select * from session_context($1)",
         [sessionHash(req)],
       )
     ).rows[0];
@@ -128,6 +128,9 @@ export async function scoped<T>(
     if (local) a.timezone = local.timezone;
     return fn(db, a);
   });
+}
+export function scopedIdentity<T>(req: Request, fn:(db:Db,a:Actor)=>Promise<T>) {
+  return scoped(req,fn,identityTransaction);
 }
 export function permit(a: Actor, action: Action) {
   requireThat(

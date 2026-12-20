@@ -5,7 +5,8 @@ import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import * as c from "../../../packages/contracts";
-import { pool, setScope, transaction } from "../../../packages/db";
+import { pool, setScope } from "../../../packages/db";
+import { identity, identityTransaction } from "./identity";
 import { segmentRoles } from "../../../packages/domain";
 import {
   audit,
@@ -19,6 +20,7 @@ import {
   rate,
   requireThat,
   scoped,
+  scopedIdentity,
   sessionHash,
   verifyPassword,
 } from "./security";
@@ -55,11 +57,11 @@ export class Auth {
       401,
       "E-mail ou senha inválidos.",
     );
-    return transaction(async (db) => {
+    return identityTransaction(async (db) => {
       requireThat((await db.query("select 1 from web_login_record($1) where id=$2 and active and password=$3",[input.email,user.id,user.password])).rowCount,401,"Entre novamente.");
       const member = (
         await db.query(
-          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
+          "select * from identity_member($1)",
           [user.id],
         )
       ).rows[0];
@@ -92,7 +94,7 @@ export class Auth {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("delete from sessions where token=$1", [sessionHash(req)]);
+    await identity.query("delete from sessions where token=$1", [sessionHash(req)]);
     if(!nativeToken(req)) clearCookie(res);
     return { ok: true };
   }
@@ -102,9 +104,9 @@ export class Auth {
     @Res({ passthrough: true }) res: Response,
   ) {
     const { member } = z.strictObject({ member: c.uuid }).parse(raw);
-    return scoped(req, async (db, a) => {
+    return scopedIdentity(req, async (db, a) => {
       const m = await db.query(
-        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.id=$1 and m.actor=$2 and m.active and b.active and o.active and eligible(o.id) for share of m,o,b",
+        "select id from identity_member($2,$1)",
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
@@ -137,9 +139,9 @@ export class Auth {
   ) {
     const v = c.redeem.parse(raw);
     await rate("invite/" + req.ip, 60);
-    return transaction(async (db) => {
+    return identityTransaction(async (db) => {
       await setScope(db, v);
-      requireThat((await db.query("select 1 from branches b join organizations o on o.id=b.tenant where b.tenant=$1 and b.id=$2 and o.active and b.active and eligible(o.id) for share of b,o",[v.tenant,v.branch])).rowCount,403,"Convite indisponível.");
+      requireThat((await db.query("select identity_unit($1,$2) ok",[v.tenant,v.branch])).rows[0].ok,403,"Convite indisponível.");
       const invite = (
         await db.query(
           "select * from invitations where token_hash=$1 and redeemed_at is null and expires_at>now() for update",
@@ -198,7 +200,6 @@ export class Auth {
         [a.tenant, a.branch, id],
       );
       requireThat(m.rowCount, 404, "Pessoa não encontrada.");
-      await db.query("delete from sessions where member=$1", [id]);
       await audit(db, a, "acesso.revogado", id);
       return { ok: true };
     });

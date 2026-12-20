@@ -12,6 +12,7 @@ const values = {
   APP_DB_PASSWORD: app,
   DATABASE_ADMIN_URL: `postgresql://syswork_owner:${admin}@127.0.0.1:${dbPort}/syswork`,
   DATABASE_URL: `postgresql://syswork_runtime:${app}@127.0.0.1:${dbPort}/syswork`,
+  IDENTITY_DATABASE_URL: `postgresql://syswork_identity:${secret()}@127.0.0.1:${dbPort}/syswork`,
   DEMO_PASSWORD: secret(),
   PHOTO_SIGNING_KEY: randomBytes(32).toString("hex"),
   APP_ORIGIN: "http://localhost:3000",
