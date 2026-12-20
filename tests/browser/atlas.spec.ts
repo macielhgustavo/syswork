@@ -12,7 +12,7 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
     .getByLabel("Senha", { exact: true })
     .fill(process.env.DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page.locator(".central .strip")).toBeVisible();
+  await expect(page.getByRole("region", { name:"Resumo da filial" })).toBeVisible();
   const pages = await page
     .locator('nav a[href^="#/"]')
     .evaluateAll((links) => links.map((l) => l.getAttribute("href")!.slice(2)));

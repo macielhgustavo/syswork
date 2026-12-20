@@ -137,7 +137,7 @@
   height: 8px;
   border-radius: 2px;
 }
-.shell .central .strip {
+.shell .central .dispatch + .strip {
   border-top: 0;
   border-radius: 0 0 var(--radius) var(--radius);
   margin-top: 0;
@@ -146,11 +146,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.shell .central .strip strong {
+.shell .central .dispatch + .strip strong {
   letter-spacing: -0.04em;
   font-size: var(--measure);
 }
-.shell .central .strip a {
+.shell .central .dispatch + .strip a {
   color: var(--primary);
 }
 .shell .commandGrid > .panel:nth-child(2) a:hover,
