@@ -3,12 +3,12 @@ import { useState } from "react";
 import { useWork } from "../lib/context";
 
 // Keep filters on this browser history entry only. Never persist API results.
-export function useRouteFilter(field: string) {
+export function useRouteFilter(field: string, initial = "") {
   const { me } = useWork();
   const key = [me.tenant, me.member, me.branch, me.role, field].join(":");
   const [value, set] = useState(() => {
     const saved = history.state?.sysworkFilters?.[key];
-    return typeof saved === "string" ? saved : "";
+    return typeof saved === "string" ? saved : initial;
   });
   return [
     value as string,

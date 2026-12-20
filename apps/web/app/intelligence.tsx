@@ -1,4 +1,5 @@
 "use client";
+import { useRouteFilter } from "./filters";
 import { BasisPanel } from "./signature-panels";
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -312,13 +313,17 @@ export default function Intelligence({
     );
   const [order, sort] = useState<{ key: string; col: number; dir: number }>();
   const [memory, toggle] = useState(false);
-  const [report, select] = useState<Report>("fleet"),
-    [group, setGroup] = useState("plate"),
-    [from, start] = useState(date(-89)),
-    [to, end] = useState(date(0)),
-    [unit, branch] = useState(""),
-    [vehicle, setVehicle] = useState(""),
-    [category, setCat] = useState(""),
+  const scope = library ? "reports." : "bi.";
+  const [savedReport, select] = useRouteFilter(scope + "report", "fleet");
+  const report: Report = Object.hasOwn(reports, savedReport)
+    ? (savedReport as Report)
+    : "fleet";
+  const [group, setGroup] = useRouteFilter(scope + "setGroup", "plate"),
+    [from, start] = useRouteFilter(scope + "start", date(-89)),
+    [to, end] = useRouteFilter(scope + "end", date(0)),
+    [unit, branch] = useRouteFilter(scope + "branch", ""),
+    [vehicle, setVehicle] = useRouteFilter(scope + "setVehicle", ""),
+    [category, setCat] = useRouteFilter(scope + "setCat", ""),
     [page, setPage] = useState(0),
     [error, setError] = useState(""),
     [busy, wait] = useState(false);
@@ -338,7 +343,12 @@ export default function Intelligence({
     until = Date.parse(to),
     day = 86400000;
   const plateQuery =
-    report === "fleet" && group === "plate" && !unit && since <= until
+    report === "fleet" &&
+    group === "plate" &&
+    !unit &&
+    since <= until &&
+    until - since <= 366 * day &&
+    /^\d{4}-/.test(from)
       ? new URLSearchParams({
           ...selection,
           from: new Date(2 * since - until - day).toISOString().slice(0, 10),
@@ -539,7 +549,15 @@ export default function Intelligence({
                 if (e.target.value === "unit") branch("");
               }}
             >
-              {options(tire ? tireDimensions : dimensions)}
+              {options(
+                tire
+                  ? tireDimensions
+                  : Object.fromEntries(
+                      Object.entries(dimensions).filter(
+                        ([key]) => key !== "month",
+                      ),
+                    ),
+              )}
             </select>
           </label>
         )}

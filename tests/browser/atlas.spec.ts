@@ -97,5 +97,13 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
     "aria-sort",
     "ascending",
   );
+  await expect(page.locator('select option[value="month"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "30 dias", exact: true }).click();
+  await page.locator(".barLedger a").first().click();
+  await expect(page.locator(".slot").first()).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("button", { name: "30 dias", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   expect(errors).toEqual([]);
 });
