@@ -18,7 +18,7 @@ test("3: five independent roles reject privileged operations; business scope req
       assert.equal(address.pathname,adminURL.pathname);
       const c=new Client({connectionString:address.href});
       await c.connect();clients.set(service as Service,c);
-      assert.equal((await c.query("select current_user role,session_user login")).rows[0],{role,login:role});
+      assert.deepEqual((await c.query("select current_user role,session_user login")).rows[0],{role,login:role});
       for(const query of ["select token from sessions limit 1","select password from accounts limit 1","select secret_box from account_mfa limit 1","update audit_seals set seal_hash=seal_hash where false"])
         await assert.rejects(c.query(query),{code:"42501"});
     }
@@ -56,9 +56,10 @@ test("3: five independent roles reject privileged operations; business scope req
     await op.query("begin");
     try{
       await scope(a,"");assert.deepEqual(await visible(),[]);
-      assert.deepEqual((await op.query("select op_role($1,$2) role,fleet_branch($1,$2) fleet",[a.tenant,a.branch])).rows[0],{role:null,fleet:false});
+      assert.deepEqual((await op.query("select op_role($1,$2) role,fleet_branch($1,$2) fleet,service_fleet_pair() scope",[a.tenant,a.branch])).rows[0],{role:null,fleet:false,scope:null});
       await scope(a,randomBytes(32).toString("hex"));assert.deepEqual(await visible(),[]);
       await scope(a,digest);assert.deepEqual(await visible(),[a.customer]);
+      assert.deepEqual((await op.query("select service_fleet_pair() scope")).rows[0].scope,[a.tenant,a.branch]);
       assert.deepEqual((await op.query("select id from accounts where id=any($1::uuid[])",[[a.actor,b.actor]])).rows.map(r=>r.id),[a.actor]);
       assert.deepEqual((await op.query("select id from organizations where id=any($1::uuid[])",[[a.tenant,b.tenant]])).rows.map(r=>r.id),[a.tenant]);
       await scope(b,digest);assert.deepEqual(await visible(),[]);

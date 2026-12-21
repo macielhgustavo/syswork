@@ -254,3 +254,31 @@ do $$ declare s text:=current_schema(); begin
  execute format('alter function %I.fleet_branch(uuid,uuid) set search_path to pg_catalog,%I,pg_temp',s,s);
  execute format('alter function %I.op_role(uuid,uuid) set search_path to pg_catalog,%I,pg_temp',s,s);
 end $$;
+
+-- Correlated fleet_branch evaluation inside legacy read policies repeats the
+-- same verified role lookup many thousands of times in aggregate queries.
+-- Compute the *authorized pair* once per statement, and compare each row
+-- directly against it. Preserve original WITH CHECK policies on mutations.
+create function service_fleet_pair() returns uuid[]
+language plpgsql stable security invoker set search_path from current as $$
+declare t uuid:=nullif(current_setting('app.tenant',true),'')::uuid;
+ b uuid:=nullif(current_setting('app.branch',true),'')::uuid;
+begin
+ if fleet_branch(t,b) then return array[t,b]; end if;
+ return null;
+end $$;
+revoke all on function service_fleet_pair() from public;
+grant execute on function service_fleet_pair() to syswork_runtime,syswork_operation,syswork_identity,syswork_console,syswork_worker;
+do $$ declare s text:=current_schema(); p record; changed int:=0; begin
+ execute format('alter function %I.service_fleet_pair() set search_path to pg_catalog,%I,pg_temp',s,s);
+ for p in select c.relname tbl,pol.polname name,pg_get_expr(pol.polqual,pol.polrelid) expr
+  from pg_policy pol join pg_class c on c.oid=pol.polrelid
+  join pg_namespace n on n.oid=c.relnamespace where n.nspname=s
+  and pg_get_expr(pol.polqual,pol.polrelid) like '%fleet_branch(tenant, branch)%'
+ loop
+   execute format('alter policy %I on %I.%I using (%s)',p.name,s,p.tbl,
+    replace(p.expr,'fleet_branch(tenant, branch)','(array[tenant,branch]=(select service_fleet_pair()))'));
+   changed:=changed+1;
+ end loop;
+ if changed<7 then raise exception 'Expected fleet policy optimization was not applied'; end if;
+end $$;
