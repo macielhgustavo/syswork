@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Muted } from "./components";
-import { colors, dark } from "./theme";
+import { useTheme } from "./theme";
 
 function span(e: GestureResponderEvent) {
   const [a, b] = e.nativeEvent.touches;
@@ -27,6 +27,7 @@ export function MapStage({
   close: () => void;
   detail: () => void;
 }) {
+  const { colors, dark } = useTheme();
   const [box, set] = useState({ width: 0, height: 0 });
   const width = Math.min(box.width, box.height * ratio),
     height = width / ratio;

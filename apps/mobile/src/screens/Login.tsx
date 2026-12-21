@@ -1,6 +1,8 @@
+import { PatioIcon } from "../PatioIcon";
+import { Tread } from "../Tread";
 import React, { useState } from "react";
 import {
-  Image,
+  Image, Pressable,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -9,16 +11,18 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { API_URL, ApiError } from "../api";
+import { API_URL, ApiError, liveAccess as live } from "../api";
 import { useAuth } from "../auth";
 import { Button, ErrorBox, Field, Muted } from "../components";
 
 import { StatusBar } from "expo-status-bar";
-import { colors, dark, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 
 const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
 
 export function LoginScreen() {
+  const { colors, dark, select, saving, failed } = useTheme();
+  const styles = sheet(colors);
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,13 +32,13 @@ export function LoginScreen() {
   async function submit() {
     if (busy) return;
     if (!email.trim() || !password) {
-      setError("Informe e-mail e senha.");
+      setError("Preencha o acesso e a senha.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await signIn(email, password);
+      await signIn(live && email.trim().toLowerCase() === "admin" ? "admin@rotaazul.example" : email, password);
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 401
@@ -67,29 +71,39 @@ export function LoginScreen() {
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Image
                 source={require("../../assets/splash.png")}
-                style={{ width: 82, height: 82, marginLeft: -22 }}
+                style={{ width: 52, height: 52, marginRight: 12, borderRadius: 14 }}
                 accessible={false}
               />
               <Text style={styles.logo}>Syswork</Text>
+              <Pressable accessibilityRole="button" disabled={saving}
+                accessibilityLabel={dark ? "Ativar tema claro" : "Ativar tema escuro"}
+                style={({pressed})=>({width: 48, height: 48, justifyContent: "center", alignItems: "center",
+                  borderRadius: 24, backgroundColor: pressed ? colors.border : colors.bg})}
+                onPress={()=>select(!dark)}>
+                <PatioIcon name={dark ? "sun" : "moon"} color={colors.emeraldDark} />
+              </Pressable>
             </View>
+            {failed && <Muted>Não foi possível salvar o tema neste aparelho.</Muted>}
             <Text style={styles.tagline}>
-              Operação de pátio e gestão de pneus
+              Frotas e pneus
             </Text>
             {process.env.EXPO_PUBLIC_REVISION && (
               <Text style={styles.preview}>
-                HOMOLOGAÇÃO · RC.3 · {process.env.EXPO_PUBLIC_REVISION.slice(0, 7)}
+                 {live ? "LIVE" : "RC.3"} · {process.env.EXPO_PUBLIC_REVISION.slice(0, 7)}
               </Text>
             )}
             {localPreview && (
               <Text style={styles.preview}>HOMOLOGAÇÃO LOCAL</Text>
             )}
           </View>
+          <Tread />
           <View style={styles.form}>
             <Text accessibilityRole="header" style={styles.formTitle}>
               Entrar no Syswork
             </Text>
+            <Muted>{live ? "Ambiente de testes com dados sintéticos." : "Use os dados da sua organização."}</Muted>
             <Field
-              label="E-mail"
+              label={live ? "Usuário ou e-mail" : "E-mail"}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -97,7 +111,7 @@ export function LoginScreen() {
               autoComplete="email"
               keyboardType="email-address"
               textContentType="username"
-              placeholder="voce@transportadora.com.br"
+              placeholder={live ? "admin" : "voce@transportadora.com.br"}
             />
             <Field
               label="Senha"
@@ -126,33 +140,14 @@ export function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { flexGrow: 1, padding: 16, justifyContent: "center", gap: 16 },
-  hero: {
-    gap: 8,
-    padding: 22,
-    borderRadius: 22,
-    backgroundColor: colors.petrol,
-    borderWidth: 1,
-    borderColor: "#284D71",
-  },
-  logo: { fontFamily: font.bold, fontSize: 42, color: "#FFFFFF" },
-  tagline: { fontFamily: font.regular, fontSize: 16, color: "#C1D7E9" },
-  preview: {
-    fontFamily: font.bold,
-    color: "#A6D7FF",
-    fontSize: 11,
-    letterSpacing: 1.2,
-    marginTop: 6,
-  },
-  form: {
-    gap: 16,
-    padding: 16,
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  formTitle: { fontFamily: font.bold, color: colors.text, fontSize: 19 },
-});
+const sheet = themed(colors => StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.card },
+  content: { flexGrow: 1, justifyContent: "center", width: "100%", maxWidth: 480,
+    alignSelf: "center", paddingHorizontal: 25, paddingVertical: 32, gap: 26 },
+  hero: { gap: 6 },
+  logo: { flex: 1, fontFamily: font.bold, fontSize: 31, color: colors.text, letterSpacing: -1.4 },
+  tagline: { fontFamily: font.medium, fontSize: 16, color: colors.muted },
+  preview: { fontFamily: font.bold, fontSize: 11, color: colors.emeraldDark, letterSpacing: 1.3 },
+  form: { gap: 14 },
+  formTitle: { fontFamily: font.bold, color: colors.text, fontSize: 26, letterSpacing: -0.85 },
+}));

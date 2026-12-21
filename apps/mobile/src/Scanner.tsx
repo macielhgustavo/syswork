@@ -6,12 +6,13 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { parseTireLabel } from "../../../packages/domain/tire-qr";
 import { api } from "./api";
 import { Button, Muted, Title, Loading, ErrorBox } from "./components";
-import { colors, dark } from "./theme";
+import { useTheme } from "./theme";
 export function Scanner({
   open,
 }: {
   open: (id: string, fire: string) => void;
 }) {
+  const { colors, dark } = useTheme();
   const [permission, ask] = useCameraPermissions();
   const [show, set] = useState(false),
     [busy, wait] = useState(false),

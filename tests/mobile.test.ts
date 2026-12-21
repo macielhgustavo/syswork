@@ -289,10 +289,15 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
  stub("@react-navigation/native-stack",{createNativeStackNavigator:()=>tabs});
  stub("@expo-google-fonts/geist",{useFonts:()=>[true]});
  stub("../apps/mobile/src/auth",{useAuth:()=>({me:{member:"a",role},queue:[]}),AuthProvider:"auth"});
- stub("../apps/mobile/src/theme",{colors:{},font:{}});
- for(const name of ["@react-navigation/native","expo-status-bar","react-native","react-native-safe-area-context","../apps/mobile/src/components",...["Field","Home","Login","Settings","Sync","Tires","Vehicles"].map(x=>"../apps/mobile/src/screens/"+x)])stub(name,{});
+ const palette = { colors: {}, dark: false };
+ stub("../apps/mobile/src/theme",{
+   font:{}, Theme:{Provider:"theme"}, useAppearance:()=>palette, useTheme:()=>palette,
+   themed:(build: (colors:object)=>object)=>()=>build(palette.colors),
+ });
+ stub("@react-navigation/native",{DefaultTheme:{colors:{}},DarkTheme:{colors:{}}});
+ for(const name of ["expo-status-bar","react-native","react-native-safe-area-context","../apps/mobile/src/components",...["Field","Home","Login","Settings","Sync","Tires","Vehicles"].map(x=>"../apps/mobile/src/screens/"+x)])stub(name,{});
  const app=require("../apps/mobile/App").default;
- const root=app().props.children[1].props.children.type;
+ const root=app().props.children.props.children[1].props.children.type;
  const names=(elements:unknown):string[]=>React.Children.toArray(elements).flatMap((child:any)=>{
    assert.ok(React.isValidElement(child));
    if(child.type===React.Fragment)return names(child.props.children);
@@ -306,6 +311,10 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
    financeiro:["Inicio","Veiculos","Pneus","Ajustes"]
  })){
    role=profile;
+   palette.dark = true;
+   const nightProps=root().props.children.props;
+   assert.deepEqual(names(nightProps.children),expected);
+   palette.dark = false;
    const props=root().props.children.props;
    assert.deepEqual(names(props.children),expected);
    assert.equal(props.initialRouteName,profile==="motorista"?"Campo":"Inicio");

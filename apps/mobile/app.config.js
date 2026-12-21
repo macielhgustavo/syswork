@@ -13,6 +13,38 @@ module.exports = ({ config }) => {
       microphonePermission: false,
     },
   ]);
+  if (process.env.SYSWORK_RC === "live") {
+    const api = "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
+    if (process.env.EXPO_PUBLIC_API_URL !== api ||
+        !/^[0-9a-f]{40}$/.test(process.env.EXPO_PUBLIC_REVISION || ""))
+      throw Error("Live exige a prévia HTTPS e o SHA completo da revisão.");
+    config.name = "Syswork · Live";
+    config.version = "0.1.0-live";
+    config.android.package = "br.com.syswork.live";
+    config.android.versionCode = 4;
+    config.android.allowBackup = false;
+    config.android.blockedPermissions = ["android.permission.RECORD_AUDIO"];
+    config.scheme = "syswork-live";
+    config.extra.apiUrl = api;
+    config = withDangerousMod(config, ["android", async (c) => {
+      const root = path.join(c.modRequest.platformProjectRoot, "app/src/main/java/br/com/syswork/live");
+      const main = path.join(root, "MainApplication.kt");
+      const source = await fs.readFile(main, "utf8");
+      const anchor = "PackageList(this).packages.apply {";
+      if (!source.includes(anchor)) throw Error("MainApplication incompatível com Live");
+      if (!source.includes("add(LiveAccessPackage())"))
+        await fs.writeFile(main, source.replace(anchor, anchor + "\n          add(LiveAccessPackage())"));
+      await fs.copyFile(path.join(__dirname, "scripts/LiveAccess.kt"), path.join(root, "LiveAccess.kt"));
+      return c;
+    }]);
+    return withAndroidManifest(config, (c) => {
+      const activities = c.modResults.manifest.application[0].activity;
+      if (!activities.some(a=>a.$["android:name"] === ".LiveLogin"))
+        activities.push({$:{"android:name":".LiveLogin","android:exported":"false","android:theme":"@android:style/Theme.Material.Light.NoActionBar"}});
+      c.modResults.manifest.application[0].$["android:usesCleartextTraffic"] = "false";
+      return c;
+    });
+  }
   if (process.env.SYSWORK_RC === "3") {
     const api = "https://syswork-git-integration-bloco-05-4-gustavos-projects-99423559.vercel.app/api/v1";
     if (process.env.EXPO_PUBLIC_API_URL !== api ||

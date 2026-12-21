@@ -29,7 +29,7 @@ import {
   TiresScreen,
 } from "./src/screens/Tires";
 import { VehicleDetailScreen, VehiclesScreen } from "./src/screens/Vehicles";
-import { colors, font, dark } from "./src/theme";
+import { font, Theme, useAppearance, useTheme, themed } from "./src/theme";
 import { PatioIcon, type PatioGlyph } from "./src/PatioIcon";
 
 export type PatioTabs = {
@@ -53,17 +53,18 @@ type TireParams = {
 };
 const TireStack = createNativeStackNavigator<TireParams>();
 
-const stackOptions = {
+const stackOptions = themed(colors => ({
   animation:"slide_from_right" as const,
-  headerStyle: { backgroundColor: colors.petrol },
-  headerTintColor: "#fff",
+  headerStyle: { backgroundColor: colors.card },
+  headerTintColor: colors.text,
+          headerShadowVisible: false,
   headerTitleStyle: { fontFamily: font.bold },
   contentStyle: { backgroundColor: colors.bg },
-};
+}));
 
 function VehiclesTab() {
   return (
-    <VehicleStack.Navigator screenOptions={stackOptions}>
+    <VehicleStack.Navigator screenOptions={stackOptions(useTheme().colors)}>
       <VehicleStack.Screen
         name="Vehicles"
         component={VehiclesScreen}
@@ -82,7 +83,7 @@ function VehiclesTab() {
 
 function TiresTab() {
   return (
-    <TireStack.Navigator screenOptions={stackOptions}>
+    <TireStack.Navigator screenOptions={stackOptions(useTheme().colors)}>
       <TireStack.Screen
         name="Tires"
         component={TiresScreen}
@@ -109,24 +110,29 @@ function tabIcon(name: PatioGlyph) {
 }
 
 function Root() {
+  const { dark, colors } = useTheme();
+  const base = dark ? DarkTheme : DefaultTheme;
   const { me, booting, queue } = useAuth();
   if (booting) return <Loading label="Abrindo o Syswork…" />;
   if (!me) return <LoginScreen />;
   return (
     <NavigationContainer
-      theme={dark ? DarkTheme : DefaultTheme}
+      theme={{ ...base, colors: { ...base.colors, background: colors.bg, card: colors.card, text: colors.text, primary: colors.emeraldDark, border: colors.border } }}
       key={me.member + me.role}
     >
       <Tab.Navigator
         initialRouteName={me.role === "motorista" ? "Campo" : "Inicio"}
         screenOptions={{
-          headerStyle: { backgroundColor: colors.petrol },
-          headerTintColor: "#fff",
+          headerStyle: { backgroundColor: colors.card },
+          headerTintColor: colors.text,
+          headerShadowVisible: false,
           headerTitleStyle: { fontFamily: font.bold },
           tabBarActiveTintColor: colors.emeraldDark,
           tabBarInactiveTintColor: colors.muted,
-          tabBarLabelStyle: { fontFamily: font.medium, fontSize: 10 },
+          tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
           tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+          tabBarHideOnKeyboard: true,
+          tabBarBadgeStyle: { backgroundColor: colors.emerald, color: "#fff" },
           tabBarLabelPosition: "below-icon",
         }}
       >
@@ -165,7 +171,7 @@ function Root() {
           <Tab.Screen
             name="Campo"
             component={FieldScreen}
-            options={{ title: "Inspeções", tabBarIcon: tabIcon("inspection") }}
+            options={{ title: "Inspeções", tabBarLabel: "Campo", tabBarIcon: tabIcon("inspection") }}
           />
         )}
         {(can(me.role, "inspect") || me.role === "motorista") && (
@@ -201,13 +207,16 @@ export default function App() {
     Geist_500Medium,
     Geist_700Bold,
   });
-  if (!fontsLoaded) return <Loading label="Carregando…" />;
+  const theme = useAppearance();
+  if (!fontsLoaded || !theme) return null;
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <Theme.Provider value={theme}>
+      <StatusBar style={theme.dark ? "light" : "dark"} />
       <AuthProvider>
         <Root />
       </AuthProvider>
+      </Theme.Provider>
     </SafeAreaProvider>
   );
 }
