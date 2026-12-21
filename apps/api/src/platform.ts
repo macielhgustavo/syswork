@@ -449,7 +449,8 @@ export class Platform {
     res.clearCookie(cookie, settings());
     return { ok: true };
   }
-  @Get() board(@Req() req: Request, @Query("page") raw?: string) {
+  @Get() board(@Req() req: Request, @Query("page") raw?: string, @Query("releases") releases?: string) {
+    const releasePage = z.coerce.number().int().min(0).max(100000).parse(releases ?? 0);
     const page = z.coerce
       .number()
       .int()
@@ -457,6 +458,23 @@ export class Platform {
       .max(10000)
       .parse(raw ?? 0);
     return internal(req, async (db) => {
+      // A página do histórico nunca limita os bloqueios ainda vigentes.
+      const {rows:holds} = await db.query(`
+        with visible as (
+          select * from retention_holds where released_at is null
+          union all
+          (select * from retention_holds where released_at is not null
+           order by released_at desc,created_at desc,id desc limit 51 offset $1)
+        )
+        select h.id,h.tenant,o.name tenant_name,h.data_class,d.label data_label,
+          h.reason,h.authority,h.reference,h.created_at,h.released_at,h.release_reason,
+          cr.email created_email,ru.email released_email
+        from visible h left join organizations o on o.id=h.tenant
+        left join platform_users cr on cr.id=h.created_by
+        left join platform_users ru on ru.id=h.released_by
+        left join retention_class_definitions d on d.data_class=h.data_class
+        order by h.released_at desc nulls first,h.created_at desc,h.id desc`, [releasePage*50]);
+      const moreReleases = holds.filter(h=>h.released_at).length > 50;
       const retentionItems = (
         await db.query(
           "select i.policy,i.data_class,i.retention_days,i.notes,d.action,d.label,d.description from retention_policy_items i join retention_class_definitions d using(data_class) order by d.label",
@@ -518,11 +536,8 @@ export class Platform {
           ...p,
           items: retentionItems.filter((i) => i.policy === p.id),
         })),
-        holds: (
-          await db.query(
-            "select h.id,h.tenant,o.name tenant_name,h.data_class,d.label data_label,h.reason,h.authority,h.reference,h.created_at,h.released_at,h.release_reason,cr.email created_email,ru.email released_email from retention_holds h left join organizations o on o.id=h.tenant left join platform_users cr on cr.id=h.created_by left join platform_users ru on ru.id=h.released_by left join retention_class_definitions d on d.data_class=h.data_class order by h.created_at desc,h.id desc limit 50",
-          )
-        ).rows,
+        holds: moreReleases ? holds.slice(0,-1) : holds,
+        moreReleases, releasePage,
         runs: (
           await db.query(
             "select r.id,r.mode,r.policy,r.policy_version,r.policy_state,r.state,r.started_at,r.finished_at,r.error_code,u.email actor_email,coalesce((select jsonb_agg(jsonb_build_object('data_class',i.data_class,'action',i.action,'retention_days',i.retention_days,'candidates',i.candidates,'affected',i.affected,'held',i.held,'status',i.status,'detail',i.detail) order by i.data_class) from retention_run_items i where i.run_id=r.id),'[]'::jsonb) items from retention_runs r left join platform_users u on u.id=r.actor order by r.started_at desc,r.id desc limit 15",
