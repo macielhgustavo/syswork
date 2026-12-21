@@ -45,6 +45,14 @@ export function validDeployment(db: {
   creates: boolean; legacy: boolean;
 }, env: Partial<NodeJS.ProcessEnv>) {
   if (db.schema !== env.SYSWORK_DB_SCHEMA) return false;
+  if (db.database === "syswork_live" || db.role === "syswork_live_api" ||
+      env.VERCEL_GIT_COMMIT_REF === "integration/live") {
+    return env.VERCEL_ENV === "preview" && env.APP_MODE === "demo" &&
+      env.VERCEL_GIT_COMMIT_REF === "integration/live" &&
+      env.APP_ORIGIN === "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app" &&
+      db.database === "syswork_live" && db.schema === "public" &&
+      db.role === "syswork_live_api" && !db.creates && !db.legacy;
+  }
   if (db.schema !== "sw_rc54") return db.role === "syswork_runtime";
   return env.VERCEL_ENV === "preview" &&
     env.VERCEL_GIT_COMMIT_REF === "integration/bloco-05-4" &&

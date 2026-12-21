@@ -100,7 +100,7 @@ class Errors implements ExceptionFilter {
 }
 function allowedOrigin(origin: string) {
   if (process.env.APP_ORIGIN === origin) return true;
-  if (process.env.VERCEL !== "1") return false;
+  if (process.env.VERCEL !== "1" || process.env.VERCEL_GIT_COMMIT_REF === "integration/live") return false;
   return [
     process.env.VERCEL_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,

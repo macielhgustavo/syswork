@@ -34,3 +34,13 @@ test("RC exige branch, banco e schema exclusivos e rejeita privilégios sobre ou
   for (const override of [{ VERCEL_ENV:"production" }, { VERCEL_GIT_COMMIT_REF:"main" }, { SYSWORK_DB_SCHEMA:"syswork" }])
     assert.equal(validDeployment(db, {...env,...override}), false);
 });
+
+test("Live exige origem, branch, banco e papel segregados sem privilégios de criação", () => {
+  const env = {VERCEL_ENV:"preview", VERCEL_GIT_COMMIT_REF:"integration/live", SYSWORK_DB_SCHEMA:"public", APP_MODE:"demo", APP_ORIGIN:"https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app"};
+  const db = {database:"syswork_live",schema:"public",role:"syswork_live_api",creates:false,legacy:false};
+  assert.ok(validDeployment(db,env));
+  for (const change of [{database:"syswork_homolog"},{schema:"sw_rc54"},{role:"syswork_runtime"},{creates:true},{legacy:true}])
+    assert.equal(validDeployment({...db,...change},env),false);
+  for (const change of [{VERCEL_ENV:"production"},{VERCEL_GIT_COMMIT_REF:"main"},{APP_MODE:"production"},{APP_ORIGIN:"https://syswork.vercel.app"}])
+    assert.equal(validDeployment(db,{...env,...change}),false);
+});

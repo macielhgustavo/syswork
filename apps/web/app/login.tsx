@@ -1,4 +1,5 @@
 "use client";
+import {live,liveEmail} from "../lib/live";
 import { chassis, tread, paints, arrange } from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
@@ -73,7 +74,7 @@ export default function Login({
                   setError("Convite aceito. Entre com seu e-mail.");
                 } else {
                   await api("login", "POST", {
-                    email: f.get("email"),
+                    email: liveEmail(String(f.get("email"))),
                     password: f.get("password"),
                   });
                   done();
@@ -102,12 +103,12 @@ export default function Login({
               </label>
             ) : (
               <label>
-                E-mail
+                {live ? "Usuário ou e-mail · Live" : "E-mail"}
                 <input
                   name="email"
-                  type="email"
+                  type={live ? "text" : "email"}
                   autoComplete="username"
-                  placeholder="nome@empresa.com.br"
+                  placeholder={live ? "teste" : "nome@empresa.com.br"}
                   required
                 />
               </label>
