@@ -44,6 +44,11 @@ try {
     ["grant select on demo_requests to syswork_lead","revoke select on demo_requests from syswork_lead","service_lead_read"],
     ["alter policy service_session_scope on customers to syswork_runtime","alter policy service_session_scope on customers to syswork_operation","missing_session_scope"],
     ["grant syswork_console to syswork_operation","revoke syswork_console from syswork_operation","unexpected_service_membership"],
+    ["grant select(recovery_digests) on account_mfa to syswork_mfa_rotator","revoke select(recovery_digests) on account_mfa from syswork_mfa_rotator","mfa_rotator_column"],
+    ["grant update(last_step) on account_mfa to syswork_mfa_rotator","revoke update(last_step) on account_mfa from syswork_mfa_rotator","mfa_rotator_column"],
+    ["grant delete on account_mfa to syswork_mfa_rotator","revoke delete on account_mfa from syswork_mfa_rotator","mfa_rotator_table"],
+    ["grant execute on function web_mfa_record(uuid,text) to syswork_mfa_rotator","revoke execute on function web_mfa_record(uuid,text) from syswork_mfa_rotator","unsafe_mfa_rotator"],
+    ["alter policy mfa_rotation_write on account_mfa with check(true)", "alter policy mfa_rotation_write on account_mfa with check(secret_box ~ '^v2\\.vault:v[1-9][0-9]{0,8}:[A-Za-z0-9+/]{80}$')","mfa_rotator_policy"],
   ];
   for(const [weaken,restore,expected] of scenarios) {
     await db.query(weaken);

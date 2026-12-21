@@ -1,6 +1,7 @@
 import {test,expect,type Page} from "@playwright/test";
 import {Client} from "pg";
 import {randomUUID,createHash} from "node:crypto";
+import {setTimeout as wait} from "node:timers/promises";
 import {TOTP} from "otpauth";
 import {newFactor,newRecoveryCodes,sealFactor} from "../../apps/api/src/mfa";
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -12,7 +13,7 @@ test("dupla autorização e recuperação assistida na interface web",async({pag
   const actor=randomUUID(),member=randomUUID(),email="ui-sec-"+actor+"@test.example",version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
   await db.query("insert into accounts(id,email,name,password) select $1,$2,$3,password from accounts where email='admin@aurora.example'",[actor,email,name]);
   await db.query("insert into memberships(id,tenant,branch,actor,role) values($1,$2,$3,$4,'admin')",[member,tenant,branch,actor]);
-  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[actor,version,sealFactor(secret,actor,version),codes.map(digest)]);
+  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[actor,version,await sealFactor(secret,actor,version),codes.map(digest)]);
   return {member,email,secret,codes};
  }
  const members=await (async()=>{try{
@@ -38,6 +39,11 @@ test("dupla autorização e recuperação assistida na interface web",async({pag
  };
  const proof=async(p:Page,u:typeof maker,offset:number)=>{
   await p.getByLabel("Confirmar senha",{exact:true}).fill(pw);
+  // The previous accepted TOTP step expires at the next boundary. Generate
+  // it with enough time for the UI, bcrypt, and a cold serverless request.
+  // Do not relax the real API's acceptance window or replay protection.
+  const remaining=30000-Date.now()%30000;
+  if(offset===-1&&remaining<6000)await wait(remaining+100);
   await p.getByLabel("Novo código do autenticador",{exact:true}).fill(new TOTP({secret:u.secret}).generate({timestamp:(Math.floor(Date.now()/30000)+offset)*30000}));
  };
  try{

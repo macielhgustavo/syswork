@@ -31,14 +31,25 @@ for (const key of [
   "APP_DB_PASSWORD",
   "POSTGRES_PASSWORD",
   "DEMO_PASSWORD",
+  "SYSWORK_MFA_ROTATION_DB_URL",
+  "SYSWORK_MFA_ROTATOR_DB_URL",
+  "SYSWORK_MFA_ROTATE_CONFIRM",
+  "SYSWORK_AUDIT_READER_URL",
+  "SYSWORK_AUDIT_SIGNING_KEY_FILE",
 ])
   delete env[key];
-const webEnv = { ...env };
-delete webEnv.DATABASE_URL;
-delete webEnv.PHOTO_SIGNING_KEY;
+const workerEnv = { ...env }, webEnv = { ...env };
+for (const key of Object.keys(env)) {
+  if(key.startsWith("SYSWORK_MFA_") || key==="PHOTO_SIGNING_KEY" ||
+     ["SYSWORK_OPERATION_DB_URL","SYSWORK_IDENTITY_DB_URL","SYSWORK_CONSOLE_DB_URL","SYSWORK_LEAD_DB_URL"].includes(key))
+    delete workerEnv[key];
+  if(key.startsWith("SYSWORK_MFA_") || key.endsWith("_DB_URL") || key==="DATABASE_URL" || key==="PHOTO_SIGNING_KEY")
+    delete webEnv[key];
+}
+if(env.SYSWORK_DB_ISOLATION==="1")delete env.SYSWORK_WORKER_DB_URL;
 for (const [args, childEnv] of [
   [["--import", "tsx", "apps/api/src/main.ts"], env],
-  [["--import", "tsx", "apps/worker/src/main.ts"], env],
+  [["--import", "tsx", "apps/worker/src/main.ts"], workerEnv],
   [
     [
       "node_modules/next/dist/bin/next",

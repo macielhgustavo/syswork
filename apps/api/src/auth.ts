@@ -79,7 +79,7 @@ export class Auth {
       if(factor){
         requireThat(input.factor,401,"Informe o código do autenticador ou um código de recuperação.","MFA_REQUIRED");
         const isRecovery=input.factor.length===32;
-        const step=isRecovery?null:acceptedStep(openFactor(factor.secret_box,user.id,factor.version),input.factor);
+        const step=isRecovery?null:acceptedStep(await openFactor(factor.secret_box,user.id,factor.version),input.factor);
         requireThat(isRecovery||step!==null,401,"Código inválido ou expirado.","MFA_INVALID");
         const used=await db.query("select web_mfa_use($1,$2,$3,$4,$5) ok",[
           user.id,user.password,factor.version,step,isRecovery?digest(input.factor):null]);
@@ -108,7 +108,7 @@ export class Auth {
       requireThat(user&&await verifyPassword(password,user.password),403,"Confirme sua senha.");
       const version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
       const result=await db.query("select web_mfa_begin($1,$2,$3,$4,$5) ok",[
-        token,user.password,version,sealFactor(secret,a.actor,version),codes.map(digest)]);
+        token,user.password,version,await sealFactor(secret,a.actor,version),codes.map(digest)]);
       requireThat(result.rows[0]?.ok,409,"Autenticador já ativo ou sessão alterada.");
       await audit(db,a,"mfa.enrollment.iniciada",a.actor);
       return {version,secret,recoveryCodes:codes,expiresInSeconds:600};
@@ -124,7 +124,7 @@ export class Auth {
     const result=await scoped(req,async(db,a)=>{
       const pending=(await db.query<{version:string;secret_box:string}>("select * from web_mfa_pending($1)",[token])).rows[0];
       requireThat(pending?.version===version,409,"Cadastro indisponível ou expirado. Inicie novamente.");
-      const step=acceptedStep(openFactor(pending.secret_box,a.actor,version),code);
+      const step=acceptedStep(await openFactor(pending.secret_box,a.actor,version),code);
       requireThat(step!==null,403,"Código inválido ou expirado.","MFA_INVALID");
       const enabled=await db.query("select web_mfa_enable($1,$2,$3) ok",[token,version,step]);
       requireThat(enabled.rows[0]?.ok,409,"Cadastro indisponível ou expirado. Inicie novamente.");

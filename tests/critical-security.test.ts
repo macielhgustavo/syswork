@@ -33,7 +33,7 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
   const id=randomUUID(),member=randomUUID(),email="sec-"+id+"@example.invalid",version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
   await db.query("insert into accounts(id,email,name,password) select $1,$2,$3,password from accounts where email='admin@aurora.example'",[id,email,"Synthetic "+role]);
   await db.query("insert into memberships(id,tenant,branch,actor,role) values($1,$2,$3,$4,$5)",[member,tenant,location,id,role]);
-  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[id,version,sealFactor(secret,id,version),codes.map(digest)]);
+  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[id,version,await sealFactor(secret,id,version),codes.map(digest)]);
   const login=await request("login",{email,password,factor:codes[0]});assert.equal(login.status,201);
   const cookie=login.headers.get("set-cookie")?.split(";")[0]||"";assert.ok(cookie);
   return {id,member,email,version,secret,codes,cookie};
