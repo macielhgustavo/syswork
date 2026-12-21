@@ -44,8 +44,19 @@ export function validDeployment(db: {
   role: string; schema: string; database: string;
   creates: boolean; legacy: boolean;
 }, env: Partial<NodeJS.ProcessEnv>) {
-  if (db.schema !== env.SYSWORK_DB_SCHEMA) return false;
-  if (db.schema !== "sw_rc54") return db.role === "syswork_runtime";
+  if (db.schema !== env.SYSWORK_DB_SCHEMA || db.creates) return false;
+  if (db.database==="syswork_web_enterprise" || env.VERCEL_GIT_COMMIT_REF==="integration/web-enterprise" ||
+      env.NEXT_PUBLIC_SYSWORK_LIVE==="1") {
+    return env.VERCEL_ENV==="preview" && env.APP_MODE==="demo" &&
+      env.VERCEL_GIT_COMMIT_REF==="integration/web-enterprise" &&
+      env.APP_ORIGIN==="https://syswork-git-integration-web-enterprise-gustavos-projects-99423559.vercel.app" &&
+      db.database==="syswork_web_enterprise" && db.schema==="public" &&
+      db.role==="syswork_runtime" && !db.legacy;
+  }
+  // Previews only use the explicitly approved, isolated RC destination. Never
+  // accept production runtime credentials simply because the schema matches.
+  if (db.schema !== "sw_rc54")
+    return env.VERCEL_ENV !== "preview" && db.role === "syswork_runtime";
   return env.VERCEL_ENV === "preview" &&
     env.VERCEL_GIT_COMMIT_REF === "integration/bloco-05-4" &&
     db.database === "syswork_homolog" && db.role === "syswork_rc54" &&

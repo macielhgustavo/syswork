@@ -1,4 +1,5 @@
 "use client";
+import {live,liveEmail} from "../../lib/live";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Building2,
@@ -282,13 +283,17 @@ export default function Control() {
         <section className="panel">
           <Brand />
           <div className="eyebrow">Administração interna</div>
-          <h1>Console Syswork</h1>
+          <h1>Console Syswork{live && " · Dados sintéticos"}</h1>
           {ready ? (
-            <form onSubmit={(e) => void command(fields(e), "platform/login")}>
+            <form onSubmit={(e) => {
+              const credentials = fields(e);
+              credentials.email = liveEmail(credentials.email, true);
+              void command(credentials, "platform/login");
+            }}>
               <label>
-                E-mail interno
+                {live ? "Usuário ou e-mail · Live" : "E-mail interno"}
                 <input
-                  type="email"
+                  type={live ? "text" : "email"}
                   name="email"
                   autoComplete="username"
                   required

@@ -121,6 +121,18 @@ export default async function handler(
           .then(({ drain }) => drain("request"))
           .catch(() => console.error("worker.indisponivel")),
       );
+    } else if (
+      process.env.VERCEL_ENV === "preview" &&
+      process.env.VERCEL_GIT_COMMIT_REF === "integration/web-enterprise" &&
+      res.writableFinished && res.statusCode >= 200 && res.statusCode < 300 &&
+      ((req.method === "POST" && req.url === "/api/v1/login") ||
+        (req.method === "GET" && req.url === "/api/v1/frota/summary"))
+    ) {
+      waitUntil(
+        import("../../../../../packages/db/signals")
+          .then(({ signalSweep }) => signalSweep(Date.now() + 10000))
+          .catch(() => console.error("live.alertas.indisponivel")),
+      );
     }
   } catch {
     unavailable(res, "runtime");
