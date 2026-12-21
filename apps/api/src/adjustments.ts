@@ -13,19 +13,22 @@ import { audit, once, requireThat, type Actor } from "./security";
 type Proposal = z.infer<typeof adjustment>;
 const enabled = () => process.env.APP_MODE === "demo";
 const month = `date_trunc('month',now() at time zone $1) at time zone $1`;
-// O mês corrente é a janela conservadora do ensaio, não um calendário fiscal.
+const period = `to_char(now() at time zone $1,'YYYY-MM')`;
 const candidates = `
- select d.id target,'custo' kind,t.fire_number label,m.cost_cents original,m.at stamp,false historical
+ select d.id target,'custo' kind,t.fire_number label,m.cost_cents original,m.at stamp,false historical,
+   origin.period origin,${period} period
  from tire_cost_current d join tire_movements m on m.id=d.movement
+ join tire_cost_decisions origin on origin.id=d.id
  join tires t on t.id=m.tire join tire_lives l on l.tire=m.tire and l.life=m.life
- where d.decision='aprovado' and d.adjusted is null and m.at>=${month}
+ where d.decision='aprovado' and d.adjusted is null and origin.period<=${period}
  and l.ended_at is null and t.life=m.life and m.submitted_at is not null
  union all
- select o.id,'km',v.plate,o.km,coalesce(o.observed_at,o.at),later.found
+ select o.id,'km',v.plate,o.km,coalesce(o.observed_at,o.at),later.found,${period},${period}
  from odometer_readings o join vehicles v on v.id=o.vehicle
  cross join lateral (select exists(select from odometer_readings x
    where x.vehicle=o.vehicle and x.at>o.at) found) later
  where o.source='manual' and o.at>=${month} and coalesce(o.observed_at,o.at)>=${month}
+ and to_char(coalesce(o.observed_at,o.at) at time zone $1,'YYYY-MM')=${period}
  and v.active and v.ownership='propria' and (later.found or v.odometer_km=o.km)
  and not exists(select from tire_movements m join tire_lives l on l.tire=m.tire and l.life=m.life
    where m.vehicle=o.vehicle and m.at>=o.at and l.ended_at is not null)
@@ -43,6 +46,7 @@ export async function adjustments(db: Db, a: Actor) {
     await db.query(
       `select p.id,p.original,p.proposed,p.reason,p.impact,p.at,
     u.name author,r.accepted,r.reason review,w.name reviewer,r.at reviewed_at,
+    exists(select from tire_cost_reversals x where x.decision=p.decision) reversed,
     p.actor<>$1 and (case when p.reading is null then 'financeiro' else 'gestor_frota' end)=$2 can_review
     from fleet_adjustments p join accounts u on u.id=p.actor
     left join fleet_adjustment_reviews r on r.adjustment=p.id left join accounts w on w.id=r.actor
@@ -50,7 +54,22 @@ export async function adjustments(db: Db, a: Actor) {
       [a.actor, a.role],
     )
   ).rows;
-  return { enabled: true, options, rows };
+  const periods = (
+    await db.query(
+      `
+    with ledger as (
+      select period,kind,cents from fleet_postings
+      union all select ${period},'abertura',0
+    ) select period,period=${period} as open,
+      coalesce(sum(cents) filter(where kind='aprovacao'),0)::float8 approved,
+      coalesce(sum(cents) filter(where kind='compensacao'),0)::float8 adjustments,
+      coalesce(sum(cents) filter(where kind='estorno'),0)::float8 reversals,
+      sum(cents)::float8 total
+    from ledger group by period order by period desc`,
+      [a.timezone],
+    )
+  ).rows;
+  return { enabled: true, options, rows, periods };
 }
 
 export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
@@ -88,21 +107,33 @@ export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
     422,
     "Informe um valor diferente do original.",
   );
+  let limits: { minimum: number; maximum: number } | undefined;
   if (km) {
-    const invalid = await db.query(
-      `with origin as (select at,coalesce(observed_at,at) stamp from odometer_readings where id=$2)
-      select 1 from effective_readings x,origin o where x.vehicle=$1 and x.id<>$2
-        and ((x.at<o.at and x.km>$3) or (x.at>o.at and x.km<$3))
-      union all select 1 from fuel_logs f,origin o where vehicle=$1 and state not in ('rejeitado','estornado')
-        and ((observed<=o.stamp and km>$3) or (observed>=o.stamp and km<$3))
-      union all select 1 from tire_movements m,origin o where m.vehicle=$1
-        and ((m.at<=o.at and m.odometer_km>$3) or (m.at>=o.at and m.odometer_km<$3))`,
-      [lock.id, p.target, p.proposed],
+    // Decisões financeiras e ajustes de km leem a mesma base de CPK.
+    await db.query(
+      `select l.tire from tire_lives l join tires t on t.id=l.tire and t.life=l.life
+      where t.vehicle=$1 order by l.tire for update of l`,
+      [lock.id],
     );
+    const bounds = await db.query<{ minimum: number; maximum: number }>(
+      `with origin as (select at,coalesce(observed_at,at) stamp from odometer_readings where id=$2),
+      marks as (
+        select x.km,x.at<=o.at earlier,x.at>=o.at later from effective_readings x,origin o
+          where x.vehicle=$1 and x.id<>$2
+        union all select f.km,f.observed<=o.stamp,f.observed>=o.stamp from fuel_logs f,origin o
+          where f.vehicle=$1 and f.state not in ('rejeitado','estornado')
+        union all select m.odometer_km,m.at<=o.at,m.at>=o.at from tire_movements m,origin o where m.vehicle=$1
+      ) select coalesce(max(km) filter(where earlier),0) minimum,
+        coalesce(min(km) filter(where later),$3::int) maximum from marks`,
+      [lock.id, p.target, MAX_KM],
+    );
+    limits = bounds.rows[0];
     requireThat(
-      !invalid.rowCount,
+      p.proposed >= limits.minimum && p.proposed <= limits.maximum,
       409,
-      "Correção incompatível com leitura ou abastecimento.",
+      limits.minimum > limits.maximum
+        ? "Histórico inconsistente. Confira as marcas do veículo."
+        : `Respeite as leituras, movimentações e abastecimentos: ${limits.minimum} a ${limits.maximum} km.`,
     );
   }
   const lives = (
@@ -146,6 +177,7 @@ export async function previewAdjustment(db: Db, a: Actor, p: Proposal) {
   requireThat(km || effects.length === 1, 409, "Vida indisponível.");
   const impact = {
     ...item,
+    ...(limits && { limits }),
     stamp: item.stamp.toISOString(),
     proposed: p.proposed,
     effects,

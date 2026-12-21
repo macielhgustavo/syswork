@@ -1,5 +1,24 @@
 # Registro de verificação
 
+## Web Enterprise · integração local
+
+Código `cab6432`, [roteiro da prévia](rc/WEB-ENTERPRISE.md). Dados sintéticos: 41/41 unitários, 119/119 na execução de `npm test`, 26/26 no navegador com API separada e 26/26 em modo Vercel local. O segundo modo inclui o ajuste de foco do atalho após voltar pelo histórico. MFA e WebAuthn exercitados com autenticador virtual. Lint, TypeScript, build, OpenAPI (102 operações) e `npm audit --omit=dev` aprovados.
+
+Upgrade da demo 032 → 035, instalação descartável e restore reconciliados (83 tabelas, incluindo estado MFA, contador WebAuthn e histórico de CPK). Catálogo sem violações nas regras verificadas. Pré-verificação local aprovada; configuração de produção rejeitada no ensaio do Live. Na demo, 10 de 10 contas críticas ainda sem MFA. Prévia remota e CI desta composição pendentes.
+
+## Fechamento mensal de pneus · 20/12/2026
+
+`feat/p1-web-operacao`, código `b9729c4`, dados sintéticos. Migration 032 local `032_fechamento_filial.sql`. Lint, build, TypeScript e contrato (93 operações) aprovados; 39/39 unitários, 114/114 na suíte de integração e 24/24 no navegador com API separada. Inclui diferença positiva e negativa sem alteração do mês original, isolamento, replay, histórico do CPK e concorrência entre leitura e rodízio. Auditoria de dependências de produção sem vulnerabilidades reportadas. Ensaio de restauração e conferência: 1.367 ms, 80 tabelas, 32 migrations, compensação entre meses conciliada.
+
+## Operação P1 web · 20/12/2026
+
+`feat/p1-web-operacao` até `87919c1`, sobre a composição `65d025c`. Validação local com dados sintéticos e PostgreSQL 17, usando o adaptador de PDF descrito abaixo.
+
+- Lint, TypeScript, build, contrato de 93 operações e auditoria npm de dependências de produção aprovados. Unitários: 39/39. `npm test`: 113/113, incluindo separação de acesso, falha e recuperação do monitor, mês anterior bloqueado e nova aprovação após estorno sem herdar compensação.
+- Navegador: 24/24 com API separada e 24/24 no adaptador local Vercel. Conferidos painel interno e reconciliação dos R$ 40 de diferença. O ensaio integrado também verificou 503 sem conexão de identidade e registro de sucesso do cron autenticado.
+- `db:restore-drill`: 31 migrations, 79 tabelas, restauração e verificação em 1.202 ms, com conferência dos privilégios e escopo sob o papel de negócio. API local saudável e registro recente do worker sem falhas consecutivas.
+- [Limites de homologação](rc/P1-WEB.md). O CI 151 cobre apenas a composição anterior.
+
 ## P1 web · 20/12/2026
 
 Branch local `feat/p1-web-consolidado`, aplicação em `e2f0690`. Windows, PostgreSQL 17 local e dados sintéticos. [Critérios e pendências externas](rc/P1-WEB.md).

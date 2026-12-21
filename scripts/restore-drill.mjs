@@ -1,10 +1,11 @@
 import pg from "pg";
 import { execFileSync } from "node:child_process";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from "node:crypto";
 import { mkdtempSync, openSync, closeSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
+import { Secret, TOTP } from "otpauth";
 process.loadEnvFile(".env");
 if (process.env.APP_MODE !== "demo")
   throw Error("Ensaio exclusivo para o Compose demonstrativo.");
@@ -43,6 +44,9 @@ async function fingerprint(db) {
     "organizations",
     "branches",
     "accounts",
+    "account_mfa",
+    "account_passkeys",
+    "passkey_challenges",
     "memberships",
     "sessions",
     "invitations",
@@ -77,6 +81,8 @@ async function fingerprint(db) {
     "tire_cost_reversals",
     "fleet_adjustments",
     "fleet_adjustment_reviews",
+    "operation_pulse",
+    "fleet_cpk_history",
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
@@ -88,7 +94,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "bi_rules" ? "tenant,branch,actor" : table === "sessions"
+      table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"
@@ -163,6 +169,17 @@ try {
   restore(src);
   const source = await connect(src);
   let original, sample;
+  // A one-time synthetic recovery key never enters the dump or logs. Check
+  // a real authenticated-encryption envelope and consumed-code state.
+  const mfaActor=randomUUID(),mfaVersion=randomUUID(),mfaKey=randomBytes(32),
+    mfaSecret=new Secret({size:20}).base32,mfaIv=randomBytes(12),
+    mfaAad=Buffer.from("syswork:mfa:v1:"+mfaActor+":"+mfaVersion),
+    mfaStep=Math.floor(Date.now()/30000),
+    mfaCodes=Array.from({length:8},()=>createHash("sha256").update(randomBytes(16)).digest("hex"));
+  const cipher=createCipheriv("aes-256-gcm",mfaKey,mfaIv);
+  cipher.setAAD(mfaAad);
+  const mfaBody=Buffer.concat([cipher.update(mfaSecret,"utf8"),cipher.final()]);
+  const mfaBox=["v1",mfaIv.toString("base64url"),cipher.getAuthTag().toString("base64url"),mfaBody.toString("base64url")].join(".");
   try {
     const o = (
       await source.query(
@@ -188,7 +205,7 @@ try {
     );
     // Uma demo migrada pode ainda não ter decisões e conflitos na F1.2.
     sample = (await source.query(
-      `select t.tenant,t.branch,t.id tire,t.life,l.approved,m.actor,v.id vehicle
+      `select t.tenant,t.branch,t.id tire,t.life,l.approved,l.km,m.actor,v.id vehicle
        from tires t join fleet_life_totals l on l.tire=t.id and l.life=t.life
        join memberships m on m.tenant=t.tenant and m.branch=t.branch
        join vehicles v on v.tenant=t.tenant and v.branch=t.branch
@@ -202,17 +219,21 @@ try {
          insert into tire_movements(tenant,branch,tire,life,actor,type,cost_cents)
          values($1,$2,$3,$4,$5,'conserto',1400) returning *
        ), decision as (
-         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
-         select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement returning *
+         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note,at)
+         select tenant,branch,id,actor,'aprovado','Ensaio sintético',now()-interval '2 months' from movement returning *
        ), proposal as (
          insert into fleet_adjustments(tenant,branch,actor,decision,original,proposed,reason,impact)
-         select tenant,branch,actor,id,1400,1500,'Correção do ensaio','{"synthetic":true}' from decision returning *
+         select tenant,branch,actor,id,1400,1500,'Correção do ensaio',
+           jsonb_build_object('synthetic',true,'origin',period,'period',fleet_month(tenant,branch,now()),
+             'effects',jsonb_build_array(jsonb_build_object('tire',$3::uuid,'life',$4::smallint,
+               'distance',$6::int,'nextKm',$6::int,'cost',$7::int+1400,'nextCost',$7::int+1500)))
+         from decision returning *
        )
        insert into fleet_adjustment_reviews(tenant,branch,actor,adjustment,target,accepted,reason)
        select p.tenant,p.branch,m.actor,p.id,p.target,true,'Conferência sintética' from proposal p
        join memberships m on m.tenant=p.tenant and m.branch=p.branch
        where m.role='financeiro' and m.active and m.actor<>p.actor limit 1`,
-      [tenant, branch, tire, life, actor],
+      [tenant, branch, tire, life, actor,sample.km,sample.approved],
     );
     await source.query(
       `with movement as (
@@ -310,6 +331,17 @@ try {
       "update retention_runs set state='concluida',finished_at=clock_timestamp() where id=$1",
       [retentionRun],
     );
+    await source.query("select record_operation('worker',true)");
+    // Fixture is deliberately disabled, has no memberships, and cannot log in.
+    await source.query("insert into accounts(id,email,name,password,active) values($1,$2,'Teste MFA restore','disabled',false)",
+      [mfaActor,"restore-mfa-"+suffix+"@example.invalid"]);
+    await source.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,clock_timestamp(),$4,$5)",
+      [mfaActor,mfaVersion,mfaBox,mfaStep,mfaCodes.slice(1)]);
+    const credential= randomBytes(32).toString("base64url");
+    await source.query("insert into account_passkeys(credential_id,actor,public_key,counter,label) values($1,$2,$3,7,'Synthetic restore')",
+      [credential,mfaActor,randomBytes(64)]);
+    await source.query("insert into passkey_challenges(id,actor,purpose,challenge,origin,rp_id,label,password_version,expires_at) values(gen_random_uuid(),$1,'login',$2,'https://restore.example.invalid','restore.example.invalid','login',$3,now()-interval '1 minute')",
+      [mfaActor,randomBytes(32).toString("base64url"),createHash("sha256").update("disabled").digest("hex")]);
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -329,6 +361,47 @@ try {
     const actual = await fingerprint(restored);
     if (JSON.stringify(original) !== JSON.stringify(actual))
       throw Error("Reconciliação divergente.");
+    const roles = await restored.query(`
+      select has_table_privilege('syswork_identity','sessions','INSERT')
+        and not has_table_privilege('syswork_runtime','sessions','INSERT')
+        and not has_column_privilege('syswork_runtime','sessions','token','SELECT')
+        and not has_table_privilege('syswork_identity','tires','SELECT')
+        and not has_function_privilege('syswork_runtime','web_login_record(text)','EXECUTE')
+        and has_function_privilege('syswork_identity','web_login_record(text)','EXECUTE')
+        and not exists(select from pg_roles where rolname in ('syswork_identity','syswork_runtime')
+          and (rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication)) ok`);
+    if (!roles.rows[0].ok) throw Error("Separação de papéis divergente após restauração.");
+    await restored.query("begin");
+    try {
+      await restored.query("set local role syswork_runtime");
+      await restored.query("select set_config('app.tenant',$1,true),set_config('app.branch',$2,true),set_config('app.actor',$3,true)",
+        [sample.tenant,sample.branch,sample.actor]);
+      const scope = await restored.query(`select
+        exists(select from tires where id=$1) and
+        not exists(select from tires where tenant<>$2 or branch<>$3) and
+        not exists(select from retention_holds) ok`,[sample.tire,sample.tenant,sample.branch]);
+      if (!scope.rows[0].ok) throw Error("Isolamento divergente após restauração.");
+    } finally {
+      await restored.query("rollback");
+    }
+    const factor=(await restored.query("select version,secret_box,last_step,recovery_digests from account_mfa where actor=$1",[mfaActor])).rows[0];
+    if(!factor||factor.version!==mfaVersion||Number(factor.last_step)!==mfaStep||
+       factor.recovery_digests.length!==7||factor.recovery_digests.includes(mfaCodes[0]))
+      throw Error("Estado MFA divergente após a restauração.");
+    const [format,iv,tag,encrypted]=factor.secret_box.split(".");
+    if(format!=="v1")throw Error("Envelope MFA incompatível.");
+    const decipher=createDecipheriv("aes-256-gcm",mfaKey,Buffer.from(iv,"base64url"));
+    decipher.setAAD(mfaAad);decipher.setAuthTag(Buffer.from(tag,"base64url"));
+    const clear=Buffer.concat([decipher.update(Buffer.from(encrypted,"base64url")),decipher.final()]).toString("utf8");
+    if(clear!==mfaSecret)throw Error("Segredo MFA restaurado não confere.");
+    const stamp=(mfaStep+1)*30000;
+    const expectedToken=new TOTP({secret:mfaSecret}).generate({timestamp:stamp});
+    if(new TOTP({secret:clear}).validate({token:expectedToken,timestamp:stamp,window:0})!==0)
+      throw Error("Autenticador restaurado não confere.");
+    const pk=await restored.query("select counter from account_passkeys where actor=$1",[mfaActor]);
+    if(pk.rowCount!==1||Number(pk.rows[0].counter)!==7)throw Error("Contador WebAuthn divergente no restore.");
+    const staleChallenge=await restored.query("select id from passkey_challenges where actor=$1 and expires_at<=now()",[mfaActor]);
+    if(staleChallenge.rowCount!==1)throw Error("Desafio expirado não reconciliado.");
     // As migrations 007/008 protegem novas escritas mas preservam dados legados.
     // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
     const pending = await restored.query(`
@@ -367,10 +440,24 @@ try {
     );
     if (totals.rows[0]?.approved !== sample.approved + 1500)
       throw Error("Saldo aprovado divergente após a restauração.");
+    const postings=await restored.query(
+      `select coalesce(sum(p.cents),0)::int total from fleet_postings p
+       join tire_movements m on m.id=p.movement where m.tire=$1 and m.life=$2`,
+      [sample.tire,sample.life],
+    );
+    if(postings.rows[0].total!==totals.rows[0].approved)
+      throw Error("A soma das competências difere do total efetivo da vida.");
+    const trail=await restored.query(`select h.id from fleet_cpk_history h
+      join fleet_postings p on p.id=h.event join tire_cost_decisions d on d.id=p.decision
+      where h.tire=$1 and h.life=$2 and h.kind='compensacao' and h.cost_after-h.cost_before=100
+        and p.cents=100 and p.period>d.period`,[sample.tire,sample.life]);
+    if(!trail.rowCount) throw Error("Compensação entre meses sem histórico de CPK.");
     console.log(
       JSON.stringify(
         {
           result: "restaurado",
+          mfaEnvelopeAndReplayStateVerified: true,
+          passkeyCounterAndChallengeVerified: true,
           legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(

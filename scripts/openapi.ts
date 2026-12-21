@@ -1,3 +1,4 @@
+import {passkeyRegistrationStart,passkeyRegistrationFinish,passkeyLoginStart,passkeyLoginFinish,passkeyRevoke} from "../apps/api/src/passkeys";
 import {demoRequest,staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
@@ -155,6 +156,16 @@ endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   request: "Login",
   response: sessionResult,
 });
+const passkeyOptions=obj({id,options:z.looseObject({})});
+endpoint("get","/identity/passkeys","Consultar chaves de acesso",{response:obj({configured:flag,credentials:z.array(obj({credential_id:s,label:s,created_at:s,last_used_at:s.nullable(),backed_up:flag}))})});
+endpoint("post","/identity/passkeys/register/options","Iniciar cadastro WebAuthn com senha e MFA",{request:passkeyRegistrationStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/register/verify","Verificar cadastro WebAuthn",{request:passkeyRegistrationFinish,response:ack});
+endpoint("post","/identity/passkeys/login/options","Iniciar autenticação WebAuthn após senha",{public:true,request:passkeyLoginStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/login/verify","Autenticar chave de acesso e emitir sessão web",{public:true,request:passkeyLoginFinish,response:sessionResult});
+endpoint("post","/identity/passkeys/revoke","Revogar chave de acesso e todas as sessões",{request:passkeyRevoke,response:ack});
+endpoint("get","/identity/mfa","Consultar configuração de segundo fator",{response:obj({enabled:flag,configured:flag})});
+endpoint("post","/identity/mfa/enroll","Iniciar cadastro de autenticador e emitir códigos de recuperação; expira em 10 min",{request:obj({password:z.string().min(1).max(100)}),response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8),expiresInSeconds:z.literal(600)})});
+endpoint("post","/identity/mfa/confirm","Confirmar autenticador e revogar sessões",{request:obj({version:id,code:z.string().regex(/^\d{6}$/)}),response:ack});
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {
@@ -340,7 +351,9 @@ endpoint(
   "Pendências operacionais ativas sem duplicação por entidade",
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
-endpoint("get","/frota/adjustments","Correções da filial em demonstração",{response:z.looseObject({})});
+endpoint("get","/frota/adjustments","Correções e fechamento mensal de pneus da filial em demonstração",{response:z.looseObject({
+  enabled:z.boolean(),periods:z.array(z.object({period:s,open:z.boolean(),approved:int,adjustments:int,reversals:int,total:int})).optional()
+})});
 endpoint("post","/frota/adjustments/preview","Simular impacto na vida do pneu",{request:fr.adjustment,response:z.looseObject({})});
 endpoint("post","/frota/adjustments","Propor correção com prévia conferida",{request:fr.adjustmentSubmit,response:obj({id})});
 endpoint("post","/frota/adjustments/{id}/review","Decidir correção como segundo operador",{request:fr.adjustmentReview,response:obj({id})});
@@ -434,6 +447,8 @@ endpoint("get", "/frota/tires/{id}", "Detalhe do pneu: vidas, movimentações e 
   response: z.object({
     tire: z.looseObject({ id }),
     lives: z.array(z.looseObject({ life: int })),
+    cpkHistory:z.array(z.looseObject({id,life:int,kind:s,at:s,actor:s,before:int.nullable(),after:int.nullable(),
+      km_before:int,km_after:int,cost_before:int,cost_after:int})).optional(),
     movements: z.array(z.looseObject({ id })),
     inspections: z.array(z.looseObject({ id })),
   }),

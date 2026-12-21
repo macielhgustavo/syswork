@@ -34,3 +34,23 @@ test("RC exige branch, banco e schema exclusivos e rejeita privilégios sobre ou
   for (const override of [{ VERCEL_ENV:"production" }, { VERCEL_GIT_COMMIT_REF:"main" }, { SYSWORK_DB_SCHEMA:"syswork" }])
     assert.equal(validDeployment(db, {...env,...override}), false);
 });
+
+test("preview não aceita credenciais do runtime de produção mesmo com schema correspondente", () => {
+  const db = { role: "syswork_runtime", database: "syswork", schema: "syswork", creates: false, legacy: true };
+  const env = { SYSWORK_DB_SCHEMA: "syswork", VERCEL_ENV: "production" };
+  assert.ok(validDeployment(db, env));
+  assert.equal(validDeployment(db, { ...env, VERCEL_ENV: "preview" }), false);
+  assert.equal(validDeployment({ ...db, creates: true }, env), false);
+});
+
+test("Enterprise Live exige banco sintético, branch e origem exclusivos",()=>{
+  const db={role:"syswork_runtime",schema:"public",database:"syswork_web_enterprise",creates:false,legacy:false};
+  const env={APP_MODE:"demo",VERCEL_ENV:"preview",SYSWORK_DB_SCHEMA:"public",NEXT_PUBLIC_SYSWORK_LIVE:"1",
+    VERCEL_GIT_COMMIT_REF:"integration/web-enterprise",
+    APP_ORIGIN:"https://syswork-git-integration-web-enterprise-gustavos-projects-99423559.vercel.app"};
+  assert.ok(validDeployment(db,env));
+  for(const override of [{database:"syswork_live"},{database:"syswork"},{creates:true},{legacy:true}])
+    assert.equal(validDeployment({...db,...override},env),false);
+  for(const override of [{APP_MODE:"production"},{VERCEL_ENV:"production"},{VERCEL_GIT_COMMIT_REF:"main"},{APP_ORIGIN:"https://other.invalid"}])
+    assert.equal(validDeployment(db,{...env,...override}),false);
+});

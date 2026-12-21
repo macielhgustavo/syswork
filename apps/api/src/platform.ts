@@ -12,6 +12,7 @@ import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { pool, transaction, setScope, type Db } from "../../../packages/db";
+import {identity,identityTransaction} from "./identity";
 import {
   control,
   staffLogin,
@@ -28,6 +29,7 @@ import {
   rate,
   requireThat,
   scoped,
+  scopedIdentity,
   audit,
   once,
   permit,
@@ -247,11 +249,6 @@ async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
       tenant,
       active,
     ]);
-    if (!active)
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.tenant=$1",
-        [tenant],
-      );
     return { tenant, previous: c.revision === 0 ? null : prev };
   }
   if (c.kind === "diagnosis") {
@@ -326,11 +323,6 @@ async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
       branch,
       c.active,
     ]);
-    if (!c.active)
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.branch=$1",
-        [branch],
-      );
     return { tenant, branch };
   }
   if (c.kind === "cancel") {
@@ -426,7 +418,7 @@ export class Platform {
     await rate("staff/ip/" + req.ip, 25);
     await rate("staff/" + v.email, 10);
     const u = (
-      await pool.query(
+      await identity.query(
         "select id,password from console_login_record($1)",
         [v.email],
       )
@@ -437,7 +429,7 @@ export class Platform {
       "Credenciais inválidas.",
     );
     const rawToken = secret();
-    await transaction(async (db) => {
+    await identityTransaction(async (db) => {
       const code = await db.query(
         "select console_start($1,$2,$3,$4,$5) started",
         [u.id, u.password, digest(v.code), key(req), digest(rawToken)],
@@ -451,7 +443,7 @@ export class Platform {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("select console_end($1)", [
+    await identity.query("select console_end($1)", [
       key(req),
     ]);
     res.clearCookie(cookie, settings());
@@ -476,6 +468,8 @@ export class Platform {
         )
       ).rows;
       return {
+        operations: (await db.query("select operation_status($1) as report",
+          [process.env.VERCEL==="1"?"cron":"worker"])).rows[0].report,
         plans: (
           await db.query(
             "select * from platform_plans order by name,version desc",
@@ -606,7 +600,7 @@ function administrator(a: Actor) {
 @Controller("activation")
 export class Activation {
   @Get("devices") devices(@Req() req: Request) {
-    return scoped(
+    return scopedIdentity(
       req,
       async (db, a) =>
         (
@@ -688,7 +682,7 @@ export class Activation {
   }
   @Post("revoke") revoke(@Req() req: Request, @Body() raw: unknown) {
     const { id } = z.strictObject({ id: z.uuid() }).parse(raw);
-    return scoped(req, async (db, a) => {
+    return scopedIdentity(req, async (db, a) => {
       const r = await db.query(
         "delete from sessions s using memberships m where s.member=m.id and m.actor=$1 and s.id=$2 and s.token<>$3",
         [a.actor, id, sessionHash(req)],
@@ -703,7 +697,7 @@ export class Activation {
       .strictObject({ password: z.string().min(1).max(100) })
       .parse(raw);
     await rate("backup/" + req.ip, 10);
-    return scoped(req, async (db, a) => {
+    return scopedIdentity(req, async (db, a) => {
       const user = (
         await db.query("select password from web_actor_record()")
       ).rows[0];
@@ -722,7 +716,7 @@ export class Activation {
   @Post("recover") async reset(@Req() req: Request, @Body() raw: unknown) {
     const c = recovery.parse(raw);
     await rate("recover/" + req.ip, 10);
-    return transaction(async (db) => {
+    return identityTransaction(async (db) => {
       // Mesmo sentido de bloqueio da emissão: conta antes de chave. A
       // segunda utilização volta a conferir o digest depois de obter o lock.
       const hash = digest(c.token);
@@ -732,11 +726,7 @@ export class Activation {
       )).rows[0];
       requireThat(r, 403, invalid);
       const m = (await db.query(
-        `select m.tenant,m.branch from memberships m
-         join organizations o on o.id=m.tenant
-         join branches b on b.id=m.branch and b.tenant=m.tenant
-         where m.actor=$1 and m.active and b.active and o.active and eligible(o.id)
-         order by m.id limit 1 for share of m,b,o`, [r.actor],
+        "select tenant,branch from identity_member($1)", [r.actor],
       )).rows[0];
       requireThat(m, 403, invalid);
       const consumed = await db.query(

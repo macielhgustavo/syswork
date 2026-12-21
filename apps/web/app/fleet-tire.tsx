@@ -31,6 +31,13 @@ import {
 } from "./fleet-shared";
 
 export type Detail = {
+  cpkHistory?: Array<{
+    id:string; at:string; actor:string; life:number;
+    kind:"leitura"|"aprovacao"|"estorno"|"compensacao"|"correcao_km";
+    before:number|null; after:number|null;
+    cost_before:number; cost_after:number; km_before:number; km_after:number;
+    reason:string|null; review:string|null;
+  }>;
   endpoints?: Array<{
     id: string;
     life: number;
@@ -306,6 +313,19 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
         )}
       </div>
       <Journey data={data} financial={financial} />
+      {financial && data.cpkHistory && (
+        <details className="panel formPanel">
+          <summary>Histórico de CPK por vida · {data.cpkHistory.length} registros</summary>
+          <p>Desde a implantação do histórico. Sem rodagem, o CPK ainda não é calculado.</p>
+          {data.cpkHistory.map(h=><article key={h.id} className="fleetLine">
+            <b>Vida {h.life} · {({leitura:"Leitura",aprovacao:"Aprovação",estorno:"Estorno",compensacao:"Compensação",correcao_km:"Correção de km"})[h.kind]}</b>
+            <p>CPK {formatCpk(h.before)} → {formatCpk(h.after)}</p>
+            <p>{brl(h.cost_before)} → {brl(h.cost_after)} · {distance(h.km_before)} → {distance(h.km_after)}</p>
+            <small>{dateTime(h.at,me.timezone)} · {h.actor}</small>
+            {h.reason && <p>{h.reason}{h.review && ` · Conferência: ${h.review}`}</p>}
+          </article>)}
+        </details>
+      )}
       <div className="fleetSplit">
         <section className="panel formPanel">
           <h2>Histórico de movimentações</h2>

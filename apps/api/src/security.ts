@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { compare, hash } from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { identity, identityTransaction } from "./identity";
 import {
   pool,
   setScope,
@@ -10,6 +11,7 @@ import {
   type Db,
   type Scope,
 } from "../../../packages/db";
+import { criticalMfaRequired } from "./mfa-policy";
 import { can, type Action, type Segment } from "../../../packages/domain";
 export class Fault extends Error {
   constructor(
@@ -35,7 +37,7 @@ export const hashPassword = (password: string) => hash(digest(password), 12);
 export const verifyPassword = (password: string, encoded: string) =>
   compare(digest(password), encoded);
 export const prisma = new PrismaClient({
-  adapter: new PrismaPg(pool, {
+  adapter: new PrismaPg(identity, {
     schema: process.env.SYSWORK_DB_SCHEMA || "public",
   }),
 });
@@ -72,7 +74,7 @@ export function clearCookie(res: Response) {
   res.clearCookie("sw_session", cookieOptions());
 }
 export async function issueSession(
-  db: Db, member: string, res: Response, native = false, previous?: string,
+  db: Db, member: string, res: Response, native = false, previous?: string, mfaVerified = false,
 ) {
   const raw = randomBytes(32).toString("hex");
   const token = digest(native ? "native:" + raw : raw);
@@ -88,10 +90,10 @@ export async function issueSession(
          returning expires_at`,
         [token,member,native,previous])
     : await db.query(
-        `insert into sessions(token,member,expires_at,device)
-         values($1,$2,now()+case when $3 then interval '5 hours' else interval '8 hours' end,$4)
+        `insert into sessions(token,member,expires_at,device,mfa_verified_at)
+         values($1,$2,now()+case when $3 then interval '5 hours' else interval '8 hours' end,$4,case when $5 then now() end)
          returning expires_at`,
-        [token,member,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140)]);
+        [token,member,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140),mfaVerified]);
   requireThat(result.rowCount,401,"Entre novamente.");
   if(native){
     res.setHeader("Cache-Control","no-store");
@@ -103,14 +105,13 @@ export async function issueSession(
 export async function scoped<T>(
   req: Request,
   fn: (db: Db, a: Actor) => Promise<T>,
+  run = transaction,
 ) {
-  return transaction(async (db) => {
+  return run(async (db) => {
     const a = (
       await db.query<Actor>(
-        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,least(s.expires_at,(select trial_end from subscriptions where tenant=o.id and status='avaliacao')) expires_at
- from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
- where token=$1 and s.expires_at>now() and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
-        [sessionHash(req)],
+        "select * from session_context($1,$2)",
+        [sessionHash(req),criticalMfaRequired()],
       )
     ).rows[0];
     requireThat(a, 401, "Entre novamente para continuar.", "SESSAO");
@@ -128,6 +129,9 @@ export async function scoped<T>(
     if (local) a.timezone = local.timezone;
     return fn(db, a);
   });
+}
+export function scopedIdentity<T>(req: Request, fn:(db:Db,a:Actor)=>Promise<T>) {
+  return scoped(req,fn,identityTransaction);
 }
 export function permit(a: Actor, action: Action) {
   requireThat(

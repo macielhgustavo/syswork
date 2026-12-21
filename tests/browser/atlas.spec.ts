@@ -91,7 +91,7 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
   await expect(page.getByLabel("Buscar veículo", { exact: true })).toHaveValue(
     "RTA1",
   );
-  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: "Buscar ferramentas", exact: true }).press("Control+k");
   const search = page.getByLabel("Buscar ferramenta", { exact: true });
   await search.fill("TX-0105");
   await expect(page.locator(".quickTools a").first()).toContainText("TX-0105");

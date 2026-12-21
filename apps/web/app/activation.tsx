@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { startRegistration, browserSupportsWebAuthn, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
 import { useRead, useWork } from "../lib/context";
 import { api, message } from "../lib/model";
 import { dateTime, type Catalog } from "./fleet-shared";
@@ -23,6 +24,106 @@ type Info = {
   overview: { vehicles: number; people: number; tires: number; depth: number };
   grants: { id: string; expires_at: string; reason: string }[];
 };
+type FactorSetup = { version:string;secret:string;recoveryCodes:string[];expiresInSeconds:number };
+function SecondFactor({member}:{member:string}) {
+  const [status,setStatus]=useState<{enabled:boolean;configured:boolean}>();
+  const [setup,setSetup]=useState<FactorSetup>();
+  const [saved,setSaved]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    api<{enabled:boolean;configured:boolean}>("identity/mfa","GET",undefined,member)
+      .then(v=>{if(active)setStatus(v)}).catch(e=>{if(active)setError(message(e))});
+    return ()=>{active=false};
+  },[member]);
+  return <section className="panel">
+    <h2>Autenticação em duas etapas</h2>
+    {error && <p role="alert">{error}</p>}
+    {!status ? <p>Consultando proteção da conta…</p> : status.enabled ?
+      <p>Autenticador ativo em todas as suas unidades. Use um código ao entrar na web ou no aplicativo.</p> :
+      !status.configured ? <p>Cadastro indisponível neste ambiente. Contate a equipe responsável.</p> :
+      setup ? <>
+        <p>No aplicativo autenticador, adicione uma conta Syswork com a chave abaixo (TOTP, 6 dígitos, 30 segundos). Não compartilhe esta chave.</p>
+        <label>Chave do autenticador<input value={setup.secret} readOnly onFocus={e=>e.target.select()}/></label>
+        <h3>Códigos de recuperação (uso único)</h3>
+        <p>Salve todos em um gerenciador de senhas. Eles não serão exibidos novamente. O cadastro expira em 10 minutos.</p>
+        <textarea aria-label="Códigos de recuperação" rows={8} readOnly value={setup.recoveryCodes.join("\n")} onFocus={e=>e.target.select()} />
+        <form className="biFilters" onSubmit={async e=>{
+          e.preventDefault(); if(!saved||busy)return; const form=e.currentTarget; setBusy(true);setError("");
+          try{
+            await api("identity/mfa/confirm","POST",{version:setup.version,code:new FormData(form).get("code")},member);
+            setSetup(undefined);window.location.reload();
+          }catch(err){setError(message(err))}finally{setBusy(false)}
+        }}>
+          <label><input type="checkbox" checked={saved} onChange={e=>setSaved(e.target.checked)}/> Guardei os códigos de recuperação</label>
+          <label>Código atual do autenticador<input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"/></label>
+          <button disabled={!saved||busy}>Ativar e encerrar todas as sessões</button>
+          <button type="button" disabled={busy} onClick={()=>{setSetup(undefined);setSaved(false)}}>Recomeçar cadastro</button>
+        </form>
+      </> : <form className="biFilters" onSubmit={async e=>{
+        e.preventDefault();if(busy)return; const form=e.currentTarget;setBusy(true);setError("");
+        try{
+          const result=await api<FactorSetup>("identity/mfa/enroll","POST",{password:new FormData(form).get("password")},member);
+          form.reset();setSaved(false);setSetup(result);
+        }catch(err){setError(message(err))}finally{setBusy(false)}
+      }}>
+        <p>Confirme a senha para cadastrar um autenticador. Depois da ativação, todas as sessões anteriores serão encerradas.</p>
+        <label>Senha atual<input type="password" name="password" required autoComplete="current-password" /></label>
+        <button disabled={busy}>Configurar autenticador</button>
+      </form>}
+  </section>;
+}
+type PasskeyItem={credential_id:string;label:string;created_at:string;last_used_at:string|null;backed_up:boolean};
+function PasskeyManager({member}:{member:string}) {
+  const [data,setData]=useState<{configured:boolean;credentials:PasskeyItem[]}>();
+  const [edit,setEdit]=useState<"add"|PasskeyItem|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    let alive=true;
+    api<{configured:boolean;credentials:PasskeyItem[]}>("identity/passkeys","GET",undefined,member)
+      .then(result=>{if(alive)setData(result)}).catch(err=>{if(alive)setError(message(err))});
+    return ()=>{alive=false};
+  },[member,refresh]);
+  return <section className="panel">
+    <h2>Chaves de acesso</h2>
+    {error&&<p role="alert">{error}</p>}
+    {!data?<p>Consultando chaves de acesso…</p>:<>
+      {data.credentials.map(key=><div key={key.credential_id} className="biNotice">
+        <span>{key.label}<small>Adicionada em {new Date(key.created_at).toLocaleDateString("pt-BR")}</small></span>
+        <span>{key.backed_up?"Sincronizada":"Dispositivo"}</span>
+        <button disabled={!data.configured||busy} onClick={()=>{setEdit(key);setError("")}}>Revogar chave</button>
+      </div>)}
+      {!data.configured?<p>Chaves de acesso indisponíveis neste ambiente.</p>:<>
+       {!edit?<button disabled={busy||data.credentials.length>=8} onClick={()=>{setEdit("add");setError("")}}>Adicionar chave de acesso</button>:
+       <form key={edit==="add"?"add":edit.credential_id} className="biFilters" onSubmit={async e=>{
+          e.preventDefault();if(busy)return;const form=e.currentTarget;const f=new FormData(form);setError("");setBusy(true);
+          try{
+            const proof={password:f.get("password"),factor:String(f.get("factor")||"").trim().toLowerCase()};
+            if(edit==="add"){
+              if(!browserSupportsWebAuthn())throw Error("Este navegador não suporta chaves de acesso.");
+              const {id,options}=await api<{id:string;options:PublicKeyCredentialCreationOptionsJSON}>("identity/passkeys/register/options","POST",{...proof,label:f.get("label")},member);
+              const response=await startRegistration({optionsJSON:options});
+              await api("identity/passkeys/register/verify","POST",{id,response},member);
+              form.reset();setEdit(null);setRefresh(v=>v+1);
+            }else{
+              await api("identity/passkeys/revoke","POST",{...proof,id:edit.credential_id},member);
+              window.location.reload();
+            }
+          }catch(err){setError(message(err))}finally{setBusy(false)}
+        }}>
+          <p>{edit==="add"?"Confirme a senha e um código novo do autenticador. Depois use o PIN, biometria ou chave física do dispositivo.":"Confirme a revogação. Todas as sessões serão encerradas."}</p>
+          {edit==="add"&&<label>Nome da chave<input name="label" required maxLength={80} placeholder="Ex.: Meu computador"/></label>}
+          <label>Senha atual da conta<input name="password" type="password" required autoComplete="current-password"/></label>
+          <label>Código novo ou de recuperação<input name="factor" required maxLength={32} autoComplete="one-time-code" spellCheck={false}/></label>
+          <button disabled={busy}>{edit==="add"?"Cadastrar chave":"Confirmar revogação"}</button>
+          <button type="button" disabled={busy} onClick={()=>setEdit(null)}>Cancelar</button>
+        </form>}
+      </>}
+    </>}
+  </section>;
+}
 export function Security() {
   const { me } = useWork();
   const [devices, show] = useState<Device[]>(),
@@ -43,6 +144,8 @@ export function Security() {
   return (
     <div className="bi">
       <h1>Minha segurança</h1>
+      <SecondFactor key={me.member} member={me.member}/>
+      <PasskeyManager key={"passkeys-"+me.member} member={me.member}/>
       {error && <p role="alert">{error}</p>}
       <section className="panel">
         <h2>Sessões abertas</h2>
