@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { NativeModules, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLoad } from "../hooks";
-import { api, API_URL, ApiError } from "../api";
+import { liveAccess, api, API_URL, ApiError } from "../api";
 import { useAuth } from "../auth";
 import {
   ErrorBox,
@@ -161,6 +161,7 @@ export function SettingsScreen() {
           completos ficam no Syswork web.
         </Muted>
       </Card>
+      {liveAccess && <Button label="Acesso privado da Vercel" variant="ghost" onPress={() => NativeModules.LiveAccess.open()} />}
       <Devices />
       <Button label="Sair" variant="danger" onPress={confirmSignOut} />
     </ScrollView>

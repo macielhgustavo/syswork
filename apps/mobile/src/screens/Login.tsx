@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Image,
+  NativeModules,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -9,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { API_URL, ApiError } from "../api";
+import { API_URL, ApiError, liveAccess as live } from "../api";
 import { useAuth } from "../auth";
 import { Button, ErrorBox, Field, Muted } from "../components";
 
@@ -17,8 +18,6 @@ import { StatusBar } from "expo-status-bar";
 import { colors, dark, font } from "../theme";
 
 const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
-
-const live = API_URL === "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
 
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -90,6 +89,11 @@ export function LoginScreen() {
             <Text accessibilityRole="header" style={styles.formTitle}>
               Entrar no Syswork
             </Text>
+            {live && <>
+              <Muted>Primeiro, entre por e-mail na Vercel. Quando aparecer status ok, volte aqui.</Muted>
+              <Button label="Acesso privado da Vercel" variant="ghost" onPress={() => NativeModules.LiveAccess.open()} />
+              <Button label="Esquecer acesso da Vercel" variant="ghost" onPress={() => { NativeModules.LiveAccess.forget(); setPassword(""); }} />
+            </>}
             <Field
               label={live ? "Usuário ou e-mail" : "E-mail"}
               value={email}

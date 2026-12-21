@@ -11,6 +11,8 @@ import type { Me, Row, TireDetail, VehicleDetail } from "./types";
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ?? "http://127.0.0.1:3000/api/v1";
 
+export const liveAccess = API_URL === "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
+
 const TOKEN_KEY = "syswork.native.v2";
 let token: string | null = null;
 let memberId: string | null = null;
@@ -127,7 +129,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       signal: controller.signal,
       headers,
-      credentials: "omit",
+      credentials: liveAccess ? "include" : "omit",
     });
   } catch {
     throw new ApiError(
@@ -139,6 +141,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
+  if (liveAccess && (res.headers.get("content-type") || "").includes("text/html"))
+    throw new ApiError(502, "Use Acesso privado da Vercel para validar a sessão e tente novamente.");
   const data: unknown = await res.json().catch(() => null);
   if (memberId !== context || credential !== token)
     throw new ApiError(409, "Sessão alterada. Tente novamente.");
