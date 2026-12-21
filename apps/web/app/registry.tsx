@@ -184,9 +184,18 @@ export default function Registry({
       setBusy(false);
     }
   }
-  const rows = r[kind].filter((x) =>
-    JSON.stringify(x).toLowerCase().includes(q.toLowerCase()),
-  );
+  const normalize = (value: string) =>
+    value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const term = normalize(q);
+  const rows = r[kind].filter((x) => {
+    if (!term) return true;
+    const fields = "plate" in x ? [x.plate, x.customer_name, x.fleet, x.model]
+      : "contact" in x ? [x.name, x.contact]
+      : "role" in x ? [x.name, x.role]
+      : [x.name, brl(x.price)];
+    return term === (x.active ? "ativo" : "inativo") ||
+      fields.some(value => normalize(value ?? "").includes(term));
+  });
   return (
     <>
       <div className="pageHead">

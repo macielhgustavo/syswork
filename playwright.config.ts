@@ -2,6 +2,10 @@ import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 export default defineConfig({
   testDir: "tests/browser",
+  ...(process.env.SYSWORK_WEB_AUDIT === "1" && {
+    testMatch: "**/*.audit.ts",
+    outputDir: "playwright-report/web-audit",
+  }),
   workers: 1,
   timeout: 60000,
   expect: { timeout: 10000 },

@@ -148,6 +148,15 @@ export const catalogEntry = {
 export const tireList = z.strictObject({
   status: z.enum(["estoque", "montado", "recapagem", "descartado"]).optional(),
   q: text(40).optional(),
+  risk: z.enum(["critico","atencao","ok","none"]).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  sort: z.enum(["fire_number","status","km","min_groove"]).default("fire_number"),
+  direction: z.enum(["asc","desc"]).default("asc"),
+});
+
+export const tireHistory = z.strictObject({
+  kind: z.enum(["movements","inspections"]),
+  before: uuid,
 });
 
 export const idVersion = z.object({ id: uuid, version: z.int() });

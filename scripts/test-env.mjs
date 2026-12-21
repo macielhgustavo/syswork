@@ -107,7 +107,7 @@ try {
       await healthy(env.POLICY_API_URL+"health");
     }
   }
-  if (mode === "e2e" || mode === "vercel") {
+  if (["e2e","vercel","audit"].includes(mode)) {
     start(binOf("next", "next"), [
       "start",
       "apps/web",
@@ -161,6 +161,7 @@ try {
         await pulse.end();
       }
     }
+    env.SYSWORK_WEB_AUDIT = mode === "audit" ? "1" : "0";
     await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else
     await run("--import", ["tsx",

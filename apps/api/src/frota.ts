@@ -532,6 +532,36 @@ const costReversals = `coalesce((select json_agg(json_build_object(
  join accounts ru on ru.id=rd.actor join accounts ra on ra.id=rv.actor
  where rv.movement=m.id),'[]'::json)`;
 
+// O cursor é o próprio evento. O PostgreSQL compara os instantes sem perder
+// microssegundos e desempata pelo ID, inclusive para lotes com o mesmo horário.
+async function historyPage(db: Db, tire: string, kind: "movements"|"inspections", showCosts: boolean, before?: string) {
+  const movement = kind === "movements";
+  const limit = movement ? 100 : 20;
+  const sql = movement ? `
+    select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,
+      coalesce(d.adjusted,m.cost_cents) cost_cents,${costState} as cost_state,
+      ${costReversals} as reversals,m.reason,m.at,u.name actor,vh.plate
+    from tire_movements m left join tire_cost_current d on d.movement=m.id
+    join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle
+    where m.tire=$1 and ($2::uuid is null or (m.at,m.id) <
+      (select at,id from tire_movements where tire=$1 and id=$2))
+    order by m.at desc,m.id desc limit $3` : `
+    select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,
+      i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor
+    from tire_inspections i join accounts u on u.id=i.actor
+    where i.tire=$1 and ($2::uuid is null or (coalesce(i.observed_at,i.at),i.id) <
+      (select coalesce(observed_at,at),id from tire_inspections where tire=$1 and id=$2))
+    order by coalesce(i.observed_at,i.at) desc,i.id desc limit $3`;
+  const { rows } = await db.query(sql,[tire,before ?? null,limit+1]);
+  const next = rows.length > limit ? rows[limit-1].id : null;
+  return {
+    next,
+    rows: rows.slice(0,limit).map(row => movement
+      ? hideFinancialFields(row,showCosts,"cost_cents","cost_state","reversals")
+      : row),
+  };
+}
+
 function validClock(observedAt: string, receivedAt: Date) {
   return Date.parse(observedAt) <= receivedAt.getTime() + 5 * 60_000;
 }
@@ -934,15 +964,23 @@ export class Frota {
       const showCosts = can(a.role, "fleet_cost_view");
       const warn = await warningGroove(db);
       const like = "%" + (q.q ?? "").replace(/[\\%_]/g, "\\$&") + "%";
-      const rows = (
-        await db.query(
-          tireSelect +
-            ` where ($1::text is null or t.status=$1) and ($2='%%' or t.fire_number ilike $2 or v.plate ilike $2 or m.name ilike $2 or b.name ilike $2)
- order by t.fire_number limit 200`,
-          [q.status ?? null, like],
-        )
-      ).rows.map((r) => fleetTire(r, warn, showCosts));
-      return { rows };
+      const order = {fire_number:"fire_number",status:"status::text",km:"km",min_groove:"min_groove"}[q.sort];
+      const size = 200;
+      const {rows} = await db.query(`
+        select inventory.*, count(*) over()::int matches from (${tireSelect}
+          where ($1::text is null or t.status=$1)
+          and ($2='%%' or t.fire_number ilike $2 or v.plate ilike $2 or m.name ilike $2 or b.name ilike $2)
+          and ($3::text is null or $3=case
+            when i.min_groove is null then 'none'
+            when i.min_groove<$4 then 'critico'
+            when i.min_groove<$5 then 'atencao' else 'ok' end)
+        ) inventory
+        order by ${order} ${q.direction} nulls last,fire_number,id limit $6 offset $7`,
+        [q.status ?? null, like, q.risk ?? null, LEGAL_MIN_GROOVE, warn, size, (q.page-1)*size]);
+      return {
+        rows: rows.map(({matches: _matches,...r}) => fleetTire(r,warn,showCosts)),
+        total: rows[0]?.matches ?? 0, page:q.page, pageSize:size,
+      };
     });
   }
 
@@ -951,6 +989,15 @@ export class Frota {
     return fleet(req, "fleet_admin", (db, a) =>
       once(db, a, v.mutationId, "frota.pneu", v, () => registerTire(db, a, v)),
     );
+  }
+
+  @Get("tires/:id/history") history(@Req() req: Request, @Param("id") id: string, @Query() raw: unknown) {
+    uuid.parse(id);
+    const {kind,before} = f.tireHistory.parse(raw);
+    return fleet(req,"fleet_view",async (db,a)=>{
+      requireThat((await db.query("select id from tires where id=$1",[id])).rowCount,404,"Pneu não encontrado.");
+      return historyPage(db,id,kind,can(a.role,"fleet_cost_view"),before);
+    });
   }
 
   @Get("tires/:id") async tire(@Req() req: Request, @Param("id") id: string) {
@@ -980,6 +1027,8 @@ export class Frota {
           km: l.km + (l.life === tire.life ? current : 0),
         })),
       );
+      const movements = await historyPage(db,id,"movements",showCosts);
+      const inspections = await historyPage(db,id,"inspections",showCosts);
       return {
         tire: fleetTire(tire, await warningGroove(db), showCosts),
         ...(showCosts ? {cpkHistory:(await db.query(`
@@ -1011,18 +1060,10 @@ export class Frota {
              from tire_inspections where tire=l.tire and life=l.life
              order by coalesce(observed_at,at) desc,id desc limit 1)
           ) pair where l.tire=$1`,[id])).rows,
-        movements: (
-          await db.query(
-            "select m.id,m.type,m.life,m.from_position,m.to_position,m.odometer_km,m.km_run,coalesce(d.adjusted,m.cost_cents) cost_cents," + costState + " as cost_state," + costReversals + " as reversals,m.reason,m.at,u.name actor,vh.plate from tire_movements m left join tire_cost_current d on d.movement=m.id join accounts u on u.id=m.actor left join vehicles vh on vh.id=m.vehicle where m.tire=$1 order by m.at desc limit 100",
-            [id],
-          )
-        ).rows.map((m) => hideFinancialFields(m, showCosts, "cost_cents", "cost_state", "reversals")),
-        inspections: (
-          await db.query(
-            "select i.id,i.life,i.position,i.groove_ext,i.groove_center,i.groove_int,i.pressure_psi,i.odometer_km,i.at,i.observed_at,u.name actor from tire_inspections i join accounts u on u.id=i.actor where i.tire=$1 order by coalesce(i.observed_at,i.at) desc,i.id desc limit 20",
-            [id],
-          )
-        ).rows,
+        movements: movements.rows,
+        inspections: inspections.rows,
+        nextMovement: movements.next,
+        nextInspection: inspections.next,
       };
     });
   }

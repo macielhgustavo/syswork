@@ -80,6 +80,10 @@ Usar a sessão da transportadora e `X-Syswork-Request: 1`. Confirmar a membershi
 
 HTTP 201 traz `first` em E1 na versão 3, `second` em 1E na versão 5 e `correlationId` da operação original. O cabeçalho de correlação do retry identifica a nova chamada. O recibo conserva a resposta original. Um identificador fora da empresa fica invisível sob RLS. Os erros previstos incluem 403 por perfil ou segmento, 404 por pneu ausente, 409 por versão/posição divergente ou mutationId reutilizado e 422 por dados ou estado inválidos. O contrato completo está em [OpenAPI](openapi.json).
 
+`GET /api/v1/frota/tires` aplica `q`, `status` e `risk` (`critico`, `atencao`, `ok`, `none`) antes de ordenar por `sort` (`fire_number`, `status`, `km`, `min_groove`) e `direction` (`asc` ou `desc`). `page` começa em 1, com 200 pneus por página. Para comparar com os indicadores da Central, use também `status=montado`.
+
+`GET /api/v1/frota/tires/{id}` traz até 100 movimentos e 20 aferições recentes. Para consultar os anteriores, use `GET /api/v1/frota/tires/{id}/history` com `kind=movements` e `before=nextMovement` ou `kind=inspections` e `before=nextInspection`, passando o UUID retornado pela ficha. Continue com o valor de `next` até `null`. O cursor é exclusivo e vinculado ao pneu e ao tipo de evento. A consulta adicional requer conexão.
+
 `POST /api/v1/frota/tires/{id}/movements` preserva o rodízio para destino livre. Custo positivo de movimento cabe a conserto ou retorno de recapagem. A vida 9 é a última e impede novo envio. Em `POST /api/v1/frota/tires/{id}/inspections`, enviar `baseVersion` sempre que a coleta vier de um mapa previamente carregado. Clientes antigos podem omiti-la. A leitura corrente filtra pela vida atual e usa o limite da filial, com padrão de 50 décimos de mm.
 
 ### Quilometragem e verificações

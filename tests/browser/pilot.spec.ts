@@ -1,5 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import readBook from "read-excel-file/node";
+import { readFixture } from "./reconcile";
 async function signIn(page: Page) {
   await page.goto("/");
   await page
@@ -51,17 +54,60 @@ test("jornada da oficina: login, OS, total, execução, PDF, XLSX e painel", asy
   await expect(page.locator("h1 .badge")).toHaveText("Concluída");
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "PDF v6" }).click();
-  expect((await download).suggestedFilename()).toMatch(/v6.pdf$/);
+  const pdf = await download;
+  expect(pdf.suggestedFilename()).toMatch(/v6\.pdf$/);
+  expect((await readFile(await pdf.path())).subarray(0, 5).toString()).toBe(
+    "%PDF-",
+  );
   await page.getByLabel("Valor recebido (R$)").fill("230");
   await page.getByRole("button", { name: "Registrar recebimento" }).click();
   await expect(page.getByRole("button", { name: "Estornar" })).toBeVisible();
+  const id = new URL(page.url()).hash.split("/")[2];
+  const [order] = await readFixture(
+    `select number, plate, status, total,
+      (select sum(amount)::int from payments where order_id=o.id) paid
+     from orders o where id=$1`,
+    id,
+  );
+  expect(order).toMatchObject({
+    status: "concluida",
+    total: 23000,
+    paid: 23000,
+  });
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Ordens de serviço" })
     .click();
+  const search = page.getByLabel("Buscar ordens");
+  const row = page.locator(`a[href="#/os/${id}"]`);
+  await search.fill("sem-resultado-xyz");
+  await expect(
+    page.getByText("Nenhuma ordem encontrada para esta consulta."),
+  ).toBeVisible();
+  await search.fill(order.plate.toLowerCase());
+  await expect(row).toBeVisible();
+  await search.fill(`OS-${String(order.number).padStart(4, "0")}`);
+  await page.getByLabel("Filtrar status").selectOption("rascunho");
+  await expect(
+    page.getByText("Nenhuma ordem encontrada para esta consulta."),
+  ).toBeVisible();
+  await page.getByLabel("Filtrar status").selectOption("concluida");
+  await page.getByRole("button", { name: "Filtros", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Serviço", exact: true })
+    .selectOption({ label: "Alinhamento dianteiro" });
+  await expect(row).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
   const file = page.waitForEvent("download");
   await page.getByRole("link", { name: "Exportar XLSX" }).click();
-  expect((await file).suggestedFilename()).toMatch(/xlsx$/);
+  const xlsx = await file;
+  expect(xlsx.suggestedFilename()).toMatch(/xlsx$/);
+  const sheet = (await readBook(await xlsx.path())).find(
+    (s) => s.sheet === "OS",
+  )!;
+  expect(sheet.data.slice(1).map((r) => [r[0], r[15]])).toEqual([
+    [id, order.total / 100],
+  ]);
   await page.getByRole("link", { name: "Visão geral" }).click();
   await expect(page.locator(".financial")).toContainText("Recebido no período");
   await page.getByRole("button", { name: "Tema escuro" }).click();

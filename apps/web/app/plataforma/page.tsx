@@ -195,8 +195,8 @@ export default function Control() {
     }
     fail(message(e));
   }
-  async function read(n = 0) {
-    const b = await api<Board>("platform?page=" + n);
+  async function read(n = 0, releases = 0) {
+    const b = await api<Board>(`platform?page=${n}&releases=${releases}`);
     set(b);
     go(n);
   }
@@ -482,6 +482,10 @@ export default function Control() {
           {tab === 5 && (
             <Retention
               data={board.retention}
+              releases={(index) => {
+                wait(true);
+                void read(page,index).catch(denied).finally(()=>wait(false));
+              }}
               tenants={clients}
               busy={busy}
               command={(data) => command(data)}

@@ -65,6 +65,8 @@ export type RetentionBoard = {
   definitions: (RetentionDefinition & { data_class: string })[];
   policies: RetentionPolicy[];
   holds: RetentionHold[];
+  releasePage: number;
+  moreReleases: boolean;
   runs: RetentionRun[];
 };
 type Named = { id: string; name: string };
@@ -109,11 +111,13 @@ function fields(e: FormEvent<HTMLFormElement>) {
 }
 export function Retention({
   data,
+  releases,
   tenants,
   busy,
   command,
 }: {
   data: RetentionBoard;
+  releases: (page: number) => void;
   tenants: Named[];
   busy: boolean;
   command: (value: object) => Promise<void>;
@@ -411,7 +415,7 @@ export function Retention({
               </form>
             </article>
           ))}
-          {data.holds.some((h) => h.released_at) && (
+          {(data.releasePage > 0 || data.holds.some((h) => h.released_at)) && (
             <details>
               <summary>Histórico de liberações</summary>
               {data.holds
@@ -419,11 +423,20 @@ export function Retention({
                 .map((h) => (
                   <p key={h.id}>
                     {h.tenant_name || "Global"} —{" "}
-                    {h.data_label || "Todas as classes"} — liberado em{" "}
+                    {h.data_label || "Todas as classes"} — {h.reason} — liberado em{" "}
                     {h.released_at && date(h.released_at)} por{" "}
                     {h.released_email || "sistema"}: {h.release_reason}
                   </p>
                 ))}
+              {(data.releasePage > 0 || data.moreReleases) && (
+                <div className="pagination">
+                  <button type="button" disabled={busy || !data.releasePage}
+                    onClick={()=>releases(data.releasePage-1)}>Liberações anteriores</button>
+                  Página {data.releasePage+1}
+                  <button type="button" disabled={busy || !data.moreReleases}
+                    onClick={()=>releases(data.releasePage+1)}>Próximas liberações</button>
+                </div>
+              )}
             </details>
           )}
         </section>
