@@ -19,9 +19,9 @@ module.exports = ({ config }) => {
         !/^[0-9a-f]{40}$/.test(process.env.EXPO_PUBLIC_REVISION || ""))
       throw Error("Live exige a prévia HTTPS e o SHA completo da revisão.");
     config.name = "Syswork · Live";
-    config.version = "0.1.0-live";
+    config.version = "0.2.0-live";
     config.android.package = "br.com.syswork.live";
-    config.android.versionCode = 4;
+    config.android.versionCode = 5;
     config.android.allowBackup = false;
     config.android.blockedPermissions = ["android.permission.RECORD_AUDIO"];
     config.scheme = "syswork-live";

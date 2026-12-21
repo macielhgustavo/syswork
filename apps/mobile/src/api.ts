@@ -11,7 +11,9 @@ import type { Me, Row, TireDetail, VehicleDetail } from "./types";
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ?? "http://127.0.0.1:3000/api/v1";
 
-export const liveAccess = API_URL === "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
+export const liveAccess =
+  API_URL ===
+  "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
 
 const TOKEN_KEY = "syswork.native.v2";
 let token: string | null = null;
@@ -141,14 +143,26 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
-  if (liveAccess && (res.headers.get("content-type") || "").includes("text/html"))
-    throw new ApiError(502, "O servidor de testes retornou uma página inesperada. Confira a conexão e tente novamente.");
+  if (
+    liveAccess &&
+    (res.headers.get("content-type") || "").includes("text/html")
+  )
+    throw new ApiError(
+      502,
+      "O servidor de testes retornou uma página inesperada. Confira a conexão e tente novamente.",
+    );
   const data: unknown = await res.json().catch(() => null);
   if (memberId !== context || credential !== token)
     throw new ApiError(409, "Sessão alterada. Tente novamente.");
   if (res.url && new URL(res.url).origin !== new URL(API_URL).origin)
-    throw new ApiError(502, "A homologação foi redirecionada. Verifique o acesso à API.");
-  if ((res.ok || res.status === 401 || res.status === 403) && (!data || typeof data !== "object"))
+    throw new ApiError(
+      502,
+      "A homologação foi redirecionada. Verifique o acesso à API.",
+    );
+  if (
+    (res.ok || res.status === 401 || res.status === 403) &&
+    (!data || typeof data !== "object")
+  )
     throw new ApiError(502, "Resposta incompatível. Confira a versão da API.");
   if (!res.ok) {
     if (
@@ -282,6 +296,17 @@ export const api = {
     }),
   operations: () => cached<Operations>("/frota/operations"),
   summary: () => request<z.infer<typeof summary>>("/frota/summary"),
+  async recover(token: string, password: string) {
+    const result = await request<{ ok: boolean }>("/activation/recover", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+    if (result?.ok !== true)
+      throw new ApiError(
+        502,
+        "Alteração não confirmada. Confira o acesso antes de tentar novamente.",
+      );
+  },
   async login(email: string, password: string): Promise<Me> {
     await forget();
     return exchange("/login", { email: email.trim(), password });

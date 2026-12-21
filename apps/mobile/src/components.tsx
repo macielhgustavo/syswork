@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  AccessibilityInfo,
+  ActivityIndicator,
   Animated,
   Pressable,
   StyleSheet,
@@ -9,6 +9,8 @@ import {
   View,
   type TextInputProps,
 } from "react-native";
+import { Motion, radius, type, space, depth } from "./craft";
+import { PatioIcon, type PatioGlyph } from "./PatioIcon";
 import { useTheme, themed, font } from "./theme";
 
 export function Card({ children }: { children: React.ReactNode }) {
@@ -33,8 +35,12 @@ export function Button({
   label,
   onPress,
   disabled,
+  icon,
+  busy,
   variant = "primary",
 }: {
+  icon?: PatioGlyph;
+  busy?: boolean;
   label: string;
   onPress: () => void;
   disabled?: boolean;
@@ -45,7 +51,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, busy }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -55,6 +61,17 @@ export function Button({
         (pressed || disabled) && { opacity: 0.6 },
       ]}
     >
+      {busy ? (
+        <ActivityIndicator color="#fff" />
+      ) : (
+        icon && (
+          <PatioIcon
+            name={icon}
+            color={variant === "ghost" ? colors.emeraldDark : "#fff"}
+            size={20}
+          />
+        )
+      )}
       <Text
         style={[
           styles.buttonText,
@@ -67,31 +84,74 @@ export function Button({
   );
 }
 
-export function Field(props: TextInputProps & { label: string }) {
+export function Field(
+  props: TextInputProps & {
+    label: string;
+    search?: boolean;
+    inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
+  },
+) {
   const { colors } = useTheme();
   const styles = sheet(colors);
-  const { label, ...rest } = props;
+  const { label, search, inputRef, ...rest } = props;
   const [focused, focus] = React.useState(false);
   const [revealed, reveal] = React.useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={[styles.inputShell, focused && {borderColor: colors.emeraldDark}]}>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        {...rest}
-        secureTextEntry={props.secureTextEntry && !revealed}
-        onFocus={e => { focus(true); props.onFocus?.(e); }}
-        onBlur={e => { focus(false); props.onBlur?.(e); }}
-        selectionColor={colors.emeraldDark}
-        style={[styles.input, props.style]}
-      />
-      {props.secureTextEntry && <Pressable accessibilityRole="button"
-        accessibilityLabel={revealed ? "Ocultar senha" : "Mostrar senha"}
-        onPress={() => reveal(v => !v)} style={{padding: 12, minHeight: 48, justifyContent: "center"}}>
-        <Text style={{fontFamily: font.bold, color: colors.emeraldDark}}>{revealed ? "Ocultar" : "Mostrar"}</Text>
-      </Pressable>}
+      {!search && <Text style={styles.label}>{label}</Text>}
+      <View
+        style={[
+          styles.inputShell,
+          search && { paddingLeft: 14 },
+          focused && { borderColor: colors.emeraldDark },
+        ]}
+      >
+        {search && <PatioIcon name="search" color={colors.muted} size={20} />}
+        <TextInput
+          ref={inputRef}
+          returnKeyType={search ? "search" : undefined}
+          accessibilityLabel={label}
+          placeholderTextColor={colors.muted}
+          {...rest}
+          secureTextEntry={props.secureTextEntry && !revealed}
+          onFocus={(e) => {
+            focus(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            focus(false);
+            props.onBlur?.(e);
+          }}
+          selectionColor={colors.emeraldDark}
+          style={[styles.input, props.style]}
+        />
+        {search && !!props.value && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Limpar busca"
+            style={{ padding: 14 }}
+            onPress={() => props.onChangeText?.("")}
+          >
+            <PatioIcon name="close" color={colors.muted} size={20} />
+          </Pressable>
+        )}
+        {props.secureTextEntry && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              (revealed ? "Ocultar " : "Mostrar ") + label.toLowerCase()
+            }
+            onPress={() => reveal((v) => !v)}
+            style={{
+              padding: 12,
+              minWidth: 48,
+              minHeight: 48,
+              justifyContent: "center",
+            }}
+          >
+            <PatioIcon name={revealed ? "hide" : "eye"} color={colors.muted} />
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -100,9 +160,9 @@ export function Field(props: TextInputProps & { label: string }) {
 export function Loading({ label = "Carregando…" }: { label?: string }) {
   const { colors } = useTheme();
   const styles = sheet(colors);
+  const motion = React.useContext(Motion);
   const opacity = React.useRef(new Animated.Value(1)).current;
   React.useEffect(() => {
-    let live = true;
     const loop = Animated.loop(
       Animated.sequence(
         [0.4, 1].map((toValue) =>
@@ -115,14 +175,12 @@ export function Loading({ label = "Carregando…" }: { label?: string }) {
         ),
       ),
     );
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (live && !reduce) loop.start();
-    });
+    if (motion) loop.start();
+    else opacity.setValue(1);
     return () => {
-      live = false;
       loop.stop();
     };
-  }, [opacity]);
+  }, [opacity, motion]);
   return (
     <View style={styles.center} accessibilityLiveRegion="polite">
       <Animated.View style={{ width: "80%", gap: 9, opacity }}>
@@ -163,7 +221,15 @@ export function ErrorBox({
 }) {
   const { colors } = useTheme();
   return (
-    <View accessibilityRole="alert" style={{padding: 14, borderRadius: 12, gap: 10, backgroundColor: colors.dangerBg}}>
+    <View
+      accessibilityRole="alert"
+      style={{
+        padding: 14,
+        borderRadius: radius.control,
+        gap: 10,
+        backgroundColor: colors.dangerBg,
+      }}
+    >
       <Text style={{ color: colors.danger, fontFamily: font.medium }}>
         {message}
       </Text>
@@ -210,74 +276,108 @@ export function RowLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-const sheet = themed(colors => StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 10,
-  },
-  title: { fontFamily: font.bold, fontSize: 21, letterSpacing: -0.5, color: colors.text },
-  muted: { lineHeight: 20, fontFamily: font.regular, fontSize: 14, color: colors.muted },
-  label: { fontFamily: font.medium, fontSize: 14, color: colors.text },
-  inputShell: {
-    flexDirection: "row", alignItems: "center", borderColor: colors.outline,
-    borderWidth: 1.5, borderRadius: 12, backgroundColor: colors.card,
-  },
-  input: {
-    flex: 1, minHeight: 50, borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontFamily: font.regular,
-    fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.card,
-  },
-  button: {
-    backgroundColor: colors.emerald,
-    borderRadius: 12,
-    minHeight: 50, justifyContent: "center", paddingHorizontal: 14,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  buttonGhost: {
-    backgroundColor: colors.tint,
-    borderColor: colors.border,
-    borderWidth: 1,
-  },
-  buttonDanger: { backgroundColor: "#B42318" },
-  buttonText: { textAlign: "center", fontFamily: font.bold, fontSize: 16, color: "#fff" },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    padding: 24,
-  },
-  emptyTitle: {
-    fontFamily: font.bold,
-    fontSize: 17,
-    color: colors.text,
-    textAlign: "center",
-  },
-  chip: {
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 12, minHeight: 44, justifyContent: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-  },
-  chipActive: { backgroundColor: colors.emerald, borderColor: colors.emeraldDark },
-  chipText: { fontFamily: font.medium, fontSize: 14, color: colors.text },
-  rowLine: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  rowValue: {
-    fontFamily: font.medium,
-    fontSize: 14,
-    color: colors.text,
-    flexShrink: 1,
-    textAlign: "right",
-  },
-}));
+const sheet = themed((colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.card,
+      elevation: depth.surface,
+      borderRadius: radius.group,
+      padding: space.lg,
+      gap: 10,
+    },
+    title: {
+      fontFamily: font.bold,
+      fontSize: type.title,
+      letterSpacing: -0.5,
+      color: colors.text,
+    },
+    muted: {
+      lineHeight: 20,
+      fontFamily: font.regular,
+      fontSize: 14,
+      color: colors.muted,
+    },
+    label: { fontFamily: font.medium, fontSize: 14, color: colors.text },
+    inputShell: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderColor: colors.outline,
+      borderWidth: 1,
+      borderRadius: radius.control,
+      backgroundColor: colors.card,
+    },
+    input: {
+      flex: 1,
+      minHeight: 50,
+      borderRadius: radius.control,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontFamily: font.regular,
+      fontSize: 16,
+      color: colors.text,
+      backgroundColor: colors.card,
+    },
+    button: {
+      backgroundColor: colors.emerald,
+      borderRadius: radius.control,
+      flexDirection: "row",
+      gap: 10,
+      minHeight: 50,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+      alignItems: "center",
+    },
+    buttonGhost: {
+      backgroundColor: colors.tint,
+    },
+    buttonDanger: { backgroundColor: "#B42318" },
+    buttonText: {
+      flexShrink: 1,
+      textAlign: "center",
+      fontFamily: font.bold,
+      fontSize: 16,
+      color: "#fff",
+    },
+    center: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      padding: 24,
+    },
+    emptyTitle: {
+      fontFamily: font.bold,
+      fontSize: 17,
+      color: colors.text,
+      textAlign: "center",
+    },
+    chip: {
+      borderRadius: radius.control,
+      minHeight: 48,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+    },
+    chipActive: {
+      backgroundColor: colors.petrolLight,
+      borderColor: colors.emeraldDark,
+    },
+    chipText: { fontFamily: font.medium, fontSize: 14, color: colors.text },
+    rowLine: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      columnGap: 12,
+      rowGap: 4,
+    },
+    rowValue: {
+      fontFamily: font.medium,
+      fontSize: 14,
+      color: colors.text,
+      flexShrink: 1,
+      textAlign: "right",
+    },
+  }),
+);
