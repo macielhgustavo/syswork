@@ -12,7 +12,7 @@ export const light = {
   petrol: "#102A48", petrolLight: "#173A57",
   emerald: "#075BCD", emeraldDark: "#064FB5",
   bg: "#F3F6FA", card: "#FFFFFF", text: "#102238",
-  muted: "#506379", border: "#DAE3ED", outline: "#869BB1",
+  muted: "#506379", border: "#DAE3ED", outline: "#778CA3",
   danger: "#AE281C", dangerBg: "#FFF0ED", warning: "#914800",
   warningBg: "#FFF4DE", success: "#096748", successBg: "#E4F7EF",
   tint: "#E6F0FF",

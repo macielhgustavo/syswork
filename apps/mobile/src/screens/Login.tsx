@@ -1,7 +1,8 @@
+import { PatioIcon } from "../PatioIcon";
 import { Tread } from "../Tread";
 import React, { useState } from "react";
 import {
-  Image,
+  Image, Pressable,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,7 +21,7 @@ import { useTheme, themed, font } from "../theme";
 const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
 
 export function LoginScreen() {
-  const { colors, dark } = useTheme();
+  const { colors, dark, select, saving, failed } = useTheme();
   const styles = sheet(colors);
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
@@ -74,7 +75,15 @@ export function LoginScreen() {
                 accessible={false}
               />
               <Text style={styles.logo}>Syswork</Text>
+              <Pressable accessibilityRole="button" disabled={saving}
+                accessibilityLabel={dark ? "Ativar tema claro" : "Ativar tema escuro"}
+                style={({pressed})=>({width: 48, height: 48, justifyContent: "center", alignItems: "center",
+                  borderRadius: 24, backgroundColor: pressed ? colors.border : colors.bg})}
+                onPress={()=>select(!dark)}>
+                <PatioIcon name={dark ? "sun" : "moon"} color={colors.emeraldDark} />
+              </Pressable>
             </View>
+            {failed && <Muted>Não foi possível salvar o tema neste aparelho.</Muted>}
             <Text style={styles.tagline}>
               Frotas e pneus
             </Text>
@@ -136,7 +145,7 @@ const sheet = themed(colors => StyleSheet.create({
   content: { flexGrow: 1, justifyContent: "center", width: "100%", maxWidth: 480,
     alignSelf: "center", paddingHorizontal: 25, paddingVertical: 32, gap: 26 },
   hero: { gap: 6 },
-  logo: { fontFamily: font.bold, fontSize: 31, color: colors.text, letterSpacing: -1.4 },
+  logo: { flex: 1, fontFamily: font.bold, fontSize: 31, color: colors.text, letterSpacing: -1.4 },
   tagline: { fontFamily: font.medium, fontSize: 16, color: colors.muted },
   preview: { fontFamily: font.bold, fontSize: 11, color: colors.emeraldDark, letterSpacing: 1.3 },
   form: { gap: 14 },

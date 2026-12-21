@@ -142,7 +142,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     clearTimeout(timer);
   }
   if (liveAccess && (res.headers.get("content-type") || "").includes("text/html"))
-    throw new ApiError(502, "Use Acesso privado da Vercel para validar a sessão e tente novamente.");
+    throw new ApiError(502, "O servidor de testes retornou uma página inesperada. Confira a conexão e tente novamente.");
   const data: unknown = await res.json().catch(() => null);
   if (memberId !== context || credential !== token)
     throw new ApiError(409, "Sessão alterada. Tente novamente.");
