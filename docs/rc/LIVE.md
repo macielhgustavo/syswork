@@ -19,3 +19,9 @@ Não executar o seed ou o migrador local em deploys. O mantenedor aplica as migr
 5. Fora da retenção do provedor, reconstruir em um banco novo com carga sintética e aprovação explícita. Essa reconstrução não recupera operações posteriores.
 
 O cron de produção não comprova execução no Preview. Conferir a fila e os alertas no ambiente de ensaio. Não reutilizar o segredo da produção. O teste físico Android inclui desligar a rede após autenticação, gravar uma aferição, reconectar por dados móveis, verificar no histórico web e confirmar no Android uma leitura nova de hodômetro feita na gestão.
+
+## Android e alertas
+
+No APK Live, tocar em Acesso privado da Vercel. O aplicativo abre a página de autenticação da Vercel no WebView do Android. Usar a opção de e-mail da conta autorizada. Após a resposta de saúde, voltar ao aplicativo e entrar com a conta Syswork. A validação da Vercel é independente da sessão de frota. Pode ser renovada em Configurações. Depois de sair do Syswork, Esquecer acesso da Vercel limpa o armazenamento de navegação do APK. Evitar aparelhos compartilhados.
+
+O Live dá oportunidade de execução às regras de alerta após login e consulta do resumo autenticados. O worker reaproveita o bloqueio transacional e o agendamento de 15 minutos por destinatário. Sem tráfego, não há garantia de execução periódica. O cron e a proteção de produção permanecem inalterados.

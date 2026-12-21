@@ -120,6 +120,20 @@ export default async function handler(
           .then(({ drain }) => drain())
           .catch(() => console.error("worker.indisponivel")),
       );
+    } else if (
+      process.env.VERCEL_ENV === "preview" &&
+      process.env.VERCEL_GIT_COMMIT_REF === "integration/live" &&
+      res.writableFinished && res.statusCode >= 200 && res.statusCode < 300 &&
+      ((req.method === "POST" && req.url === "/api/v1/login") ||
+        (req.method === "GET" && req.url === "/api/v1/frota/summary"))
+    ) {
+      // Preview não recebe o cron de produção. Reaproveitar locks, intervalo
+      // por destinatário e tentativas do worker após uma sessão autenticada.
+      waitUntil(
+        import("../../../../../packages/db/signals")
+          .then(({ signalSweep }) => signalSweep(Date.now() + 10000))
+          .catch(() => console.error("live.alertas.indisponivel")),
+      );
     }
   } catch {
     unavailable(res, "runtime");
