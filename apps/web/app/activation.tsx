@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { CriticalSecurityPanel } from "./critical-security";
 import { startRegistration, browserSupportsWebAuthn, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
 import { useRead, useWork } from "../lib/context";
 import { api, message } from "../lib/model";
@@ -146,6 +147,7 @@ export function Security() {
       <h1>Minha segurança</h1>
       <SecondFactor key={me.member} member={me.member}/>
       <PasskeyManager key={"passkeys-"+me.member} member={me.member}/>
+      <CriticalSecurityPanel key={"critical-"+me.member}/>
       {error && <p role="alert">{error}</p>}
       <section className="panel">
         <h2>Sessões abertas</h2>

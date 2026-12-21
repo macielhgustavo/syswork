@@ -24,6 +24,7 @@ import { Settings } from "./settings";
 import { Imports } from "./imports";
 import { Auth } from "./auth";
 import { Passkeys } from "./passkeys";
+import { SecurityControls,criticalApprovalRequired,assistedRecoveryEnabled } from "./critical-controls";
 import { configuredWebAuthn,criticalMfaRequired } from "./mfa-policy";
 import { Catalog } from "./catalog";
 import { Orders } from "./orders";
@@ -33,7 +34,7 @@ import { Frota } from "./frota";
 import { Fault } from "./security";
 @Module({
   controllers: [
-    Auth, Passkeys, Platform, Activation,
+    Auth, Passkeys, SecurityControls, Platform, Activation,
     Catalog,
     Orders,
     Reports,
@@ -118,7 +119,7 @@ function allowedOrigin(origin: string) {
 }
 
 export async function createApi() {
-  criticalMfaRequired();
+  criticalMfaRequired();criticalApprovalRequired();assistedRecoveryEnabled();
   await requireRestrictedRole();
   const app = await NestFactory.create(Api, {
     bodyParser: false,
@@ -149,6 +150,7 @@ export async function createApi() {
   });
   app.use("/api/v1/platform/demonstrations", json({ limit: "4kb" }));
   app.use("/api/v1/identity/passkeys",json({limit:"128kb"}));
+  app.use("/api/v1/identity/security",json({limit:"32kb"}));
   app.use(json({ limit: "6mb" }));
   return app;
 }

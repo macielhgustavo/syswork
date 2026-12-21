@@ -80,19 +80,9 @@ export async function issueSession(
   // Uma troca invalida o segredo anterior sem recriar o dispositivo. Assim
   // uma revogação concorrente ainda encontra o mesmo ID após a rotação.
   const result = previous
-    ? await db.query(
-        `update sessions set token=$1, member=$2, expires_at=case when $3
-          then least(now()+interval '5 hours', issued+interval '8 hours')
-          else least(expires_at, issued+interval '8 hours') end
-         where token=$4 and expires_at>clock_timestamp()
-           and issued+interval '8 hours'>clock_timestamp()
-         returning expires_at`,
-        [token,member,native,previous])
-    : await db.query(
-        `insert into sessions(token,member,expires_at,device,mfa_verified_at)
-         values($1,$2,now()+case when $3 then interval '5 hours' else interval '8 hours' end,$4,case when $5 then now() end)
-         returning expires_at`,
-        [token,member,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140),mfaVerified]);
+    ? await db.query("select * from security_session_rotate($1,$2,$3,$4)",[previous,token,member,native])
+    : await db.query("select * from security_session_issue($1,$2,$3,$4,$5)",
+      [member,token,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140),mfaVerified]);
   requireThat(result.rowCount,401,"Entre novamente.");
   if(native){
     res.setHeader("Cache-Control","no-store");

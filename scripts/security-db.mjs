@@ -59,10 +59,20 @@ try {
     const t=byName.get(name);
     check(t && !t.can_update && !t.can_delete, "mutable_history", name);
   }
-  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges"]){
+  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
     const t=byName.get(name);
     check(t && !t.can_read && !t.can_insert && !t.can_update && !t.can_delete,"sensitive_table_access",name);
   }
+  const sessions=byName.get("sessions");
+  check(sessions&&!sessions.can_insert&&!sessions.can_update&&!sessions.can_delete,"direct_session_write","sessions");
+  const [auditor]=await rows("select rolcanlogin,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole,rolreplication from pg_roles where rolname='syswork_audit_reader'");
+  check(auditor&&!Object.values(auditor).some(Boolean),"unsafe_audit_reader");
+  const auditorMemberships=await rows("select rolname from pg_roles where pg_has_role('syswork_audit_reader',oid,'MEMBER') and rolname<>'syswork_audit_reader'");
+  check(auditorMemberships.length===0,"unexpected_audit_role_membership");
+  const [trigger]=await rows("select exists(select from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relname='audit' and t.tgname='audit_integrity' and t.tgenabled in ('O','A')) enabled",[schema]);
+  check(trigger.enabled,"audit_integrity_disabled");
+  const [reader]=await rows("select has_table_privilege('syswork_audit_reader',format('%I.audit',$1::text),'SELECT') raw_audit,has_table_privilege('syswork_audit_reader',format('%I.audit_seals',$1::text),'UPDATE') seal_write,has_function_privilege(current_user,format('%I.security_audit_verify()',$1::text),'EXECUTE') runtime_verify",[schema]);
+  check(!Object.values(reader).some(Boolean),"unsafe_audit_access");
   for(const name of ["tire_brands","tire_models","tire_sizes","retreaders"]){
     const t=byName.get(name);
     check(t && !t.can_insert && !t.can_update && !t.can_delete,"global_catalog_write",name);
@@ -80,14 +90,14 @@ try {
       exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE') public_execute
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$1 and p.prosecdef and p.prokind='f'
     and not exists(select from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e')`,[schema]);
-  check(tables.length >= 81 && functions.length >= 39,"incomplete_schema");
+  check(tables.length >= 86 && functions.length >= 60,"incomplete_schema");
   for(const f of functions){
     check(f.safe_path,"unsafe_definer_path",f.name);
     check(!f.public_execute,"public_definer_execute",f.name);
   }
   const result = { schema, role, tables:tables.length, forcedRls:tables.filter(t=>t.rls&&t.forced).length,
     exceptions:tables.filter(t=>!t.forced).map(t=>t.name), views:views.length, definerFunctions:functions.length, violations,
-    residualRisk:"Runtime ainda possui privilégios de identidade, sessões e execução de retenção. Separar papéis na fase 2." };
+    residualRisk:"Runtime ainda é confiável para provas criptográficas e possui privilégios legados de identidade/leitura de sessão e retenção. Escrita direta de sessão e selos revogada." };
   console.log(JSON.stringify(result,null,2));
   if(violations.length) process.exitCode=1;
 } finally {

@@ -249,7 +249,7 @@ async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
     ]);
     if (!active)
       await db.query(
-        "delete from sessions using memberships m where member=m.id and m.tenant=$1",
+        "select security_session_close_org($1,null)",
         [tenant],
       );
     return { tenant, previous: c.revision === 0 ? null : prev };
@@ -328,8 +328,8 @@ async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
     ]);
     if (!c.active)
       await db.query(
-        "delete from sessions using memberships m where member=m.id and m.branch=$1",
-        [branch],
+        "select security_session_close_org($1,$2)",
+        [tenant,branch],
       );
     return { tenant, branch };
   }
@@ -689,11 +689,8 @@ export class Activation {
   @Post("revoke") revoke(@Req() req: Request, @Body() raw: unknown) {
     const { id } = z.strictObject({ id: z.uuid() }).parse(raw);
     return scoped(req, async (db, a) => {
-      const r = await db.query(
-        "delete from sessions s using memberships m where s.member=m.id and m.actor=$1 and s.id=$2 and s.token<>$3",
-        [a.actor, id, sessionHash(req)],
-      );
-      requireThat(r.rowCount, 404, "Sessão indisponível.");
+      const r=await db.query("select security_session_revoke_device($1,$2) ok",[sessionHash(req),id]);
+      requireThat(r.rows[0]?.ok,404,"Sessão indisponível.");
       await audit(db, a, "sessao.revogada", id);
       return { ok: true };
     });

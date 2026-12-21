@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import Fleet, { fleetGroups } from "./fleet";
 import { Security } from "./activation";
+import { CriticalApprovalPrompt } from "./critical-security";
 import { Brand, Busy, Empty } from "../../../packages/ui";
 import { can } from "../../../packages/domain";
 import {
@@ -415,6 +416,7 @@ export default function Page() {
         save,
       }}
     >
+      <CriticalApprovalPrompt key={me.member} member={me.member}/>
       <div
         className={
           "shell " +

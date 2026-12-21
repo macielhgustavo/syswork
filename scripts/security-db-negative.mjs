@@ -29,6 +29,11 @@ try {
     ["grant select on account_passkeys to syswork_runtime","revoke select on account_passkeys from syswork_runtime","sensitive_table_access"],
     ["grant select on passkey_challenges to syswork_runtime","revoke select on passkey_challenges from syswork_runtime","sensitive_table_access"],
     ["grant select on account_mfa to syswork_runtime","revoke select on account_mfa from syswork_runtime","sensitive_table_access"],
+    ["grant update on sessions to syswork_runtime","revoke update on sessions from syswork_runtime","direct_session_write"],
+    ["grant select on audit_seals to syswork_runtime","revoke select on audit_seals from syswork_runtime","sensitive_table_access"],
+    ["grant update on security_approvals to syswork_runtime","revoke update on security_approvals from syswork_runtime","sensitive_table_access"],
+    ["grant select on security_recovery_grants to syswork_runtime","revoke select on security_recovery_grants from syswork_runtime","sensitive_table_access"],
+    ["alter table audit disable trigger audit_integrity","alter table audit enable trigger audit_integrity","audit_integrity_disabled"],
     ["grant update on audit to syswork_runtime","revoke update on audit from syswork_runtime","mutable_history"],
     ["alter table audit no force row level security","alter table audit force row level security","missing_force_rls"],
     ["grant execute on function console_end(text) to public","revoke execute on function console_end(text) from public","public_definer_execute"],
@@ -40,7 +45,7 @@ try {
     finally { await db.query(restore); }
   }
   audit();
-  console.log("Gate de privilégios: 7 regressões detectadas, estado final validado.");
+  console.log("Gate de privilégios: 12 regressões detectadas, estado final validado.");
 } finally {
   await db.end();
 }

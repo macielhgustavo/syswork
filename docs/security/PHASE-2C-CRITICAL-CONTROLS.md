@@ -1,0 +1,42 @@
+# Fase 2C — dupla autorização, recuperação assistida, fronteira de sessões e evidência de auditoria
+
+Incremento sobre as PRs 19, 20 e 21. Não é certificação bancária, nem autorização de deploy. Migrations 033–036 aditivas; a 033 revoga escrita direta de sessões, portanto o deploy deve ser coordenado com a API nova. Aplicar primeiro em banco isolado; não reativar binário antigo que não conhece as funções.
+
+## Fronteira do PostgreSQL
+
+- Runtime perde INSERT/UPDATE/DELETE diretos em sessions. Emissão, rotação, logout, revogação por dispositivo/membro e suspensão do console passam por funções com search_path fixo e autorização contextual. A rotação não pode mudar o ator. A emissão verifica conta, vínculo ativo e MFA já cadastrado.
+- Tabelas de selos, aprovações, sinais e concessões de recuperação têm FORCE RLS e nenhuma leitura/escrita direta pelo runtime. O gate inspeciona grants, triggers, papéis e caminhos; a suíte negativa cria falhas deliberadas apenas em PostgreSQL descartável.
+- A role NOLOGIN syswork_audit_reader lê somente os selos/cabeças e usa o verificador de integridade; não é membro do runtime, não lê a auditoria bruta ou credenciais e não altera registros. Provisionar um login de auditoria separado, sem herança administrativa, conceder somente essa role, usar TLS verificado, gerenciador de segredos e rede restrita. Nunca fornecer essa conexão à aplicação web.
+- **Limite:** a API ainda é a fronteira de confiança para a verificação de senha e de TOTP/WebAuthn, e o runtime consegue chamar funções de emissão de sessão. A API, o worker e o console continuam compartilhando parte dos privilégios legados. Separar serviços e credenciais independentes para identidade, operação, console e worker é uma etapa posterior; não declarar contenção total de uma credencial runtime comprometida.
+
+## Autorização vinculada à transação
+
+Flag SYSWORK_REQUIRE_CRITICAL_APPROVAL, desligada por padrão. Quando ativa, cinco operações exigem autorização adicional antes de sua mutação:
+
+1. Decisão e estorno de custo de pneu.
+2. Estorno de suprimentos (estoque ou combustível).
+3. Emissão de convite.
+4. Revogação de vínculo.
+
+O comando inicial não executa a operação: retorna CRITICAL_APPROVAL_REQUIRED e abre confirmação na interface web. O solicitante confirma senha atual e **novo TOTP**, seleciona a solicitação, outro ator elegível revisa o conteúdo e confirma com seu próprio TOTP. O solicitante então executa o conteúdo aprovado em Minha segurança. A aprovação tem 15 minutos, não é uma elevação genérica de privilégio. A sessão inicial e o vínculo selecionado devem continuar válidos; uma rotação do token torna a autorização anterior inutilizável. As regras de domínio existentes continuam válidas. O servidor compara ação, recurso, JSON normalizado e snapshot do registro; consumo e mutação participam da mesma transação. O revisor e seu fator devem continuar ativos. Não há autoaprovação; nas operações financeiras protegidas, autor do lançamento também é excluído. Repetições idempotentes continuam retornando o recibo original, sem nova mutação.
+
+O fluxo exige ao menos dois atores elegíveis, e em finanças um autor independente. Não habilitar sem validar capacidade em cada filial. TOTP de step-up não aceita código de recuperação. Não é autenticação resistente a phishing para essas autorizações; estender o step-up com WebAuthn transacional é continuação necessária. Outros comandos (alterações de política, console, pagamentos, aprovações de compra, suporte, retenção) ainda não são todos cobertos por este novo gate. Não habilitar a política em clientes nativos até implementar e homologar o fluxo nativo.
+
+## Recuperação assistida do MFA
+
+Flag SYSWORK_ASSISTED_MFA_RECOVERY, desligada por padrão. A recuperação é limitada à perda do autenticador por titular que ainda conhece sua senha; requer conta com MFA ativo em uma única filial, dois outros admins MFA independentes dessa filial, referências de um procedimento aprovado de verificação de identidade e de uma notificação enviada por canal previamente validado. Não registrar documentos, segredos ou conteúdo pessoal no protocolo. A aplicação não valida documentalmente as referências nem entrega notificações externas: isso depende do procedimento humano e da integração futura de canais de notificação. Não ativar produção sem validação externa, procedimento de contestação, notificação antes e depois do evento e armazenamento seguro da evidência.
+
+Após revisão, o solicitante confirma novamente senha e TOTP e emite uma chave aleatória de 256 bits para entregar por canal seguro ao titular verificado. O banco retém somente digest. Chave expira em 10 minutos e não concede sessão nem desativa fatores. Titular apresenta chave e senha, cadastra novo TOTP e guarda os oito novos códigos. A confirmação revalida senha, versão do fator antigo e aprovação, autorizações vigentes e identidade do novo fator antes da substituição atômica. Remove passkeys, desafios WebAuthn, códigos antigos, chaves pessoais de recuperação e sessões da conta. Nenhuma senha é alterada. A recuperação de senha da fase 2A preserva o MFA, como antes. Casos de conta com múltiplas filiais, perda simultânea de senha e fator, primeiro administrador e falta de dois admins independentes não são suportados pelo fluxo. Política geral de MFA obrigatório permanece desligada.
+
+## Auditoria e sinais
+
+- Para cada INSERT da auditoria existente, trigger transacional calcula SHA-256 de uma representação JSONB do registro em UTC, vincula sequência, escopo, ID, ação I e hash anterior. A exclusão legítima via retenção grava tombstone D; UPDATE é bloqueado. Histórico anterior à migration é ancorado apenas nos registros então existentes, não recria dados já removidos.
+- Verificador confere links, sequência, cabeças e correspondência de registros/tombstones. O gate detecta trigger desativado e novas permissões indevidas. A cadeia é resistente a adulterações pelo runtime, **não imutável contra o proprietário/superusuário**. Para resistência a comprometimento administrativo, execute o verificador a partir de infraestrutura separada e mantenha checkpoints assinados em armazenamento externo de retenção/WORM. O comando `npm run security:audit-check -- /caminho/checkpoint-anterior.json` obtém a conexão `SYSWORK_AUDIT_READER_URL` apenas do ambiente do verificador e compara o prefixo com a âncora anterior. Sem argumento gera um primeiro checkpoint; guardar stdout de modo controlado. Não gravar segredo, PII ou credencial no checkpoint. Não confiar em arquivo de checkpoint controlado pelo servidor em auditoria. A provisionação real de WORM e assinatura externa ainda não está realizada.
+- O painel agrega, por filial e nas últimas 24 h, erros de confirmação adicional, recusas de revisão e estágios de recuperação. Sem senhas, TOTP, tokens, documentos ou IP bruto no evento. As recusas de step-up são registradas em outra transação após rollback. Não há integração SIEM/SOC ou entrega de alertas por canal externo nesta fase. Logs, alertas e latência devem passar por teste de carga e operação.
+- Selos incluem metadados pseudônimos; as solicitações guardam o payload necessário à revisão. Definir política de retenção/legal hold dessas novas classes antes de produção. Não excluir os selos para corrigir divergências. A cadeia por filial serializa apêndices; homologar concorrência, retenção, migração inicial e volumes reais.
+
+## Testes e rollout
+
+A suíte usa dados sintéticos com um servidor de API adicional explicitamente configurado para flags ativas. Exercita tentativa de autoaprovação, reuso de TOTP, isolamento de filial, mudança de conteúdo, reuso de aprovação, revisor revogado, custo, estorno, recuperação e revogação, permissões diretas e adulteração de selo. A suíte de navegador possui execução adicional em modo policy-on, inclusive Vercel simulado. Restore drill verifica o ledger e inclui todas as tabelas novas. Em restore real, fechar tráfego, invalidar sessões, passkey challenges, autorizações pendentes e concessões de recuperação, reconciliar com checkpoints externos (inclusive revogações e consumos posteriores); não restaurar permissões de autenticação já usadas. A ativação exige validação de domínio HTTPS, dispositivos físicos, onboarding, suporte e runbook de incidentes; nenhuma flag foi alterada em produção.
+
+Referências: [NIST SP 800-63B-4, recuperação e notificação](https://pages.nist.gov/800-63-4/sp800-63b.html); [OWASP Transaction Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html).

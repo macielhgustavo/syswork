@@ -30,7 +30,8 @@
     "security:db": "node scripts/security-db.mjs",
     "api:spec": "node --import tsx scripts/openapi.ts",
     "api:spec:check": "node --import tsx scripts/openapi.ts --check",
-    "security:mfa-readiness": "node scripts/security-mfa-readiness.mjs"
+    "security:mfa-readiness": "node scripts/security-mfa-readiness.mjs",
+    "security:audit-check": "node --import tsx scripts/security-audit-check.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",

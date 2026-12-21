@@ -1,3 +1,4 @@
+import { requireCriticalApproval } from "./critical-controls";
 import { Controller, Get, Post, Body, Req, Param, Query } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
@@ -763,6 +764,7 @@ export class Frota {
             "Quem registrou o custo não pode decidi-lo. Peça a outro gestor ou ao financeiro.",
             "AUTOAPROVACAO");
         }
+        await requireCriticalApproval(req,db,a,"cost.decision",id,v);
         if (v.decision === "aprovado") {
           const life = (await db.query("select approved from fleet_life_totals where tire=$1 and life=$2", [m.tire,m.life])).rows[0];
           requireThat(life.approved + m.cost_cents <= MAX_LIFE_COST, 422, "Custo acumulado acima do limite.");
@@ -804,6 +806,7 @@ export class Frota {
             "Quem registrou o custo não pode estornar a decisão. Peça a outro gestor ou ao financeiro.",
             "AUTOAPROVACAO");
         }
+        await requireCriticalApproval(req,db,a,"cost.reverse",id,v);
         const reversal = (await db.query(
           "insert into tire_cost_reversals(movement,decision,reason,actor) values($1,$2,$3,$4) returning id",
           [id, active.id, v.reason, a.actor],

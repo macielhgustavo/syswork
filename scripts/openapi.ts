@@ -1,3 +1,4 @@
+import {approvalRequest,approvalReview,recoveryIssue,recoveryBegin,recoveryConfirm} from "../apps/api/src/critical-controls";
 import {passkeyRegistrationStart,passkeyRegistrationFinish,passkeyLoginStart,passkeyLoginFinish,passkeyRevoke} from "../apps/api/src/passkeys";
 import {demoRequest,staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
@@ -90,6 +91,8 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
       required: true,
       schema: { type: "string", const: "1" },
     });
+  if (write && ["/invitations","/members/{id}/revoke","/frota/costs/{id}/decision","/frota/costs/{id}/reversal","/frota/supplies/reversals"].includes(path))
+    parameters.push({name:"X-Syswork-Approval",in:"header",required:false,description:"Obrigatório quando a política de dupla autorização está ativa; aprovação exata de uso único.",schema:{type:"string",format:"uuid"}});
   if (!o.public && !path.startsWith("/platform"))
     parameters.push({
       name: "X-Syswork-Member",
@@ -166,6 +169,12 @@ endpoint("post","/identity/passkeys/revoke","Revogar chave de acesso e todas as 
 endpoint("get","/identity/mfa","Consultar configuração de segundo fator",{response:obj({enabled:flag,configured:flag})});
 endpoint("post","/identity/mfa/enroll","Iniciar cadastro de autenticador e emitir códigos de recuperação; expira em 10 min",{request:obj({password:z.string().min(1).max(100)}),response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8),expiresInSeconds:z.literal(600)})});
 endpoint("post","/identity/mfa/confirm","Confirmar autenticador e revogar sessões",{request:obj({version:id,code:z.string().regex(/^\d{6}$/)}),response:ack});
+endpoint("get","/identity/security","Consultar autorizações críticas e sinais de segurança",{response:obj({required:flag,recovery:flag,approvals:z.array(z.looseObject({})),alerts:z.array(z.looseObject({}))})});
+endpoint("post","/identity/security/approvals","Solicitar autorização com nova prova TOTP",{request:approvalRequest,response:obj({id,expiresInSeconds:int})});
+endpoint("post","/identity/security/approvals/{id}/review","Revisar autorização por ator independente",{request:approvalReview,response:ack});
+endpoint("post","/identity/security/recovery/issue","Emitir token assistido de uso único após aprovação",{request:recoveryIssue,response:obj({token:s,expiresInSeconds:int})});
+endpoint("post","/identity/security/recovery/begin","Iniciar novo autenticador com token assistido e senha",{public:true,request:recoveryBegin,response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8)})});
+endpoint("post","/identity/security/recovery/confirm","Ativar novo autenticador e revogar credenciais anteriores",{public:true,request:recoveryConfirm,response:ack});
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {

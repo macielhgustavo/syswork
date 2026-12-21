@@ -119,6 +119,7 @@ export async function api<T = any>(
   method = "GET",
   body?: unknown,
   member?: string,
+  approval?:string,
 ): Promise<T> {
   const res = await fetch("/api/v1/" + path, {
     method,
@@ -128,6 +129,7 @@ export async function api<T = any>(
       "Content-Type": "application/json",
       "x-syswork-request": "1",
       ...(member ? { "x-syswork-member": member } : {}),
+      ...(approval ? { "x-syswork-approval":approval } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -135,6 +137,7 @@ export async function api<T = any>(
   if (!res.ok) {
     if (res.status === 401 && path !== "login" && path !== "me")
       window.dispatchEvent(new Event("syswork-auth"));
+    if(data.code==="CRITICAL_APPROVAL_REQUIRED"&&data.detail)window.dispatchEvent(new CustomEvent("syswork-approval-required",{detail:{...data.detail,member}}));
     const msg = data.message || "Serviço indisponível.";
     throw new ApiError(
       res.status,
