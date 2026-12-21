@@ -101,7 +101,10 @@
     "css-select": {
       "css-what": "8.1.0"
     },
-    "plist": "5.0.1"
+    "simple-plist": {
+      "plist": "npm:@expo/plist@0.10.2"
+    },
+    "mysql2": "3.27.0"
   },
   "allowScripts": {
     "prisma@7.10.1": true,

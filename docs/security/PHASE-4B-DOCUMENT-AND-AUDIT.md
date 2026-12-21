@@ -186,10 +186,24 @@ Cheat Sheet; AWS S3 Conditional Writes e Object Lock.
 ## 4. Atualização de dependência detectada pelo gate
 
 Durante o CI desta fase, npm audit bloqueou a árvore mobile por
-GHSA-rwwr-mcmf-whxp (CVE-2026-124078), plist anterior a 5.0.1. O override
-fixa plist 5.0.1 no lockfile, sem downgrade do SDK Expo nem audit fix
---force. Teste sintético verifica compatibilidade CommonJS com
-simple-plist (serialização e leitura XML) e carregamento xcode.
-Teste nativo Android/iOS em dispositivo e cadeia completa de build
-seguem exigidos para lançamento. Remover override após atualização
-upstream compatível e verificada.
+GHSA-rwwr-mcmf-whxp (CVE-2026-124078), plist anterior a 5.0.1. A tentativa
+de atualizar diretamente para 5.0.1 revelou incompatibilidade real de
+interop ESM/CommonJS com simple-plist na instalação limpa. O override
+específico redireciona a dependência XML de simple-plist para
+@expo/plist 0.10.2 (fork já utilizado pelo próprio SDK Expo), removendo
+o pacote plist vulnerável do lockfile sem downgrade do SDK e sem bypass
+do scanner. O parser binário de simple-plist permanece seu existente
+bplist-parser, não a implementação afetada. O retorno XML com dicionários
+sem protótipo é preservado. Teste confirma a identidade/versão do pacote
+efetivamente resolvido pelo consumidor, round-trip XML, leitura de
+.xccurrentversion e carregamento Xcode. Validar instalação limpa,
+npm audit e Expo config; teste nativo Android/iOS em dispositivo e
+cadeia completa de build seguem exigidos para lançamento. Remover
+override após atualização upstream compatível e verificada.
+
+Uma auditoria após instalação limpa também detectou GHSA-f763-mv98-7rv9
+na dependência transitiva mysql2 do Prisma. Syswork usa PostgreSQL, não
+MySQL, mas a ferramenta de desenvolvimento permanece na árvore. O
+override mysql2 3.27.0 evita a versão afetada e preserva Prisma 7.10.1;
+o teste verifica a versão realmente resolvida e o carregamento do driver.
+Não há teste de conexão MySQL, pois esse banco não integra a aplicação.
