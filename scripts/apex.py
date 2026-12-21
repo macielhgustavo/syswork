@@ -262,6 +262,8 @@ def gallery(dark=False):
     out.mkdir(exist_ok=True)
     find("Aferir pneu")
     capture("02-patio")
+    if not dark:
+        (out/"memoria-patio.txt").write_bytes(adb("shell","dumpsys","meminfo",package_name))
     press("Aferir pneu")
     find("TX-0101")
     capture("03-pneus")
@@ -285,6 +287,12 @@ def gallery(dark=False):
     press("Veículos",True)
     find("RTA1B23")
     capture("veiculos")
+    if not dark:
+        tap(find("Buscar placa",edit=True))
+        adb("shell","input","text","RTA1")
+        find("RTA1B23")
+        capture("placa")
+        press("Limpar busca")
     press("RTA1B23")
     find("Aferir em sequência")
     capture("06-mapa")
@@ -295,6 +303,9 @@ def gallery(dark=False):
     press("Mapa em tela cheia")
     find("Diagnóstico da posição")
     capture("ampliado")
+    press("Próxima posição")
+    capture("selecionada")
+    press("Posição anterior")
     press("Ampliar")
     capture("zoom")
     press("Diagnóstico da posição")
@@ -322,6 +333,7 @@ def gallery(dark=False):
 find("Aferir pneu")
 try:
     adb("shell","settings","put","system","show_touches","1")
+    adb("shell","dumpsys","gfxinfo",package_name,"reset")
     process=record()
     try:
         if sys.argv[1]=="continuidade":
