@@ -148,19 +148,20 @@ try {
       check(!priv.truncate&&!priv.owns,"service_table_control",serviceRole+":"+t.name);
     }
   }
-  // Rotation runner is narrower than identity. Validate every column and
-  // table, not only the intended grants; no inherited role or definer access.
-  const rotator="syswork_mfa_rotator";
+  // Independent, normally disabled cryptographic maintenance identities.
+  for(const [rotator,prefix,expected] of [
+    ["syswork_mfa_rotator","mfa",{account_mfa:{read:["actor","version","secret_box"],write:["secret_box"]},
+      security_recovery_grants:{read:["actor","pending_version","pending_box"],write:["pending_box"]}}],
+    ["syswork_cnh_rotator","cnh",{fleet_drivers:{read:["id","tenant","branch","license","suffix","fingerprint","version"],write:["license","fingerprint"]}}],
+  ]){
   const [maintenance]=await rows("select rolcanlogin,rolinherit,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole,rolreplication from pg_roles where rolname=$1",[rotator]);
-  check(maintenance&&!Object.values(maintenance).some(Boolean),"unsafe_mfa_rotator");
+  check(maintenance&&!Object.values(maintenance).some(Boolean),"unsafe_"+prefix+"_rotator");
   if(maintenance){
     const [props]=await rows(`select has_schema_privilege($1,$2,'CREATE') creates,
       exists(select from pg_roles where rolname<>$1 and pg_has_role($1,oid,'MEMBER')) inherits,
       exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$2 and p.prosecdef
         and has_function_privilege($1,p.oid,'EXECUTE')) definer`,[rotator,schema]);
-    check(!Object.values(props).some(Boolean),"unsafe_mfa_rotator");
-    const expected={account_mfa:{read:["actor","version","secret_box"],write:"secret_box"},
-      security_recovery_grants:{read:["actor","pending_version","pending_box"],write:"pending_box"}};
+    check(!Object.values(props).some(Boolean),"unsafe_"+prefix+"_rotator");
     const columns=await rows(`select c.relname tbl,a.attname col,
       has_column_privilege($1,c.oid,a.attnum,'SELECT') readable,
       has_column_privilege($1,c.oid,a.attnum,'UPDATE') writable,
@@ -170,19 +171,24 @@ try {
       and a.attnum>0 and not a.attisdropped`,[rotator,schema]);
     for(const c of columns){
       const allow=expected[c.tbl];
-      check(c.readable===Boolean(allow?.read.includes(c.col))&&c.writable===(allow?.write===c.col)&&!c.other,
-        "mfa_rotator_column",c.tbl+"."+c.col);
+      check(c.readable===Boolean(allow?.read.includes(c.col))&&c.writable===(Boolean(allow?.write.includes(c.col)))&&!c.other,
+        prefix+"_rotator_column",c.tbl+"."+c.col);
     }
     const access=await rows(`select c.relname tbl,has_table_privilege($1,c.oid,'INSERT,DELETE,TRUNCATE,TRIGGER,REFERENCES') other,
       pg_has_role($1,c.relowner,'MEMBER') owns from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname=$2 and c.relkind in ('r','p','v','m')`,[rotator,schema]);
-    for(const a of access)check(!a.other&&!a.owns,"mfa_rotator_table",a.tbl);
+    for(const a of access)check(!a.other&&!a.owns,prefix+"_rotator_table",a.tbl);
     for(const name of Object.keys(expected)){
       const policies=await rows(`select policyname,cmd,qual,with_check,roles=array[$3::name] only_rotator from pg_policies where schemaname=$1
         and tablename=$2 and $3::name=any(roles)`,[schema,name,rotator]);
       check(policies.length===2&&policies.every(p=>p.only_rotator)&&policies.some(p=>p.cmd==="SELECT")&&policies.some(p=>p.cmd==="UPDATE"&&
-        p.with_check?.includes("v2")&&p.with_check?.includes("vault")&&!/\bor\b/i.test(p.with_check)),"mfa_rotator_policy",name);
+        p.with_check?.includes("v2")&&p.with_check?.includes(prefix==="mfa"?"vault":"fingerprint")&&!/\bor\b/i.test(p.with_check)),prefix+"_rotator_policy",name);
     }
+  }
+  }
+  for(const role of ["syswork_runtime","syswork_operation","syswork_worker"]){
+    const [priv]=await rows("select has_column_privilege($1,format('%I.fleet_drivers',$2::text),'license','SELECT') readable",[role,schema]);
+    check(!priv.readable,"cnh_runtime_ciphertext",role);
   }
   const scoped=await rows(`select tablename name,permissive,roles=array['syswork_operation']::name[] only_operation,qual,with_check from pg_policies where schemaname=$1 and policyname='service_session_scope'`,[schema]);
   for(const t of tables.filter(t=>t.tenant&&t.branch&&t.forced||t.name==="catalog_requests")){

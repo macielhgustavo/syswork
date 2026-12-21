@@ -9,23 +9,12 @@ import {
   Res,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { createHmac, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 import { z } from "zod";
 import { uuid } from "../../../packages/contracts";
 import { order } from "./orders";
 import { audit, digest, requireThat, scoped, sessionHash } from "./security";
-const signingKey = z
-  .string()
-  .regex(
-    /^[0-9a-f]{64}$/,
-    "PHOTO_SIGNING_KEY deve conter 32 bytes hexadecimais.",
-  )
-  .parse(process.env.PHOTO_SIGNING_KEY);
-const signature = (req: Request, id: string, until: number) =>
-  createHmac("sha256", signingKey)
-    .update(sessionHash(req) + "/" + id + "/" + until)
-    .digest("hex");
+import {documentCrypto} from "./document-crypto";
 @Controller()
 export class Photos {
   @Post("orders/:id/photos") async upload(
@@ -130,7 +119,7 @@ export class Photos {
           "?until=" +
           until +
           "&sig=" +
-          signature(req, photo, until),
+          documentCrypto().signLink({tenant:a.tenant,branch:a.branch,session:sessionHash(req),order:id.toLowerCase(),photo:photo.toLowerCase(),until}),
       };
     });
   }
@@ -145,17 +134,13 @@ export class Photos {
     const v = z
       .strictObject({
         until: z.coerce.number().int(),
-        sig: z.string().regex(/^[0-9a-f]{64}$/),
+        sig: z.string().regex(/^(?:[0-9a-f]{64}|v2\.[a-z0-9][a-z0-9_-]{0,31}\.[0-9a-f]{64})$/),
       })
       .parse(raw);
     const bytes = await scoped(req, async (db, a) => {
       await order(db, a, id);
       requireThat(
-        v.until >= Date.now() &&
-          timingSafeEqual(
-            Buffer.from(v.sig),
-            Buffer.from(signature(req, photo, v.until)),
-          ),
+        documentCrypto().verifyLink({tenant:a.tenant,branch:a.branch,session:sessionHash(req),order:id.toLowerCase(),photo:photo.toLowerCase(),until:v.until},v.sig),
         403,
         "Link expirado ou inválido.",
       );

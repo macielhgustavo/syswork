@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
-import { existsSync } from "node:fs";
+import { existsSync,mkdtempSync,writeFileSync,rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import net from "node:net";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -46,6 +47,11 @@ const env = {
   SYSWORK_ASSISTED_MFA_RECOVERY:"0",
   SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   SYSWORK_MFA_CRYPTO_MODE:"legacy",
+  SYSWORK_DOCUMENT_CRYPTO_MODE:"legacy",
+  SYSWORK_DOCUMENT_DEPLOYMENT_ID:"",
+  SYSWORK_PHOTO_KEYS_FILE:"",
+  SYSWORK_CNH_ENCRYPTION_KEYS_FILE:"",
+  SYSWORK_CNH_INDEX_KEYS_FILE:"",
   SYSWORK_MFA_DEPLOYMENT_ID:"",
   SYSWORK_MFA_VAULT_URL:"",
   SYSWORK_MFA_VAULT_KEY:"",
@@ -91,7 +97,8 @@ async function healthy(url) {
 await admin.connect();
 let created = false;
 const provisioned=[];
-let serviceEnv,rotationUrl;
+let serviceEnv,rotationUrl,cnhRotationUrl;
+let documentMount;
 try {
   await admin.query("create database " + name);
   created = true;
@@ -101,7 +108,7 @@ try {
   // Cluster-local synthetic service credentials, never persisted to .env. The
   // migration itself creates NOLOGIN roles; this grants temporary logins only.
   const credentials={};
-  for(const key of ["operation","identity","console","worker","lead",...(mode==="integration"?["mfa_rotator"]:[])]){
+  for(const key of ["operation","identity","console","worker","lead",...(mode==="integration"?["mfa_rotator","cnh_rotator"]:[])]){
     const role="syswork_"+key,pw=randomBytes(32).toString("hex");
     const current=(await admin.query("select rolcanlogin from pg_roles where rolname=$1",[role])).rows[0];
     // Never overwrite credentials for an existing enabled role.
@@ -110,6 +117,7 @@ try {
     provisioned.push(role);
     const u=new URL(env.DATABASE_URL);u.username=role;u.password=pw;
     if(key==="mfa_rotator")rotationUrl=u.href;
+    else if(key==="cnh_rotator")cnhRotationUrl=u.href;
     else credentials["SYSWORK_"+key.toUpperCase()+"_DB_URL"]=u.href;
   }
   Object.assign(env,credentials,{SYSWORK_DB_NAME:name,SYSWORK_DB_SCHEMA:"public"});
@@ -120,6 +128,15 @@ try {
   try{
     await fixtures.query("with op as (insert into platform_users(email,password) select 'owner@test.example',password from accounts where email='admin@rotaazul.example' returning id) insert into platform_codes(owner_id,digest) select id,encode(sha256($1::bytea),'hex') from op",[env.TEST_OPERATOR_CODE])
   }finally{await fixtures.end()}
+  if(mode==="e2e"||mode==="vercel"){
+    documentMount=mkdtempSync(join(tmpdir(),"syswork-browser-docs-"));
+    for(const purpose of ["PHOTO","CNH_ENCRYPTION","CNH_INDEX"]){
+      const file=join(documentMount,purpose);
+      writeFileSync(file,JSON.stringify({active:"test-v1",keys:{"test-v1":randomBytes(32).toString("hex")}}),{mode:0o600});
+      env["SYSWORK_"+purpose+"_KEYS_FILE"]=file;
+    }
+    Object.assign(env,{SYSWORK_DOCUMENT_CRYPTO_MODE:"strict",SYSWORK_DOCUMENT_DEPLOYMENT_ID:"browser-synthetic",PHOTO_SIGNING_KEY:""});
+  }
   if (mode === "vercel") {
     Object.assign(env, {
       VERCEL: "1",
@@ -157,7 +174,7 @@ try {
       const port = String(await freePort());
       const isolated = start(binOf("next", "next"),
         ["start", "apps/web", "-p", port, "-H", "127.0.0.1"],
-        serviceEnv({PORT:port,SYSWORK_OPERATION_DB_URL:"",PHOTO_SIGNING_KEY:""}));
+        serviceEnv({PORT:port,SYSWORK_OPERATION_DB_URL:"",PHOTO_SIGNING_KEY:"",SYSWORK_PHOTO_KEYS_FILE:""}));
       const origin = "http://127.0.0.1:" + port;
       await healthy(origin);
       const failure = await fetch(origin + "/api/v1/health");
@@ -212,6 +229,8 @@ try {
       "tests/connection.test.ts",
       "tests/audit-checkpoint.test.ts",
       "tests/mfa-crypto.test.ts",
+      "tests/document-crypto.test.ts",
+      "tests/audit-chain.test.ts",
       "tests/service-boundaries.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
@@ -224,6 +243,7 @@ try {
     ]);
     // Run rotation last: earlier tests deliberately use legacy factors.
     await run("--import",["tsx","--test","tests/mfa-rotation.test.ts"],{...env,SYSWORK_MFA_ROTATION_DB_URL:rotationUrl});
+    await run("--import",["tsx","--test","tests/cnh-rotation.test.ts"],{...env,SYSWORK_CNH_ROTATION_DB_URL:cnhRotationUrl});
   }
 } finally {
   await Promise.all(
@@ -238,4 +258,5 @@ try {
   if (created) await admin.query("drop database " + name + " with (force)");
   for(const role of provisioned)await admin.query("alter role "+role+" nologin password null");
   await admin.end();
+  if(documentMount)rmSync(documentMount,{recursive:true,force:true});
 }

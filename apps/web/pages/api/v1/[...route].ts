@@ -74,7 +74,7 @@ function unavailable(res: NextApiResponse, stage: "proxy" | "config" | "runtime"
     correlationId,
     ...(stage === "config" && {
       databaseConfigured: Boolean(process.env.DATABASE_URL),
-      signingKeyConfigured: Boolean(process.env.PHOTO_SIGNING_KEY),
+      signingKeyConfigured: Boolean(process.env.PHOTO_SIGNING_KEY||process.env.SYSWORK_PHOTO_KEYS_FILE),
     }),
   }));
   if (res.headersSent) return res.end();
@@ -93,7 +93,7 @@ export default async function handler(
 ) {
   if (process.env.VERCEL !== "1") return proxy(req, res);
 
-  if (!(process.env.SYSWORK_DB_ISOLATION==="1"?process.env.SYSWORK_OPERATION_DB_URL:process.env.DATABASE_URL) || !process.env.PHOTO_SIGNING_KEY)
+  if (!(process.env.SYSWORK_DB_ISOLATION==="1"?process.env.SYSWORK_OPERATION_DB_URL:process.env.DATABASE_URL) || !(process.env.PHOTO_SIGNING_KEY||process.env.SYSWORK_PHOTO_KEYS_FILE))
     return unavailable(res, "config");
 
   try {
