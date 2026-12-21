@@ -16,7 +16,16 @@ const outbox = createOutbox(
   protectedStore,
   () => Crypto.randomUUID(),
   (member, body) => api.reading(member, body),
-  (...args) => observers.forEach((fn) => fn(...args)),
+  (...args) => {
+    for (const fn of observers) {
+      try {
+        fn(...args);
+      } catch {
+        // Um erro de apresentação não deve interromper o envio do lote.
+        console.warn("Falha ao atualizar o estado visual do recibo.");
+      }
+    }
+  },
 );
 export const { loadQueue, removeFromQueue, flushQueue } = outbox;
 export async function enqueue(...args: Parameters<typeof outbox.enqueue>) {

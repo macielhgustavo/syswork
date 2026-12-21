@@ -40,8 +40,7 @@ function toneOf(colors: import("./theme").Palette, tire?: Row) {
     return { label: "Sulco crítico", color: colors.danger };
   if (tire.level === "atencao")
     return { label: "Em atenção", color: colors.warning };
-  if (tire.level === "ok")
-    return { label: "Sulco OK", color: colors.emeraldDark };
+  if (tire.level === "ok") return { label: "Sulco OK", color: colors.success };
   return { label: "Sem classificação", color: colors.muted };
 }
 
@@ -133,12 +132,12 @@ export function VehicleMap({
   const picture = useMemo(
     () =>
       geom
-        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${geom.height}"><defs>${paints}</defs>${chassis(layout)}${positions
+        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${geom.height}"><defs>${paints}<g id="tirePattern">${tread}</g></defs>${chassis(layout)}${positions
             .map((p) => {
               const spot = geom.spots.get(p.code);
               if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y))
                 return "";
-              return `<g transform="translate(${spot.x} ${spot.y})" opacity="${p.tire ? 1 : 0.24}">${tread}</g>`;
+              return `<g transform="translate(${spot.x} ${spot.y})" opacity="${p.tire ? 1 : 0.24}"><use href="#tirePattern"/></g>`;
             })
             .join("")}</svg>`
         : "",
@@ -274,9 +273,12 @@ export function VehicleMap({
               >
                 <Text
                   maxFontSizeMultiplier={1.25}
-                  style={[styles.diagramText, { color }]}
+                  style={[
+                    styles.diagramText,
+                    { color: mode === "Pressão" ? colors.text : color },
+                  ]}
                 >
-                  {tire?.level === "critico" ? "! " : ""}
+                  {mode !== "Pressão" && tire?.level === "critico" ? "! " : ""}
                   {value}
                 </Text>
               </Pressable>
@@ -439,8 +441,11 @@ export function VehicleMap({
               {chosen.code} {fire || chosenTone.label}
             </Text>
             <Text style={{ fontFamily: font.medium, color: chosenTone.color }}>
-              {chosenTone.label} · {reading(chosenTire, "Sulcos")} ·{" "}
-              {reading(chosenTire, "Pressão")}
+              {chosenTone.label} · {reading(chosenTire, "Sulcos")}
+              <Text style={{ color: colors.text }}>
+                {" "}
+                / {reading(chosenTire, "Pressão")}
+              </Text>
             </Text>
           </View>
           <PatioIcon name="chevron" color={colors.muted} />
@@ -464,8 +469,21 @@ export function VehicleMap({
       </Reveal>
       {full && (
         <MapStage
+          step={(direction) =>
+            choose(
+              positions[
+                (positions.indexOf(chosen) + direction + positions.length) %
+                  positions.length
+              ].code,
+            )
+          }
           ratio={WIDTH / geom.height}
           summary={
+            (mode === "Pressão"
+              ? "Pressão (psi) · "
+              : mode === "Sulcos"
+                ? "Sulco (mm) · "
+                : "") +
             chosen.code +
             " · " +
             (fire || "Livre") +
@@ -705,7 +723,7 @@ const mapStyles = themed((colors) =>
       alignItems: "center",
       justifyContent: "space-between",
       gap: 8,
-      backgroundColor: colors.emerald,
+      backgroundColor: colors.petrolLight,
       borderRadius: 10,
       paddingHorizontal: 12,
     },

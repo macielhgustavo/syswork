@@ -74,17 +74,19 @@ export function Tread({
                 {label}
               </Text>
             )}
-            <Text
-              style={{
-                fontFamily: font.bold,
-                fontVariant: ["tabular-nums"],
-                color: tint,
-                fontSize: 16,
-              }}
-            >
-              {value}
-              {n != null ? " mm" : ""}
-            </Text>
+            {(!select || n != null) && (
+              <Text
+                style={{
+                  fontFamily: font.bold,
+                  fontVariant: ["tabular-nums"],
+                  color: tint,
+                  fontSize: 16,
+                }}
+              >
+                {value}
+                {n != null ? " mm" : ""}
+              </Text>
+            )}
           </>
         );
         const style = { flex: 1, gap: 5, alignItems: "center" as const };

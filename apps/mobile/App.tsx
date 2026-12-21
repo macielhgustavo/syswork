@@ -38,7 +38,7 @@ export type PatioTabs = {
   Inicio: undefined;
   Campo: undefined;
   Veiculos: undefined;
-  Pneus: undefined;
+  Pneus: { unchecked: boolean; request: number } | undefined;
   Ajustes: undefined;
   Sincronizar: undefined;
 };
@@ -52,6 +52,7 @@ type Routes = {
     baseVersion?: number;
     round?: import("./src/round").Round;
     location?: string;
+    fromMap?: boolean;
   };
   Sincronizar: undefined;
 };
@@ -105,25 +106,31 @@ function Root() {
           component={Tabs}
           options={{ headerShown: false }}
         />
-        <Stack.Screen
-          name="VehicleDetail"
-          component={VehicleDetailScreen}
-          options={({ route }) => ({ title: route.params.plate })}
-        />
-        <Stack.Screen
-          name="TireDetail"
-          component={TireDetailScreen}
-          options={{ title: "Prontuário" }}
-        />
-        <Stack.Screen
-          name="Inspection"
-          component={InspectionScreen}
-          options={{
-            title: "Aferição",
-            animation: motion ? "fade_from_bottom" : "none",
-          }}
-        />
-        {(can(me.role, "inspect") || me.role === "motorista") && (
+        {can(me.role, "fleet_view") && (
+          <>
+            <Stack.Screen
+              name="VehicleDetail"
+              component={VehicleDetailScreen}
+              options={({ route }) => ({ title: route.params.plate })}
+            />
+            <Stack.Screen
+              name="TireDetail"
+              component={TireDetailScreen}
+              options={{ title: "Prontuário" }}
+            />
+          </>
+        )}
+        {can(me.role, "inspect") && (
+          <Stack.Screen
+            name="Inspection"
+            component={InspectionScreen}
+            options={{
+              title: "Aferição",
+              animation: motion ? "fade_from_bottom" : "none",
+            }}
+          />
+        )}
+        {can(me.role, "inspect") && me.role !== "motorista" && (
           <Stack.Screen
             name="Sincronizar"
             component={SyncScreen}
@@ -152,7 +159,7 @@ function Tabs() {
         tabBarActiveTintColor: colors.emeraldDark,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
-        tabBarShowLabel: width / fontScale >= 300,
+        tabBarShowLabel: width / fontScale >= 265,
         tabBarStyle: {
           height: inset.bottom + 62,
           paddingTop: 6,

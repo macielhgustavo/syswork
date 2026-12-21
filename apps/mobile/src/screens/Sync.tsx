@@ -12,15 +12,8 @@ import {
 } from "react-native";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import {
-  Button,
-  Card,
-  Empty,
-  ErrorBox,
-  Muted,
-  RowLine,
-  Title,
-} from "../components";
+import { Button, Card, ErrorBox, Muted, RowLine, Title } from "../components";
+import { PatioIcon } from "../PatioIcon";
 import { useLoad } from "../hooks";
 import { removeFromQueue } from "../queue";
 import { useTheme, themed, font } from "../theme";
@@ -53,6 +46,7 @@ export function SyncScreen() {
     return unsub;
   }, []);
 
+  const unreachable = online && !!conflicts.error;
   async function discard(mutationId: string, label: string) {
     if (!me) return;
     Alert.alert(
@@ -98,16 +92,18 @@ export function SyncScreen() {
             <Text
               style={{
                 fontFamily: font.bold,
-                color: colors.emeraldDark,
+                color: online && !unreachable ? colors.success : colors.warning,
                 letterSpacing: 1,
                 fontSize: 12,
               }}
             >
-              {online === null
-                ? "VERIFICANDO REDE"
-                : online
-                  ? "ONLINE"
-                  : "OFFLINE"}
+              {unreachable
+                ? "SERVIDOR SEM CONFIRMAÇÃO"
+                : online === null
+                  ? "VERIFICANDO REDE"
+                  : online
+                    ? "ONLINE"
+                    : "OFFLINE"}
             </Text>
             <Title>
               {queueError
@@ -164,7 +160,21 @@ export function SyncScreen() {
       }
       ListEmptyComponent={
         queueError ? undefined : (
-          <Empty title="Fila vazia" hint="Nenhum registro local pendente." />
+          <Reveal
+            style={{ paddingVertical: 24, alignItems: "center", gap: 10 }}
+          >
+            <View
+              style={{
+                backgroundColor: colors.successBg,
+                borderRadius: 32,
+                padding: 16,
+              }}
+            >
+              <PatioIcon name="check" color={colors.success} size={30} />
+            </View>
+            <Text style={styles.section}>Fila vazia</Text>
+            <Muted>Nenhum registro local pendente.</Muted>
+          </Reveal>
         )
       }
       ListFooterComponent={

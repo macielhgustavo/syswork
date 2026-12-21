@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import {
+  Dimensions,
+  useWindowDimensions,
   Image,
   ImageBackground,
   Keyboard,
@@ -22,6 +24,16 @@ export function LoginScreen() {
   const { colors, dark, select, saving, failed } = useTheme();
   const { signIn } = useAuth();
   const inset = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  // A abertura do teclado e o retorno de validação não redimensionam a foto.
+  const cover = Math.max(
+    180,
+    Math.min(
+      380,
+      width * 0.87,
+      Dimensions.get("screen").height - 520 * Math.max(1, fontScale),
+    ),
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
@@ -92,8 +104,7 @@ export function LoginScreen() {
           style={{
             paddingTop: inset.top + space.page,
             paddingHorizontal: space.section,
-            minHeight: 222 + inset.top,
-            flexGrow: 1,
+            minHeight: cover + inset.top,
             justifyContent: "space-between",
             paddingBottom: radius.sheet + 22,
           }}

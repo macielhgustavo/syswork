@@ -24,9 +24,12 @@ type Nav = {
   navigate: (screen: string, params?: object) => void;
   addListener: (event: "focus", cb: () => void) => () => void;
 };
-function FieldTasks({ open }: { open: () => void }) {
+function FieldTasks({ open, version }: { open: () => void; version: number }) {
   const { queue } = useAuth();
-  const { data, error, reload } = useLoad(api.operations, [queue.length]);
+  const { data, error, reload } = useLoad(api.operations, [
+    queue.length,
+    version,
+  ]);
   if (error) return <ErrorBox message={error} onRetry={() => void reload()} />;
   if (!data) return <Muted>Consultando escala…</Muted>;
   const tasks = missing(data).filter(
@@ -66,9 +69,14 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
   const online = isConnected && isInternetReachable !== false;
   const { me, queue, queueError, syncing } = useAuth();
   const { data, updated, error, loading, reload } = useLoad(api.summary);
+  const [revision, refresh] = React.useReducer((x) => x + 1, 0);
+  const update = React.useCallback(() => {
+    refresh();
+    void reload();
+  }, [reload]);
   React.useEffect(
-    () => navigation.addListener("focus", () => void reload()),
-    [navigation, reload],
+    () => navigation.addListener("focus", update),
+    [navigation, update],
   );
   if (!me) return null;
   const inspect = can(me.role, "inspect");
@@ -86,10 +94,7 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
     <ScrollView
       style={{ backgroundColor: colors.card }}
       refreshControl={
-        <RefreshControl
-          refreshing={loading && !!data}
-          onRefresh={() => void reload()}
-        />
+        <RefreshControl refreshing={loading && !!data} onRefresh={update} />
       }
       contentContainerStyle={{
         paddingHorizontal: space.page,
@@ -109,17 +114,24 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
                 height: 7,
                 width: 7,
                 borderRadius: 4,
-                backgroundColor: online ? colors.success : colors.warning,
+                backgroundColor:
+                  online && !error ? colors.success : colors.warning,
               }}
             />
             <Text
               style={{
                 fontFamily: font.medium,
                 fontSize: 13,
-                color: online ? colors.success : colors.warning,
+                color: online && !error ? colors.success : colors.warning,
               }}
             >
-              {online == null ? "Verificando" : online ? "Online" : "Offline"}
+              {online == null
+                ? "Verificando"
+                : !online
+                  ? "Offline"
+                  : error
+                    ? "Sem resposta"
+                    : "Online"}
             </Text>
           </View>
         </View>
@@ -271,7 +283,11 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
             >
               {(
                 [
-                  ["Críticos", data.critical, colors.danger],
+                  [
+                    data.critical === 1 ? "Crítico" : "Críticos",
+                    data.critical,
+                    colors.danger,
+                  ],
                   ["Atenção", data.attention, colors.warning],
                   ["Sem aferição", data.unchecked, colors.text],
                 ] as const
@@ -330,7 +346,10 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
         )}
         {!data && loading && <ActivityIndicator color={colors.emeraldDark} />}
         {["gestor_frota", "admin"].includes(me.role) && (
-          <FieldTasks open={() => navigation.navigate("Campo")} />
+          <FieldTasks
+            version={revision}
+            open={() => navigation.navigate("Campo")}
+          />
         )}
         {updated && (
           <Muted>

@@ -319,7 +319,10 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
    const tabProps=()=>{
      const stack=root().props.children.props;
      const routes=names(stack.children);
-     assert.equal(routes.includes("Sincronizar"),profile!=="financeiro");
+     const collect=profile==="gestor_frota"||profile==="borracheiro";
+     assert.equal(routes.includes("Sincronizar"),collect);
+     assert.equal(routes.includes("Inspection"),collect);
+     for(const detail of ["TireDetail","VehicleDetail"])assert.equal(routes.includes(detail), profile!=="motorista");
      assert.equal(routes[0],"Patio");
      return stack.children[0].props.component().props;
    };

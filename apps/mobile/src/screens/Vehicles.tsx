@@ -236,11 +236,7 @@ export function VehicleDetailScreen({
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
           {error && <ErrorBox message={error} onRetry={() => void reload()} />}
-          {vehicle && (
-            <Muted>
-              {vehicleSubtitle(vehicle)} · {fmtKm(vehicleKm(vehicle))}
-            </Muted>
-          )}
+          {vehicle && <Muted>{vehicleSubtitle(vehicle)}</Muted>}
           {me && canCollect(me.member) && !queueError && steps.length > 0 && (
             <Button
               icon="gauge"
@@ -276,6 +272,9 @@ export function VehicleDetailScreen({
                 navigation.navigate("TireDetail", { id, fireNumber })
               }
             />
+          )}
+          {vehicle && (
+            <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
           )}
           {vehicle && (
             <RowLine

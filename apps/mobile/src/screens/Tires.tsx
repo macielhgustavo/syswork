@@ -397,7 +397,7 @@ export function TireDetailScreen({
             {canMeasure && (
               <Button
                 label="Nova aferição"
-                disabled={queueError || pending.length > 0}
+                disabled={queueError}
                 onPress={() =>
                   navigation.navigate("Inspection", {
                     id,
@@ -552,7 +552,7 @@ function InspectionForm({ navigation, route }: InspectionProps) {
   const { colors } = useTheme();
   const inset = useSafeAreaInsets();
   const styles = sheet(colors);
-  const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
+  const { me, queue, queueError, refreshQueue, syncNow, syncing } = useAuth();
   const [focused, focus] = useState<MeasurementField | null>(null);
   const { width, fontScale } = useWindowDimensions();
   const sideBySide = (width - 80) / fontScale >= 240;
@@ -583,13 +583,22 @@ function InspectionForm({ navigation, route }: InspectionProps) {
   const next = round?.steps[round.index + 1];
   const blocked =
     queueError ||
-    queue.some((row) => row.kind === "afericao" && row.target === id);
+    (!!round &&
+      queue.some((row) => row.kind === "afericao" && row.target === id));
   const depths = [values.ext, values.center, values.int].map(parseGroove);
+  const review =
+    depths
+      .map((n) => (n === null ? "—" : (n / 10).toFixed(1).replace(".", ",")))
+      .join(" / ") +
+    " mm · " +
+    (values.pressure || "—") +
+    " psi" +
+    (values.odometer ? " · " + values.odometer + " km" : "");
   const critical = depths.some((n) => n !== null && n < LEGAL_MIN_GROOVE);
   const [receipt, setReceipt] = useState<"registrada" | "conflito">();
   const [mutation, setMutation] = useState("");
   const queued = queue.find((item) => item.mutationId === mutation);
-  const { syncing } = useAuth();
+  const savedId = useRef("");
   useEffect(
     () =>
       observeReceipt((member, id, state) => {
@@ -597,7 +606,7 @@ function InspectionForm({ navigation, route }: InspectionProps) {
       }),
     [me?.member],
   );
-  const savedId = useRef("");
+
   const validVersion =
     typeof baseVersion === "number" &&
     Number.isInteger(baseVersion) &&
@@ -650,7 +659,6 @@ function InspectionForm({ navigation, route }: InspectionProps) {
       if (active.current) {
         savedId.current = batch[batch.length - 1].mutationId;
         setMutation(savedId.current);
-        feedback(true);
       }
     } catch {
       submitting.current = false;
@@ -665,6 +673,7 @@ function InspectionForm({ navigation, route }: InspectionProps) {
     if (active.current) {
       setBusy(false);
       setSaved(true);
+      feedback(true);
     }
     // A confirmação de gravação local não espera pela rede nem depende dela.
     void refreshQueue()
@@ -706,6 +715,7 @@ function InspectionForm({ navigation, route }: InspectionProps) {
           onFocus={() => focus(key)}
           onBlur={() => focus((current) => (current === key ? null : current))}
           selectionColor={colors.emeraldDark}
+          autoFocus={key === "ext" && !!round && round.index > 0}
           selectTextOnFocus
           style={[
             styles.input,
@@ -832,10 +842,33 @@ function InspectionForm({ navigation, route }: InspectionProps) {
                     onPress={() =>
                       navigation.replace("Inspection", {
                         ...next,
-                        round: { ...round, index: round.index + 1 },
+                        round: {
+                          ...round,
+                          index: round.index + 1,
+                          saved: [...(round.saved ?? []), review],
+                        },
                       })
                     }
                   />
+                )}
+                {!next && (
+                  <Disclosure title="Conferir a ronda">
+                    <Muted>
+                      Leituras gravadas no aparelho. Consulte Envios para
+                      acompanhar o recebimento.
+                    </Muted>
+                    {[...(round.saved ?? []), review].map((reading, i) => (
+                      <RowLine
+                        key={round.steps[i].id}
+                        label={
+                          round.steps[i].code +
+                          " · " +
+                          round.steps[i].fireNumber
+                        }
+                        value={reading}
+                      />
+                    ))}
+                  </Disclosure>
                 )}
                 <Button
                   variant="ghost"
@@ -859,6 +892,15 @@ function InspectionForm({ navigation, route }: InspectionProps) {
           </Reveal>
         ) : (
           <>
+            {!round &&
+              queue.some(
+                (row) => row.kind === "afericao" && row.target === id,
+              ) && (
+                <Text style={styles.pending}>
+                  Já existe uma leitura deste pneu na fila. Confira em Envios
+                  antes de repetir a coleta.
+                </Text>
+              )}
             {blocked && (
               <ErrorBox message="Confira Envios antes de continuar. Há uma pendência ou a fila está indisponível." />
             )}
@@ -881,9 +923,9 @@ function InspectionForm({ navigation, route }: InspectionProps) {
               <View
                 style={{ flexDirection: sideBySide ? "row" : "column", gap: 8 }}
               >
-                {input("ext", "12,5", "center")}
-                {input("center", "13,0", "int")}
-                {input("int", "12,8", "pressure")}
+                {input("ext", "—", "center")}
+                {input("center", "—", "int")}
+                {input("int", "—", "pressure")}
               </View>
             </Card>
             <Card>
@@ -902,7 +944,7 @@ function InspectionForm({ navigation, route }: InspectionProps) {
                 }}
               >
                 <View style={{ flex: sideBySide ? 1 : undefined }}>
-                  {input("pressure", "110", "odometer")}
+                  {input("pressure", "—", "odometer")}
                 </View>
                 <View style={{ flex: sideBySide ? 1 : undefined }}>
                   {input("odometer", "Opcional")}
@@ -912,11 +954,9 @@ function InspectionForm({ navigation, route }: InspectionProps) {
             <View style={{ gap: 4 }}>
               <Kicker>Confira · {fireNumber}</Kicker>
               <Muted>
-                {[values.ext, values.center, values.int]
-                  .map((x) => x || "—")
-                  .join(" / ")}{" "}
-                mm · {values.pressure || "—"} psi
-                {values.odometer ? " · " + values.odometer + " km" : ""}
+                {depths.every((n) => n === null) && !values.pressure
+                  ? "Use vírgula ou ponto para os sulcos. Informe a pressão em psi."
+                  : review}
               </Muted>
             </View>
             {failure ? <ErrorBox message={failure} /> : null}
