@@ -2,14 +2,14 @@ import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { type Db, pool, transaction } from "../../../packages/db";
+import { type Db, servicePool, identityTransaction as transaction } from "../../../packages/db";
 import { uuid, invite, email } from "../../../packages/contracts";
 import { costDecision, costReversal } from "../../../packages/contracts/frota";
 import { reversal } from "../../../packages/intelligence/contracts";
 import { segmentRoles } from "../../../packages/domain";
 import { acceptedStep, newFactor, newRecoveryCodes, openFactor, sealFactor } from "./mfa";
 
-import { audit, digest, hashPassword, Fault, rate, requireThat, scoped, sessionHash, verifyPassword, type Actor } from "./security";
+import { audit, digest, hashPassword, Fault, rate, requireThat, identityScoped as scoped, sessionHash, verifyPassword, type Actor } from "./security";
 
 export const actions=z.enum(["cost.decision","cost.reverse","supply.reverse","team.invite","team.revoke","mfa.recover"]);
 export type CriticalAction=z.infer<typeof actions>;
@@ -127,7 +127,7 @@ async function targetProof(value:{email:string;password:string;token:string},req
  requireThat(assistedRecoveryEnabled(),503,"Recuperação assistida indisponível.","RECOVERY_CONFIG");
  await rate("assisted-recovery/ip/"+req.ip,25);
  await rate("assisted-recovery/token/"+digest(value.token),8);
- const u=(await pool.query("select * from web_login_record($1)",[value.email])).rows[0];
+ const u=(await servicePool("identity").query("select * from web_login_record($1)",[value.email])).rows[0];
  const valid=await verifyPassword(value.password,u?.password||await dummy);
  requireThat(valid&&u?.active,403,"Recuperação indisponível ou expirada.","RECOVERY_INVALID");
  return u as {id:string;password:string;active:boolean};
@@ -186,7 +186,7 @@ export class SecurityControls {
  @Post("recovery/begin") async begin(@Req() req:Request,@Body() raw:unknown){
   const v=recoveryBegin.parse(raw),u=await targetProof(v,req);
   const version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
-  const r=(await pool.query("select security_recovery_begin($1,$2,$3,$4,$5,$6) ok",
+  const r=(await servicePool("identity").query("select security_recovery_begin($1,$2,$3,$4,$5,$6) ok",
    [digest(v.token),u.id,u.password,version,sealFactor(secret,u.id,version),codes.map(digest)])).rows[0];
   requireThat(r?.ok,403,"Recuperação indisponível ou expirada.","RECOVERY_INVALID");
   return {version,secret,recoveryCodes:codes};

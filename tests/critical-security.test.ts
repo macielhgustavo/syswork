@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomUUID,randomBytes,createHash} from "node:crypto";
+import {randomUUID,randomBytes,createHash,generateKeyPairSync} from "node:crypto";
 import {TOTP} from "otpauth";
 import {spawnSync} from "node:child_process";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {setTimeout as wait} from "node:timers/promises";
 import {Client} from "pg";
 import {newFactor,sealFactor,newRecoveryCodes} from "../apps/api/src/mfa";
 
@@ -38,9 +39,16 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
   return {id,member,email,version,secret,codes,cookie};
  }
  type User=Awaited<ReturnType<typeof actor>>;
- const proof=(a:User,offset:number)=>({password,code:new TOTP({secret:a.secret}).generate({timestamp:(Math.floor(Date.now()/30000)+offset)*30000})});
- const open=async(a:User,action:string,resource:string,payload:object,offset:number)=>ok(await request("identity/security/approvals",{action,resource,payload,...proof(a,offset)},a.cookie));
- const review=(a:User,id:string,offset:number,approved=true)=>request("identity/security/approvals/"+id+"/review",{approved,...proof(a,offset)},a.cookie);
+ // The oldest accepted TOTP (-1) must not cross a 30 s boundary while
+ // bcrypt and the real SQL transaction verify it. Wait only in the fixture;
+ // never relax the actual replay/clock-window enforcement.
+ const proof=async(a:User,offset:number)=>{
+  const remaining=30000-Date.now()%30000;
+  if(offset===-1&&remaining<5000)await wait(remaining+100);
+  return {password,code:new TOTP({secret:a.secret}).generate({timestamp:(Math.floor(Date.now()/30000)+offset)*30000})};
+ };
+ const open=async(a:User,action:string,resource:string,payload:object,offset:number)=>ok(await request("identity/security/approvals",{action,resource,payload,...await proof(a,offset)},a.cookie));
+ const review=async(a:User,id:string,offset:number,approved=true)=>request("identity/security/approvals/"+id+"/review",{approved,...await proof(a,offset)},a.cookie);
  try{
   await db.query("insert into organizations(id,name,slug,segment) values($1,'Isolated 2C',$2,'transportadora')",[tenant,"sec-"+tenant]);
   await db.query("insert into branches(id,tenant,name) values($1,$2,'Principal'),($3,$2,'Other')",[branch,tenant,otherBranch]);
@@ -49,8 +57,8 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
   const invite={email:"invite-"+randomUUID()+"@example.invalid",role:"motorista"};
   const required=await expectStatus(await request("invitations",invite,a.cookie),403,"CRITICAL_APPROVAL_REQUIRED");
   assert.equal(required.detail.action,"team.invite");assert.equal(required.detail.resource,branch);
-  await expectStatus(await request("identity/security/approvals",{action:"team.invite",resource:branch,payload:invite,password:"wrong",code:proof(a,-1).code},a.cookie),403,"STEP_UP_INVALID");
-  const firstProof=proof(a,-1);
+  await expectStatus(await request("identity/security/approvals",{action:"team.invite",resource:branch,payload:invite,password:"wrong",code:(await proof(a,-1)).code},a.cookie),403,"STEP_UP_INVALID");
+  const firstProof=await proof(a,-1);
   const id=(await ok(await request("identity/security/approvals",{action:"team.invite",resource:branch,payload:invite,...firstProof},a.cookie))).id;
   // Same TOTP is consumed even if another request ID is used.
   await expectStatus(await request("identity/security/approvals",{action:"team.invite",resource:branch,payload:invite,...firstProof},a.cookie),403,"STEP_UP_INVALID");
@@ -77,7 +85,7 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
   await db.query("insert into tire_movements(id,tenant,branch,tire,type,life,cost_cents,actor) values($1,$2,$3,$4,'cadastro',0,85000,$5),($6,$2,$3,$4,'conserto',0,1000,$7)",[movement,tenant,branch,tire,target.id,ownMovement,manager.id]);
   await db.query("commit");
   const decision={mutationId:randomUUID(),decision:"aprovado",note:"Conciliação sintética"};
-  await expectStatus(await request("identity/security/approvals",{action:"cost.decision",resource:ownMovement,payload:decision,...proof(manager,-1)},manager.cookie),403,"AUTOAPROVACAO");
+  await expectStatus(await request("identity/security/approvals",{action:"cost.decision",resource:ownMovement,payload:decision,...await proof(manager,-1)},manager.cookie),403,"AUTOAPROVACAO");
   // A separate financial supervisor created the record in the synthetic test;
   // neither of the two approvers may be that original actor.
   const path="frota/costs/"+movement+"/decision";
@@ -113,12 +121,12 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
   const extra=randomUUID();
   await db.query("insert into memberships(id,tenant,branch,actor,role) values($1,$2,$3,$4,'admin')",[extra,tenant,otherBranch,target.id]);
   const evidence={caseReference:"CASE-TEST-2026",noticeReceipt:"NOTICE-TEST-2026"};
-  await expectStatus(await request("identity/security/approvals",{action:"mfa.recover",resource:target.member,payload:evidence,...proof(maker,-1)},maker.cookie),404,"RECOVERY_INELIGIBLE");
+  await expectStatus(await request("identity/security/approvals",{action:"mfa.recover",resource:target.member,payload:evidence,...await proof(maker,-1)},maker.cookie),404,"RECOVERY_INELIGIBLE");
   await db.query("delete from memberships where id=$1",[extra]);
   const rec=(await open(maker,"mfa.recover",target.member,evidence,-1)).id;
   await expectStatus(await review(target,rec,-1),403,"APPROVAL_INVALID");
   await ok(await review(checker,rec,-1));
-  const key=(await ok(await request("identity/security/recovery/issue",{approval:rec,resource:target.member,payload:evidence,...proof(maker,0)},maker.cookie))).token;
+  const key=(await ok(await request("identity/security/recovery/issue",{approval:rec,resource:target.member,payload:evidence,...await proof(maker,0)},maker.cookie))).token;
   assert.match(key,/^[a-f0-9]{64}$/);
   await db.query("insert into account_passkeys(credential_id,actor,public_key,counter,label) values($1,$2,$3,2,'Synthetic')",[randomBytes(32).toString("base64url"),target.id,randomBytes(64)]);
   assert.equal((await request("me",undefined,target.cookie)).status,200);
@@ -169,8 +177,8 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
    await db.query("grant syswork_audit_reader to "+reader);
    const readerUrl=new URL(adminURL);
    readerUrl.username=reader;readerUrl.password=readerPassword;
-   const check=(file?:string)=>spawnSync(process.execPath,["--import","tsx","scripts/security-audit-check.ts",...(file?[file]:[])],
-    {env:{...process.env,SYSWORK_AUDIT_READER_URL:readerUrl.href},encoding:"utf8",timeout:15000});
+   const check=(file?:string,extra:Record<string,string>={})=>spawnSync(process.execPath,["--import","tsx","scripts/security-audit-check.ts",...(file?[file]:[])],
+    {env:{...process.env,SYSWORK_AUDIT_READER_URL:readerUrl.href,...extra},encoding:"utf8",timeout:15000});
    const initial=check();assert.equal(initial.status,0,initial.stderr);
    const checkpoint=JSON.parse(initial.stdout),file=join(temp,"checkpoint.json");
    assert.ok(checkpoint.scopes.some((r:any)=>r.tenant===tenant));
@@ -184,6 +192,17 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
    scope.head=scope.head==="1".repeat(64)?"2".repeat(64):"1".repeat(64);
    writeFileSync(file,JSON.stringify(checkpoint),{mode:0o600});
    assert.equal(check(file).status,1);
+   const keys=generateKeyPairSync("ed25519",{privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+   const privatePath=join(temp,"sign.pem"),publicPath=join(temp,"verify.pem");
+   writeFileSync(privatePath,keys.privateKey,{mode:0o600});writeFileSync(publicPath,keys.publicKey,{mode:0o600});
+   const signing={SYSWORK_AUDIT_DEPLOYMENT_ID:"synthetic-phase3",SYSWORK_AUDIT_SIGNING_KEY_FILE:privatePath,SYSWORK_AUDIT_PUBLIC_KEY_FILE:publicPath};
+   assert.equal(check(file,signing).status,1); // unsigned predecessor refused
+   const signed=check(undefined,signing);assert.equal(signed.status,0,signed.stderr);
+   writeFileSync(file,signed.stdout,{mode:0o600});
+   const nextSigned=check(file,signing);assert.equal(nextSigned.status,0,nextSigned.stderr);
+   const tampered=JSON.parse(signed.stdout);tampered.checkpoint.scopes[0].head="b".repeat(64);
+   writeFileSync(file,JSON.stringify(tampered),{mode:0o600});
+   assert.equal(check(file,signing).status,1);
   }finally{
    await db.query("drop role if exists "+reader);
    rmSync(temp,{recursive:true,force:true});

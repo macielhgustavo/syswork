@@ -125,7 +125,7 @@ export async function saveDraft(
   const assignee = data.assignee
     ? (
         await db.query(
-          "select u.name from accounts u join memberships m on m.actor=u.id where m.tenant=$1 and m.branch=$2 and u.id=$3 and m.active and u.active and m.role in ('admin','gestor','tecnico') for share of m",
+          "select name from service_lock_member($1,$2,$3,array['admin','gestor','tecnico'])",
           [a.tenant, a.branch, data.assignee],
         )
       ).rows[0]

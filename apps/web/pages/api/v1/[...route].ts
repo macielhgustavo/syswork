@@ -93,7 +93,7 @@ export default async function handler(
 ) {
   if (process.env.VERCEL !== "1") return proxy(req, res);
 
-  if (!process.env.DATABASE_URL || !process.env.PHOTO_SIGNING_KEY)
+  if (!(process.env.SYSWORK_DB_ISOLATION==="1"?process.env.SYSWORK_OPERATION_DB_URL:process.env.DATABASE_URL) || !process.env.PHOTO_SIGNING_KEY)
     return unavailable(res, "config");
 
   try {
@@ -112,6 +112,7 @@ export default async function handler(
       nest(req, res);
     });
     if (
+      process.env.SYSWORK_DB_ISOLATION !== "1" &&
       req.method === "POST" &&
       res.statusCode < 300 &&
       /\/(transitions|retry)(?:\?|$)/.test(req.url || "")

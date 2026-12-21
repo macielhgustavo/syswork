@@ -11,7 +11,7 @@ import {
 import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { pool, transaction, setScope, type Db } from "../../../packages/db";
+import { servicePool, consoleTransaction, identityTransaction, setScope, type Db } from "../../../packages/db";
 import {
   control,
   staffLogin,
@@ -27,7 +27,7 @@ import {
   verifyPassword,
   rate,
   requireThat,
-  scoped,
+  scoped, identityScoped,
   audit,
   once,
   permit,
@@ -55,7 +55,7 @@ async function internal<T>(
   req: Request,
   fn: (db: Db, owner: string) => Promise<T>,
 ) {
-  return transaction(async (db) => {
+  return consoleTransaction(async (db) => {
     const token = key(req);
     const owner = (
       await db.query(
@@ -388,12 +388,12 @@ const dummy = hashPassword(secret());
 export class Platform {
   @Post("demonstrations")
   async requestDemo(@Req() req: Request, @Body() raw: unknown) {
-    await rate("demo/ip/" + req.ip, 12);
+    await rate("demo/ip/" + req.ip, 12,"lead");
     const v = demoRequest.parse(raw);
-    await rate("demo/email/" + v.email, 5);
+    await rate("demo/email/" + v.email, 5,"lead");
     const fingerprint = digest(JSON.stringify([new Date().toISOString().slice(0,10),
       v.email, v.company.toLowerCase(), v.subject]));
-    await pool.query(
+    await servicePool("lead").query(
       `insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version)
        values ($1,$2,$3,$4,$5,$6,'site-1') on conflict do nothing`,
       [fingerprint,v.contact,v.company,v.email,v.fleet,v.subject],
@@ -423,10 +423,10 @@ export class Platform {
     @Body() raw: unknown,
   ) {
     const v = staffLogin.parse(raw);
-    await rate("staff/ip/" + req.ip, 25);
-    await rate("staff/" + v.email, 10);
+    await rate("staff/ip/" + req.ip, 25,"console");
+    await rate("staff/" + v.email, 10,"console");
     const u = (
-      await pool.query(
+      await servicePool("console").query(
         "select id,password from console_login_record($1)",
         [v.email],
       )
@@ -437,7 +437,7 @@ export class Platform {
       "Credenciais inválidas.",
     );
     const rawToken = secret();
-    await transaction(async (db) => {
+    await consoleTransaction(async (db) => {
       const code = await db.query(
         "select console_start($1,$2,$3,$4,$5) started",
         [u.id, u.password, digest(v.code), key(req), digest(rawToken)],
@@ -451,7 +451,7 @@ export class Platform {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("select console_end($1)", [
+    await servicePool("console").query("select console_end($1)", [
       key(req),
     ]);
     res.clearCookie(cookie, settings());
@@ -606,13 +606,13 @@ function administrator(a: Actor) {
 @Controller("activation")
 export class Activation {
   @Get("devices") devices(@Req() req: Request) {
-    return scoped(
+    return identityScoped(
       req,
-      async (db, a) =>
+      async (db) =>
         (
           await db.query(
-            "select s.id,s.device,s.issued,s.expires_at,s.token=$2 as current from sessions s join memberships m on m.id=s.member where m.actor=$1 and s.expires_at>now() order by s.issued desc",
-            [a.actor, sessionHash(req)],
+            "select * from service_devices($1)",
+            [sessionHash(req)],
           )
         ).rows,
     );
@@ -688,7 +688,7 @@ export class Activation {
   }
   @Post("revoke") revoke(@Req() req: Request, @Body() raw: unknown) {
     const { id } = z.strictObject({ id: z.uuid() }).parse(raw);
-    return scoped(req, async (db, a) => {
+    return identityScoped(req, async (db, a) => {
       const r=await db.query("select security_session_revoke_device($1,$2) ok",[sessionHash(req),id]);
       requireThat(r.rows[0]?.ok,404,"Sessão indisponível.");
       await audit(db, a, "sessao.revogada", id);
@@ -700,7 +700,7 @@ export class Activation {
       .strictObject({ password: z.string().min(1).max(100) })
       .parse(raw);
     await rate("backup/" + req.ip, 10);
-    return scoped(req, async (db, a) => {
+    return identityScoped(req, async (db, a) => {
       const user = (
         await db.query("select password from web_actor_record()")
       ).rows[0];
@@ -719,7 +719,7 @@ export class Activation {
   @Post("recover") async reset(@Req() req: Request, @Body() raw: unknown) {
     const c = recovery.parse(raw);
     await rate("recover/" + req.ip, 10);
-    return transaction(async (db) => {
+    return identityTransaction(async (db) => {
       // Mesmo sentido de bloqueio da emissão: conta antes de chave. A
       // segunda utilização volta a conferir o digest depois de obter o lock.
       const hash = digest(c.token);
@@ -729,11 +729,7 @@ export class Activation {
       )).rows[0];
       requireThat(r, 403, invalid);
       const m = (await db.query(
-        `select m.tenant,m.branch from memberships m
-         join organizations o on o.id=m.tenant
-         join branches b on b.id=m.branch and b.tenant=m.tenant
-         where m.actor=$1 and m.active and b.active and o.active and eligible(o.id)
-         order by m.id limit 1 for share of m,b,o`, [r.actor],
+        `select tenant,branch from service_identity_member($1,null)`, [r.actor],
       )).rows[0];
       requireThat(m, 403, invalid);
       const consumed = await db.query(

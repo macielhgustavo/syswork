@@ -504,7 +504,7 @@ async function waitForBlocker(...pids: number[]) {
   while (Date.now() < until) {
     const { rows } = await admin.query(
       `select pid from pg_stat_activity where datname=current_database()
-       and usename='syswork_runtime' and wait_event_type='Lock'
+       and usename in ('syswork_runtime','syswork_operation') and wait_event_type='Lock'
        and not (pid=any($1::int[])) and pg_blocking_pids(pid) && $1::int[]`, [pids],
     );
     if (rows.length) return rows[0].pid as number;

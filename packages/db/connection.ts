@@ -54,3 +54,25 @@ export function validDeployment(db: {
     db.database === "syswork_homolog" && db.role === "syswork_rc54" &&
     !db.creates && !db.legacy;
 }
+
+export const serviceRoles={
+  operation:"syswork_operation",identity:"syswork_identity",console:"syswork_console",
+  worker:"syswork_worker",lead:"syswork_lead",
+} as const;
+export type Service=keyof typeof serviceRoles;
+export function serviceConnection(service:Service,env:Partial<NodeJS.ProcessEnv>):string {
+  // Missing service credentials never fall back to the legacy/other role.
+  const value=env["SYSWORK_"+service.toUpperCase()+"_DB_URL"];
+  const invalid=()=>Error("Conexão isolada de serviço inválida ou ausente.");
+  if(!value||!env.SYSWORK_DB_NAME||env.DATABASE_URL||env.DATABASE_ADMIN_URL)throw invalid();
+  let url:URL;
+  try{
+    url=new URL(value);
+    if(decodeURIComponent(url.pathname.slice(1))!==env.SYSWORK_DB_NAME)throw invalid();
+  }catch{throw invalid()}
+  if(!["postgres:","postgresql:"].includes(url.protocol)||!url.password)throw invalid();
+  const local=["127.0.0.1","localhost","[::1]"].includes(url.hostname);
+  if(!local&&!url.hostname.endsWith(".pooler.supabase.com")&&url.searchParams.get("sslmode")!=="verify-full")throw invalid();
+  if(env.VERCEL_ENV==="preview")throw invalid();
+  return value;
+}

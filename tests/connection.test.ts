@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
 import test from "node:test";
 import { Client } from "pg";
-import { connectionOptions, validDeployment } from "../packages/db/connection";
+import { connectionOptions, validDeployment, serviceConnection } from "../packages/db/connection";
 
 test("Supavisor valida a cadeia oficial e o hostname apesar de parâmetros TLS na URL", () => {
   const options = connectionOptions(
@@ -41,4 +41,18 @@ test("preview não aceita credenciais do runtime de produção mesmo com schema 
   assert.ok(validDeployment(db, env));
   assert.equal(validDeployment(db, { ...env, VERCEL_ENV: "preview" }), false);
   assert.equal(validDeployment({ ...db, creates: true }, env), false);
+});
+
+test("3: isolated service configuration never falls back to a broader credential",()=>{
+ const local="postgresql://syswork_operation:synthetic@127.0.0.1:5432/test";
+ const env={SYSWORK_DB_NAME:"test",SYSWORK_OPERATION_DB_URL:local};
+ assert.equal(serviceConnection("operation",env),local);
+ assert.throws(()=>serviceConnection("identity",env));
+ assert.throws(()=>serviceConnection("operation",{...env,DATABASE_URL:"postgresql://legacy:synthetic@localhost/test"}));
+ assert.throws(()=>serviceConnection("operation",{...env,DATABASE_ADMIN_URL:"postgresql://admin:synthetic@localhost/test"}));
+ assert.throws(()=>serviceConnection("operation",{...env,SYSWORK_DB_NAME:"other"}));
+ assert.throws(()=>serviceConnection("operation",{...env,VERCEL_ENV:"preview"}));
+ assert.throws(()=>serviceConnection("operation",{...env,SYSWORK_OPERATION_DB_URL:"postgresql://x:synthetic@db.example/test?sslmode=require"}));
+ assert.throws(()=>serviceConnection("operation",{...env,SYSWORK_OPERATION_DB_URL:"postgresql://x@localhost/test"}));
+ assert.equal(serviceConnection("operation",{...env,SYSWORK_OPERATION_DB_URL:"postgresql://x:synthetic@db.example/test?sslmode=verify-full"}),"postgresql://x:synthetic@db.example/test?sslmode=verify-full");
 });

@@ -78,7 +78,7 @@ export class Signals {
             requireThat(
               (
                 await db.query(
-                  "select 1 from memberships m join accounts u on m.actor=u.id where m.tenant=$1 and m.branch=$2 and m.actor=$3 and m.active and u.active and m.role in ('admin','gestor_frota') for share of m",
+                  "select 1 from service_lock_member($1,$2,$3,array['admin','gestor_frota'])",
                   [a.tenant, a.branch, c.destination],
                 )
               ).rowCount,

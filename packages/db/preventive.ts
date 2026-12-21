@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { pool, transaction, setScope, type Db } from "./index";
+import { servicePool, workerTransaction as transaction, setScope, type Db } from "./index";
 
 export const plansQuery = `select p.id,p.vehicle,v.plate,s.name,p.due_km,p.due_date::text,p.cycle,
  coalesce(p.due_km<=v.odometer_km,false) or coalesce(p.due_date<=local_day,false) due,
@@ -29,7 +29,7 @@ export async function evaluate(
 
 export async function preventiveSweep() {
   const units =
-    await pool.query(`select distinct on (m.tenant,m.branch) m.tenant,m.branch,m.actor,o.timezone from memberships m
+    await servicePool("worker").query(`select distinct on (m.tenant,m.branch) m.tenant,m.branch,m.actor,o.timezone from memberships m
  join accounts u on u.id=m.actor and u.active join branches b on b.id=m.branch and b.active
  join organizations o on o.id=m.tenant and o.active and o.segment='transportadora' and eligible(o.id)
  where m.active and m.role in ('admin','gestor_frota') order by m.tenant,m.branch,m.id`);

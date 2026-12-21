@@ -2,7 +2,7 @@ import {signalSweep} from "../../../packages/db/signals";
 import {preventiveSweep} from "../../../packages/db/preventive";
 let nextSweep = 0;
 import { setTimeout } from "node:timers/promises";
-import {pool, requireRestrictedRole } from "../../../packages/db";
+import {servicePool, requireRestrictedRole } from "../../../packages/db";
 import { retentionSweep } from "../../../packages/db/retention";
 import { sweep } from "./worker";
 let running = true;
@@ -13,7 +13,7 @@ process.on("SIGINT", () => {
   running = false;
 });
 async function main() {
-  await requireRestrictedRole();
+  await requireRestrictedRole("worker");
   while (running) {
     try {
       if(Date.now()>=nextSweep){nextSweep=Date.now()+60000; await preventiveSweep(); await signalSweep(); await retentionSweep()}
@@ -23,6 +23,6 @@ async function main() {
       await setTimeout(5000);
     }
   }
-  await pool.end();
+  await servicePool("worker").end();
 }
 void main();

@@ -29,8 +29,7 @@ export async function analyse(
   const plan = queryFor(f);
   const units = (
     await db.query(
-      `select b.id,b.name,m.role from memberships m join branches b on b.tenant=m.tenant and b.id=m.branch
-where m.tenant=$1 and m.actor=$2 and m.active and b.active and m.role in ('gestor_frota','admin','financeiro') order by b.name,b.id for share of m`,
+      `select * from service_report_branches($1,$2)`,
       [a.tenant, a.actor],
     )
   ).rows;
