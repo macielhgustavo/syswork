@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { NativeModules, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLoad } from "../hooks";
-import { liveAccess, api, API_URL, ApiError } from "../api";
+import { api, API_URL, ApiError } from "../api";
 import { useAuth } from "../auth";
 import {
   ErrorBox,
@@ -10,9 +10,8 @@ import {
   Chip,
   Muted,
   RowLine,
-  Title,
 } from "../components";
-import { colors, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 
 const roleLabel: Record<string, string> = {
   admin: "Administrador",
@@ -26,6 +25,8 @@ const roleLabel: Record<string, string> = {
 };
 
 function Devices() {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { data, error, reload, loading } = useLoad(api.devices);
   const [busy, set] = useState(false);
   function confirm(id: string) {
@@ -82,6 +83,9 @@ function Devices() {
   );
 }
 export function SettingsScreen() {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
+  const { dark, select, saving, failed } = useTheme();
   const { me, queue, signOut, switchUnit } = useAuth();
   const [busy, setBusy] = useState(false);
 
@@ -121,7 +125,31 @@ export function SettingsScreen() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Title>Configurações</Title>
+      <Card>
+        <Text style={styles.section}>Aparência</Text>
+        <View style={{flexDirection: "row", gap: 12}}>
+          {[false, true].map(night => {
+            const active = dark === night;
+            const swatch = night ? "#112337" : "#FFFFFF";
+            return <Pressable key={String(night)} accessibilityRole="radio"
+              accessibilityState={{checked: active, disabled: saving}}
+              disabled={saving} onPress={() => select(night)}
+              style={{flex: 1, gap: 8, padding: 10, borderRadius: 14, borderWidth: 2,
+                borderColor: active ? colors.emeraldDark : colors.border,
+                backgroundColor: active ? colors.tint : colors.bg}}>
+              <View accessible={false} style={{backgroundColor: swatch, borderRadius: 8, padding: 10, gap: 6}}>
+                <View style={{width: "52%", height: 6, borderRadius: 3, backgroundColor: night ? "#EAF4FD" : "#102238"}}/>
+                <View style={{height: 4, borderRadius: 2, backgroundColor: "#889CAF"}}/>
+                <View style={{width: "70%", height: 10, borderRadius: 3, backgroundColor: "#1265D8"}}/>
+              </View>
+              <Text style={{fontFamily: font.bold, color: active ? colors.emeraldDark : colors.text}}>
+                {night ? "Escuro" : "Claro"}{active ? "  ✓" : ""}
+              </Text>
+            </Pressable>;
+          })}
+        </View>
+        {failed && <Muted>Não foi possível acessar a preferência. Toque no tema para tentar salvar de novo.</Muted>}
+      </Card>
       <Card>
         <Text style={styles.section}>Conta</Text>
         <RowLine label="Nome" value={me?.name ?? "—"} />
@@ -161,15 +189,14 @@ export function SettingsScreen() {
           completos ficam no Syswork web.
         </Muted>
       </Card>
-      {liveAccess && <Button label="Acesso privado da Vercel" variant="ghost" onPress={() => NativeModules.LiveAccess.open()} />}
       <Devices />
       <Button label="Sair" variant="danger" onPress={confirmSignOut} />
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 12 },
+  content: { padding: 16, gap: 14 },
   section: { fontFamily: font.bold, fontSize: 16, color: colors.text },
-});
+}));

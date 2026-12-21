@@ -1,6 +1,7 @@
+import { Tread } from "../Tread";
 import type { Round } from "../round";
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useWindowDimensions, FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {Scanner} from "../Scanner";
 import { api, canCollect } from "../api";
 import { useAuth } from "../auth";
@@ -8,7 +9,7 @@ import { Button, Card, Chip, Empty, ErrorBox, Field, Loading, Muted, RowLine } f
 import { useLoad } from "../hooks";
 import {useDraft} from "../draft";
 import { enqueue } from "../queue";
-import { colors, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 import { fmtCpk, fmtDate, fmtKm, num, text, type Row } from "../types";
 
 type Nav = {
@@ -58,6 +59,8 @@ function tireCpk(t: Row): number | null {
 }
 
 export function TiresScreen({ navigation }: { navigation: Nav }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState("");
@@ -71,7 +74,7 @@ export function TiresScreen({ navigation }: { navigation: Nav }) {
   );
 
   return (
-    <FlatList
+    <FlatList keyboardShouldPersistTaps="handled"
       style={styles.root}
       contentContainerStyle={styles.content}
       data={data ?? []}
@@ -105,6 +108,7 @@ export function TiresScreen({ navigation }: { navigation: Nav }) {
       renderItem={({ item }) => (
         <Pressable
           accessibilityRole="button"
+          style={({pressed})=>({opacity: pressed ? 0.7 : 1})}
           onPress={() =>
             navigation.navigate("TireDetail", { id: item.id, fireNumber: tireTitle(item) })
           }
@@ -140,6 +144,8 @@ export function TireDetailScreen({
   navigation: Nav;
   route: { params: { id: string; fireNumber: string } };
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { me, queue, queueError } = useAuth();
   const { id } = route.params;
   const { data: result, error, loading, reload } = useLoad(() => api.tire(id), [id]);
@@ -300,6 +306,8 @@ type InspectionProps = {
   route: { params: { id: string; fireNumber: string; baseVersion?: number; round?: Round } };
 };
 export function InspectionScreen(props: InspectionProps) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const {id,baseVersion,round}=props.route.params;
   // A aba pode continuar montada ao iniciar a sequência de outro veículo.
   return <InspectionForm key={[id,baseVersion,round?.index,round?.plate].join("/")} {...props} />;
@@ -309,7 +317,12 @@ function InspectionForm({
   navigation,
   route,
 }: InspectionProps) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
+  const [focused, focus] = useState<MeasurementField | null>(null);
+  const { width, fontScale } = useWindowDimensions();
+  const sideBySide = (width - 84) / fontScale >= 270;
   const [values, setValues] = useState<MeasurementValues>({ ext: "", center: "", int: "", pressure: "", odometer: "" });
   const [attempted, setAttempted] = useState(false);
   const [failure, setFailure] = useState("");
@@ -379,7 +392,7 @@ function InspectionForm({
     const error = attempted ? errors[key] : undefined;
     const isGroove = key === "ext" || key === "center" || key === "int";
     return (
-      <View style={styles.inputGroup}>
+      <View style={[styles.inputGroup, sideBySide && isGroove && {flex: 1}]}>
         <Text style={styles.inputLabel}>{measurementLabels[key]}</Text>
         <TextInput
           ref={(node) => { inputs.current[key] = node; }}
@@ -394,7 +407,10 @@ function InspectionForm({
           returnKeyType={next ? "next" : "done"}
           submitBehavior={next ? "submit" : "blurAndSubmit"}
           onSubmitEditing={() => next ? inputs.current[next]?.focus() : Keyboard.dismiss()}
-          style={[styles.input, error && styles.invalidInput]}
+          onFocus={() => focus(key)}
+          onBlur={() => focus(current => current === key ? null : current)}
+          selectionColor={colors.emeraldDark}
+          style={[styles.input, focused === key && {borderColor: colors.emeraldDark, backgroundColor: colors.tint}, error && styles.invalidInput]}
         />
         {error && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>}
       </View>
@@ -406,7 +422,11 @@ function InspectionForm({
       <View style={styles.hero}>
         <Text style={styles.eyebrow}>{round ? `${round.plate}  ·  ${round.steps[round.index].code}  ·  ${round.index+1} de ${round.steps.length}` : "COLETA NO PÁTIO"}</Text>
         <Text accessibilityRole="header" style={styles.heroTitle}>Pneu {fireNumber}</Text>
-        <Text style={styles.heroDetail}>A aferição é salva neste aparelho mesmo sem internet.</Text>
+        {round && <View style={{height: 5, backgroundColor: colors.border, borderRadius: 3}}>
+          <View style={{height: 5, borderRadius: 3, backgroundColor: colors.emerald,
+            width: `${100 * (round.index + (saved ? 1 : 0)) / round.steps.length}%`}} />
+        </View>}
+        <Text style={styles.heroDetail}>Salva no aparelho, mesmo sem internet.</Text>
       </View>
       {draft.warning}
       {draft.gate??(saved ? (
@@ -426,14 +446,17 @@ function InspectionForm({
           {!validVersion && <ErrorBox message="A ficha está sem a versão do pneu. Volte à ficha e atualize os dados antes de coletar." />}
           {!permission && <ErrorBox message="A sessão não permite nova coleta. Confira seu acesso antes de registrar." />}
           <Card>
-            <Text accessibilityRole="header" style={styles.cardHeading}>1. Sulco da banda (mm)</Text>
+            <Text accessibilityRole="header" style={styles.cardHeading}>Sulcos · mm</Text>
             <Muted>Meça os três pontos. Pode usar vírgula ou ponto.</Muted>
+            <Tread zone={focused ? measurementFields.indexOf(focused) : -1} />
+            <View style={{flexDirection: sideBySide ? "row" : "column", gap: 8}}>
             {input("ext", "12,5", "center")}
             {input("center", "13,0", "int")}
             {input("int", "12,8", "pressure")}
+            </View>
           </Card>
           <Card>
-            <Text accessibilityRole="header" style={styles.cardHeading}>2. Pressão e quilometragem</Text>
+            <Text accessibilityRole="header" style={styles.cardHeading}>Pressão e quilometragem</Text>
             {input("pressure", "110", "odometer")}
             {input("odometer", "452310")}
           </Card>
@@ -453,26 +476,26 @@ function InspectionForm({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 28, gap: 12 },
-  hero: { gap: 6, padding: 18, borderRadius: 20, backgroundColor: colors.petrol, borderColor: "#284D71", borderWidth: 1 },
-  eyebrow: { color: "#A6D7FF", fontFamily: font.bold, fontSize: 10, letterSpacing: 1.2 },
-  heroTitle: { color: "#FFFFFF", fontFamily: font.bold, fontSize: 29 },
-  heroDetail: { color: "#C1D7E9", fontFamily: font.medium, fontSize: 14 },
+  hero: { gap: 6, paddingVertical: 6 },
+  eyebrow: { color: colors.emeraldDark, fontFamily: font.bold, fontSize: 12, letterSpacing: 1.2 },
+  heroTitle: { color: colors.text, fontFamily: font.bold, fontSize: 29 },
+  heroDetail: { color: colors.muted, fontFamily: font.medium, fontSize: 14 },
   cardHeading: { color: colors.text, fontFamily: font.bold, fontSize: 16, flexShrink: 1 },
-  condition: { fontFamily: font.bold, fontSize: 11, flexShrink: 1, textAlign: "right" },
+  condition: { fontFamily: font.bold, fontSize: 13, flexShrink: 1, textAlign: "right" },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   metric: { flexGrow: 1, minWidth: 96, padding: 12, borderRadius: 10, backgroundColor: colors.bg, gap: 4 },
   metricNumber: { color: colors.text, fontFamily: font.bold, fontSize: 20, fontVariant: ["tabular-nums"] },
   pending: { fontFamily: font.medium, fontSize: 13, color: colors.warning },
   inputGroup: { gap: 4 },
   inputLabel: { fontFamily: font.bold, fontSize: 14, color: colors.text },
-  input: { minHeight: 49, paddingHorizontal: 12, paddingVertical: 8, fontFamily: font.medium, fontSize: 18, backgroundColor: colors.bg, color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: 10 },
+  input: { minHeight: 49, paddingHorizontal: 12, paddingVertical: 8, fontFamily: font.medium, fontSize: 18, backgroundColor: colors.card, color: colors.text, borderColor: colors.outline, borderWidth: 1, borderRadius: 10 },
   invalidInput: { borderColor: colors.danger, borderWidth: 2 },
   errorText: { color: colors.danger, fontFamily: font.medium, fontSize: 12 },
   cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  fire: { fontFamily: font.bold, fontSize: 18, color: colors.text },
-  status: { fontFamily: font.medium, fontSize: 14, color: colors.emeraldDark },
+  fire: { flexShrink: 1, fontFamily: font.bold, fontSize: 18, color: colors.text },
+  status: { flexShrink: 1, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.tint, fontFamily: font.medium, fontSize: 14, color: colors.emeraldDark },
   section: { fontFamily: font.bold, fontSize: 17, color: colors.text, marginTop: 8 },
-});
+}));

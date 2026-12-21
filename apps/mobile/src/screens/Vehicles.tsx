@@ -26,7 +26,7 @@ import {
 import { useLoad } from "../hooks";
 import { useDraft } from "../draft";
 import { enqueue } from "../queue";
-import { colors, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 import { fmtKm, num, text, type Row } from "../types";
 
 type Nav = { navigate: (screen: string, params?: object) => void };
@@ -53,27 +53,40 @@ export function vehicleKm(v: Row): number | null {
 }
 
 export function VehiclesScreen({ navigation }: { navigation: Nav }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { data, error, loading, reload } = useLoad(() => api.vehicles());
+  const [query, setQuery] = useState("");
+  const rows = React.useMemo(() => {
+    const clean = (s: string) => s.replace(/[-\s]/g, "").toUpperCase();
+    const term = clean(query);
+    return term ? data?.filter(row => clean(vehicleTitle(row)).includes(term)) : data;
+  }, [data, query]);
   if (loading && !data) return <Loading label="Carregando veículos…" />;
   return (
     <FlatList
       style={styles.root}
       contentContainerStyle={styles.content}
-      data={data ?? []}
+      keyboardShouldPersistTaps="handled"
+      data={rows ?? []}
       keyExtractor={(v) => v.id}
       refreshControl={
         <RefreshControl refreshing={loading} onRefresh={() => void reload()} />
       }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Muted>Selecione a placa para consultar o mapa e o hodômetro.</Muted>
+          <Field label="Buscar placa" value={query} onChangeText={setQuery}
+            autoCorrect={false} autoCapitalize="characters" placeholder="Placa completa ou parcial" />
+          {!!data && <Muted>{rows?.length ?? 0} de {data.length} veículos · Mapa e hodômetro</Muted>}
           {error ? (
             <ErrorBox message={error} onRetry={() => void reload()} />
           ) : null}
         </View>
       }
       ListEmptyComponent={
-        error ? undefined : (
+        error ? undefined : query.trim() && data?.length ? (
+          <Button variant="ghost" label="Nenhuma placa encontrada · Limpar busca" onPress={() => setQuery("")} />
+        ) : (
           <Empty
             title="Nenhum veículo nesta unidade"
             hint="Cadastre a frota no Syswork web; ela aparece aqui automaticamente."
@@ -82,6 +95,7 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       }
       renderItem={({ item }) => (
         <Pressable
+          style={({pressed})=>({ opacity: pressed ? 0.68 : 1 })}
           accessibilityRole="button"
           onPress={() =>
             navigation.navigate("VehicleDetail", {
@@ -110,6 +124,8 @@ export function VehicleDetailScreen({
   navigation: Nav;
   route: { params: { id: string; plate: string } };
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { id } = route.params;
   const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
@@ -288,16 +304,16 @@ export function VehicleDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 12 },
+  content: { padding: 16, gap: 10 },
   cardHead: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  plate: { fontFamily: font.bold, fontSize: 18, color: colors.text },
-  km: { fontFamily: font.medium, fontSize: 15, color: colors.emeraldDark },
+  plate: { flexShrink: 1, letterSpacing: 0.7, fontFamily: font.bold, fontSize: 18, color: colors.text },
+  km: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: colors.emeraldDark },
   free: { fontFamily: font.medium, fontSize: 15, color: colors.muted },
   cardTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
-});
+}));

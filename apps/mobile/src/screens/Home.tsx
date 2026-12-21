@@ -1,3 +1,4 @@
+import { useNetInfo } from "@react-native-community/netinfo";
 import { missing } from "../../../../packages/contracts/operations";
 import { can } from "../../../../packages/domain";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -17,7 +18,7 @@ import { useAuth } from "../auth";
 import { Button, Card, ErrorBox, Muted, RowLine } from "../components";
 import { useLoad } from "../hooks";
 import { PatioIcon, type PatioGlyph } from "../PatioIcon";
-import { colors, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 import { fmtCpk } from "../types";
 
 type Action = {
@@ -34,6 +35,8 @@ function FieldAction({
   action: Action;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,7 +44,7 @@ function FieldAction({
       accessibilityHint={action.hint}
       android_ripple={{ color: colors.border }}
       onPress={onPress}
-      style={styles.action}
+      style={({pressed})=> [styles.action, pressed && styles.pressed]}
     >
       <View style={styles.actionIcon}>
         <PatioIcon name={action.icon} color={colors.emeraldDark} />
@@ -56,6 +59,8 @@ function FieldAction({
 }
 
 function Priorities({ open }: { open: () => void }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const { queue } = useAuth();
   const { data, error, loading, reload } = useLoad(async () => {
     const [ops, signals] = await Promise.all([api.operations(), api.signals()]);
@@ -124,6 +129,10 @@ function Priorities({ open }: { open: () => void }) {
 export function HomeScreen({
   navigation,
 }: BottomTabScreenProps<PatioTabs, "Inicio">) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
+  const { isConnected, isInternetReachable } = useNetInfo();
+  const online = isConnected && isInternetReachable !== false;
   const { me, queue, queueError, syncing, lastSyncNote } = useAuth();
   const { updated, data, error, loading, reload } = useLoad(api.summary);
 
@@ -139,13 +148,13 @@ export function HomeScreen({
   const actions: Action[] = [
     {
       label: canInspect ? "Aferir pneu" : "Consultar pneus",
-      hint: "Ler QR ou buscar por número de fogo",
+      hint: "QR Code ou número de fogo",
       icon: "tire",
       route: "Pneus",
     },
     {
       label: canRecordKm ? "Registrar hodômetro" : "Consultar veículos",
-      hint: "Buscar placa e abrir a ficha do veículo",
+      hint: "Placa, mapa e quilometragem",
       icon: "vehicle",
       route: "Veiculos",
     },
@@ -153,7 +162,7 @@ export function HomeScreen({
   if (me.role === "admin" || me.role === "gestor_frota")
     actions.push({
       label: "Inspeções",
-      hint: "Abrir coletas e checklists",
+      hint: "Checklists e ocorrências",
       icon: "inspection",
       route: "Campo",
     });
@@ -178,22 +187,16 @@ export function HomeScreen({
     >
       <View style={styles.hero}>
         <View style={styles.heroHeading}>
-          <Text style={styles.eyebrow}>SYSWORK / OPERAÇÃO DE FROTA</Text>
-          <View style={styles.heroIcon}>
-            <PatioIcon name="vehicle" color="#A6D7FF" size={24} />
-          </View>
-        </View>
-        <Text accessibilityRole="header" style={styles.heading}>
-          Operação no pátio
-        </Text>
-        <Text style={styles.unit}>
-          {me.org} · {me.unit}
-        </Text>
-        {updated && (
-          <Text style={styles.unit}>
-            Resumo atualizado às {updated.toLocaleTimeString("pt-BR")}
+          <Text style={styles.eyebrow}>{me.org}</Text>
+          <Text style={[styles.connection, online !== true && {color:colors.warning, backgroundColor:colors.warningBg}]}>
+            {online == null ? "Verificando rede" : online ? "Online" : "Offline"}
           </Text>
-        )}
+        </View>
+        <Text accessibilityRole="header" style={styles.heading}>{me.unit}</Text>
+        <View style={styles.grid}>
+          <Metric label="Veículos ativos" value={data?.active} />
+          <Metric label="Pneus" value={data?.tires} />
+        </View>
         {canInspect && (
           <Pressable
             onPress={() => navigation.navigate("Sincronizar")}
@@ -201,22 +204,19 @@ export function HomeScreen({
             accessibilityHint="Abre o painel de sincronização"
             style={({ pressed }) => [styles.queue, pressed && styles.pressed]}
           >
-            <PatioIcon name="sync" color="#A6D7FF" size={18} />
+            <PatioIcon name="sync" color={colors.emeraldDark} size={18} />
             <Text
               accessibilityLiveRegion="polite"
-              style={[styles.queueLabel, queueError && styles.queueWarning]}
+              style={[styles.queueLabel, (queueError || queue.length > 0) && styles.queueWarning]}
             >
               {queueLabel}
             </Text>
-            <PatioIcon name="arrow" color="#A6D7FF" size={16} />
+            <PatioIcon name="arrow" color={colors.emeraldDark} size={16} />
           </Pressable>
         )}
       </View>
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
-          Ações rápidas
-        </Text>
         <View style={styles.actionList}>
           {actions.map((action) => (
             <FieldAction
@@ -228,18 +228,16 @@ export function HomeScreen({
         </View>
         {canInspect && (
           <Muted>
-            Vai coletar offline? Abra as fichas online antes de ir pro pátio.
+            Para trabalhar offline, abra as fichas enquanto estiver conectado.
           </Muted>
         )}
       </View>
 
       <View style={styles.section}>
-        {["admin", "gestor_frota"].includes(me.role) && (
-          <Priorities open={() => navigation.navigate("Campo")} />
-        )}
+
         <View style={styles.summaryHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>
-            Resumo da filial
+            Pneus montados
           </Text>
           {loading && !data && (
             <ActivityIndicator
@@ -249,20 +247,22 @@ export function HomeScreen({
           )}
         </View>
         {error && <ErrorBox message={error} onRetry={() => void reload()} />}
+        {updated && <Muted>Resumo atualizado às {updated.toLocaleTimeString("pt-BR")}</Muted>}
         <View style={styles.grid}>
-          <Metric label="Veículos ativos" value={data?.active} />
-          <Metric label="Pneus" value={data?.tires} />
           <Metric
-            label="Sulco crítico · montados"
+            label="Sulco crítico"
             value={data?.critical}
             tone={colors.danger}
           />
           <Metric
-            label="Montados em atenção"
+            label="Em atenção"
             value={data?.attention}
             tone={colors.warning}
           />
         </View>
+        {["admin", "gestor_frota"].includes(me.role) && (
+          <Priorities open={() => navigation.navigate("Campo")} />
+        )}
         {data?.finance && (
           <Card>
             <RowLine label="CPK dos pneus" value={fmtCpk(data.finance.includedCost === 0 ? null : data.finance.cpk)} />
@@ -299,8 +299,10 @@ function Metric({
   value?: number;
   tone?: string;
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   return (
-    <View style={styles.metric}>
+    <View style={[styles.metric, !!value && !!tone && {backgroundColor: tone === colors.danger ? colors.dangerBg : colors.warningBg}]}>
       <Text
         style={[
           styles.metricValue,
@@ -316,59 +318,21 @@ function Metric({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, paddingBottom: 28, gap: 24 },
-  hero: {
-    borderRadius: 22,
-    padding: 18,
-    gap: 8,
-    backgroundColor: colors.petrol,
-    borderWidth: 1,
-    borderColor: "#284D71",
-  },
-  heroHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: "#173A57",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  eyebrow: {
-    flexShrink: 1,
-    fontFamily: font.bold,
-    letterSpacing: 1.2,
-    fontSize: 11,
-    color: "#A6D7FF",
-  },
-  heading: { fontFamily: font.bold, color: "#FFFFFF", fontSize: 29 },
-  unit: { fontFamily: font.medium, color: "#C1D7E9", fontSize: 14 },
-  queue: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    marginTop: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#3A5B7A",
-  },
-  pressed: { backgroundColor: "#173A57" },
-  queueLabel: {
-    flex: 1,
-    fontFamily: font.medium,
-    color: "#EAF4FD",
-    fontSize: 14,
-  },
-  queueWarning: { color: "#FFD48C" },
+  content: { padding: 16, paddingBottom: 32, gap: 18 },
+  hero: { gap: 6 },
+  heroHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  connection: { color: colors.success, backgroundColor: colors.successBg, fontFamily: font.bold,
+    paddingVertical: 5, paddingHorizontal: 10, borderRadius: 10, fontSize: 12 },
+  eyebrow: { flex: 1, fontFamily: font.bold, fontSize: 12, textTransform: "uppercase",
+    color: colors.emeraldDark, letterSpacing: 1 },
+  heading: { fontFamily: font.bold, color: colors.text, fontSize: 29, letterSpacing: -1 },
+  queue: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10,
+    paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.tint },
+  pressed: { backgroundColor: colors.border },
+  queueLabel: { flex: 1, fontFamily: font.medium, color: colors.emeraldDark, fontSize: 14 },
+  queueWarning: { color: colors.warning },
   section: { gap: 10 },
   sectionTitle: { fontFamily: font.bold, fontSize: 18, color: colors.text },
   actionList: {
@@ -382,7 +346,7 @@ const styles = StyleSheet.create({
   action: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 68,
+    minHeight: 74,
     gap: 12,
     padding: 12,
     backgroundColor: colors.card,
@@ -391,27 +355,24 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.tint,
     alignItems: "center",
     justifyContent: "center",
   },
   flex: { flex: 1 },
   actionTitle: {
     fontFamily: font.bold,
-    fontSize: 15,
+    fontSize: 17,
     color: colors.text,
     marginBottom: 2,
   },
   summaryHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 1, marginVertical: 4, overflow: "hidden", backgroundColor: colors.border, borderRadius: 14 },
   metric: {
     flexBasis: "46%",
     flexGrow: 1,
     backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
+    paddingHorizontal: 14, paddingVertical: 10,
     gap: 4,
   },
   metricValue: {
@@ -420,4 +381,4 @@ const styles = StyleSheet.create({
     fontSize: 26,
     color: colors.text,
   },
-});
+}));

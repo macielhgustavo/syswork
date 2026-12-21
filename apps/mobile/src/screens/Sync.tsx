@@ -21,10 +21,12 @@ import {
 } from "../components";
 import { useLoad } from "../hooks";
 import { removeFromQueue } from "../queue";
-import { colors, font } from "../theme";
+import { useTheme, themed, font } from "../theme";
 import { fmtDate, text } from "../types";
 
 export function SyncScreen() {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const {
     me,
     queue,
@@ -86,7 +88,14 @@ export function SyncScreen() {
       }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title>Sincronização</Title>
+          <View style={{gap: 6, paddingVertical: 6}}>
+            <Text style={{fontFamily: font.bold, color: colors.emeraldDark, letterSpacing: 1, fontSize: 12}}>
+              {online === null ? "VERIFICANDO REDE" : online ? "ONLINE" : "OFFLINE"}
+            </Text>
+            <Title>{queueError ? "Fila indisponível" : syncing ? "Enviando registros…" :
+              queue.length === 0 ? "Nenhum envio pendente" : queue.length === 1 ? "1 envio pendente" : queue.length + " envios pendentes"}</Title>
+            {online === false && <Muted>Mantenha os dados do aplicativo até reconectar e conferir os envios.</Muted>}
+          </View>
           {queueError && (
             <ErrorBox
               message="Falha ao ler a fila. Preserve os dados do aplicativo."
@@ -94,14 +103,6 @@ export function SyncScreen() {
             />
           )}
           <Card>
-            <RowLine
-              label="Conexão"
-              value={online === null ? "—" : online ? "Online" : "Offline"}
-            />
-            <RowLine
-              label="Registros na fila"
-              value={queueError ? "Indisponível" : String(queue.length)}
-            />
             {lastSyncNote ? <Muted>{lastSyncNote}</Muted> : null}
             <Button
               label={syncing ? "Sincronizando…" : "Sincronizar agora"}
@@ -179,9 +180,9 @@ export function SyncScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, gap: 12 },
   section: { fontFamily: font.bold, fontSize: 17, color: colors.text },
   itemTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
-});
+}));

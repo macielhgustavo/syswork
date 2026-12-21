@@ -22,7 +22,7 @@ import {
 } from "../../../packages/domain/vehicle-art";
 import { Button, Card, Title, Muted } from "./components";
 import { PatioIcon } from "./PatioIcon";
-import { colors, font } from "./theme";
+import { useTheme, themed, font } from "./theme";
 import { fmtDate, num, text, type Row, type VehicleDetail } from "./types";
 
 const modes = ["Posição", "Sulcos", "Pressão"] as const;
@@ -33,7 +33,7 @@ function axleOf(p: Position) {
   return Number(p.axle) || 0;
 }
 
-function toneOf(tire?: Row) {
+function toneOf(colors: import("./theme").Palette, tire?: Row) {
   if (!tire) return { label: "Livre", color: colors.muted };
   if (tire.level === "critico")
     return { label: "Sulco crítico", color: colors.danger };
@@ -66,6 +66,8 @@ function Choice({
   wide?: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -98,6 +100,8 @@ export function VehicleMap({
   data: VehicleDetail;
   open: (id: string, fire: string) => void;
 }) {
+  const { colors } = useTheme();
+  const styles = sheet(colors);
   const layout = String(data.vehicle.axle_layout);
   const geometryLayout = Object.hasOwn(axleLayouts, layout)
     ? axleLayouts[layout]
@@ -153,7 +157,7 @@ export function VehicleMap({
   const currentPositions =
     axleGroups.find(([axle]) => axle === currentAxle)?.[1] ?? [];
   const chosenTire = (chosen.tire ?? undefined) as Row | undefined;
-  const chosenTone = toneOf(chosenTire);
+  const chosenTone = toneOf(colors, chosenTire);
   const fire = text(chosenTire, ["fire_number", "fireNumber"], "");
   const inspected = fmtDate(chosenTire?.inspected_at);
   const model = [
@@ -182,7 +186,7 @@ export function VehicleMap({
           return null;
         const selected = p.code === chosen.code;
         const tire = (p.tire ?? undefined) as Row | undefined;
-        const { color } = toneOf(tire);
+        const { color } = toneOf(colors, tire);
         const leftSide = spot.x + TW / 2 < WIDTH / 2;
         const dual =
           (axleGroups.find(([axle]) => axle === axleOf(p))?.[1].length ?? 0) >
@@ -209,7 +213,7 @@ export function VehicleMap({
                     p.code === origin
                       ? colors.warning
                       : selected
-                        ? "#C7E7FF"
+                        ? colors.emeraldDark
                         : color,
                   backgroundColor: selected ? "#1470BD40" : "transparent",
                 },
@@ -473,7 +477,7 @@ export function VehicleMap({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themed(colors => StyleSheet.create({
   header: { gap: 4 },
   eyebrow: {
     color: colors.emeraldDark,
@@ -496,7 +500,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   wide: { flexGrow: 1 },
-  selected: { borderColor: colors.emeraldDark, backgroundColor: colors.bg },
+  selected: { borderColor: colors.emeraldDark, backgroundColor: colors.tint },
   pressed: { opacity: 0.72 },
   choiceLabel: {
     color: colors.text,
@@ -507,7 +511,7 @@ const styles = StyleSheet.create({
   choiceHint: {
     color: colors.muted,
     fontFamily: font.medium,
-    fontSize: 11,
+    fontSize: 12,
     textAlign: "center",
   },
   selectedLabel: { color: colors.emeraldDark },
@@ -541,7 +545,7 @@ const styles = StyleSheet.create({
   selector: { gap: 6 },
   sectionTitle: { color: colors.text, fontFamily: font.bold, fontSize: 14 },
   diagnosis: {
-    padding: 12,
+    padding: 14,
     borderRadius: 14,
     backgroundColor: colors.bg,
     borderColor: colors.border,
@@ -568,7 +572,7 @@ const styles = StyleSheet.create({
   readingValue: {
     color: colors.text,
     fontFamily: font.bold,
-    fontSize: 16,
+    fontSize: 19,
     fontVariant: ["tabular-nums"],
   },
   open: {
@@ -577,9 +581,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    backgroundColor: "#095F9F",
+    backgroundColor: colors.emerald,
     borderRadius: 10,
     paddingHorizontal: 12,
   },
   openLabel: { flex: 1, color: "#FFFFFF", fontFamily: font.bold, fontSize: 14 },
-});
+}));

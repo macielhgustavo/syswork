@@ -29,7 +29,7 @@ import {
   ErrorBox,
   Loading,
 } from "../components";
-import { colors, font } from "../theme";
+import { useTheme, font } from "../theme";
 
 async function takePhoto(setPhoto: (value: string) => void) {
   try {
@@ -57,6 +57,7 @@ async function takePhoto(setPhoto: (value: string) => void) {
   }
 }
 function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
+  const { colors } = useTheme();
   const { me, refreshQueue, syncNow } = useAuth();
   const [answers, setAnswers] = useState<Record<number, string | boolean>>({});
   const [issue, setIssue] = useState(""),
@@ -225,6 +226,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
 }
 
 function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
+  const { colors } = useTheme();
   const { me, refreshQueue, syncNow } = useAuth();
   const [photo, setPhoto] = useState<string>(),
     [busy, setBusy] = useState(false),
@@ -357,6 +359,7 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
   );
 }
 export function FieldScreen() {
+  const { colors } = useTheme();
   const [trip, setTrip] = useState<Shift>();
 
   const { me, queue } = useAuth();
@@ -398,10 +401,11 @@ export function FieldScreen() {
         <RefreshControl refreshing={loading} onRefresh={() => void reload()} />
       }
     >
-      <Title>{me?.name}</Title>
-      <Muted>
-        {me?.unit} · {queue.length} na fila
-      </Muted>
+      <View style={{gap: 6}}>
+        <Text style={{fontFamily: font.bold, color: colors.emeraldDark, fontSize: 13}}>{me?.unit} · {me?.name}</Text>
+        <Title>{data && !error ? tasks.length === 1 ? "1 inspeção pendente" : tasks.length + " inspeções pendentes" : "Operação em campo"}</Title>
+        <Muted>{queue.length} na fila de envio</Muted>
+      </View>
       {error && <ErrorBox message={error} onRetry={() => void reload()} />}
       {data && (
         <>
