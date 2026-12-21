@@ -37,6 +37,8 @@ type Cost = {
   author: string;
   cost_cents: number;
   original_cents?: number;
+  closed?: boolean;
+  period?: string;
   at: string;
   decided_at?: string;
   reviewer?: string;
@@ -174,7 +176,8 @@ export function Costs({ tire }: { tire?: string }) {
                 {r.note}
               </p>
             ))}
-            {online &&
+            {c.closed && <p>Competência {c.period} encerrada. Estorno bloqueado.</p>}
+            {!c.closed && online &&
               can(me.role, "fleet_decide") &&
               (c.state === "aprovado" || c.state === "rejeitado") &&
               (c.decidable ? (

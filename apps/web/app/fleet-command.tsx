@@ -226,7 +226,7 @@ export default function Command() {
                   {!d.tires && !f.current ? "—" : money(f.current)}
                 </strong>
                 <small>
-                  {f.previous
+                  {f.previous > 0
                     ? (f.current / f.previous - 1).toLocaleString("pt-BR", {
                         style: "percent",
                         signDisplay: "exceptZero",
@@ -329,7 +329,7 @@ export default function Command() {
               <section className="panel spend">
                 <div>
                   <h2>Custos aprovados na filial</h2>
-                  <p>Pneus · por data de aprovação</p>
+                  <p>Pneus · aprovações, compensações e estornos por data de lançamento</p>
                   <strong>{money(f.approved)}</strong> no total
                   {f.previous > 0 && (
                     <p className="comparison">
@@ -356,7 +356,7 @@ export default function Command() {
                         aria-hidden="true"
                         style={{
                           width:
-                            (v / Math.max(f.current, f.previous, 1)) * 100 +
+                            (Math.abs(v) / Math.max(Math.abs(f.current), Math.abs(f.previous), 1)) * 100 +
                             "%",
                         }}
                       />
