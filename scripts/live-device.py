@@ -1,4 +1,4 @@
-"""Teste do artefato Android Live sem inserir uma identidade da Vercel."""
+"""Confere a entrada direta do Live em Android 14, sem enviar credenciais."""
 from pathlib import Path
 import time
 import subprocess
@@ -73,14 +73,39 @@ def wait_for(text):
     raise AssertionError("Não encontrou " + text)
 
 
+def tap(label):
+    button = wait_for(label)
+    x, y, a, b = map(int, re.findall(r"\d+", button.get("bounds")))
+    assert a > x and b > y
+    adb("shell", "input", "tap", str((x+a)//2), str((y+b)//2))
+
+
 ensure_foreground()
-button = wait_for("Acesso privado da Vercel")
-x,y,a,b = map(int,re.findall(r"\d+",button.get("bounds")))
-adb("shell","input","tap",str((x+a)//2),str((y+b)//2))
-wait_for("vercel.com · Continue por e-mail")
-print("Vercel solicitou autenticação no WebView privado.")
-button = wait_for("Voltar ao Syswork")
-x,y,a,b = map(int,re.findall(r"\d+",button.get("bounds")))
-adb("shell","input","tap",str((x+a)//2),str((y+b)//2))
-wait_for("Acesso privado da Vercel")
-print("Retorno ao aplicativo confirmado, sem credenciais.")
+wait_for("Entrar no Syswork")
+wait_for("Usuário ou e-mail")
+wait_for("Senha")
+root = hierarchy()
+assert "vercel" not in ET.tostring(root, encoding="unicode").lower()
+fields = [n for n in root.iter("node") if n.get("class") == "android.widget.EditText"]
+assert len(fields) == 2 and fields[-1].get("password") == "true"
+Path("entrada.png").write_bytes(adb("exec-out", "screencap", "-p"))
+tap("Ativar tema escuro")
+wait_for("Ativar tema claro")
+Path("escuro.png").write_bytes(adb("exec-out", "screencap", "-p"))
+adb("shell", "am", "force-stop", package_name)
+adb("shell", "am", "start", "-W", "-n", package_name + "/.MainActivity")
+wait_for("Ativar tema claro")
+tap("Ativar tema claro")
+wait_for("Ativar tema escuro")
+tap("Mostrar senha")
+wait_for("Ocultar senha")
+tap("Ocultar senha")
+wait_for("Mostrar senha")
+# Validação local. Nenhum dado é submetido ao servidor.
+login = next(n for n in hierarchy().iter("node") if
+             any(n.get(k, "") == "Entrar" for k in ("text", "content-desc")))
+x, y, a, b = map(int, re.findall(r"\d+", login.get("bounds")))
+adb("shell", "input", "tap", str((x+a)//2), str((y+b)//2))
+wait_for("Preencha o acesso e a senha")
+Path("validacao.png").write_bytes(adb("exec-out", "screencap", "-p"))
+print("Entrada direta, máscara de senha e validação local confirmadas.")

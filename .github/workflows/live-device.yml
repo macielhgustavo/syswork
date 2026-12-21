@@ -74,3 +74,11 @@ jobs:
           adb install external/Syswork-Live.apk
           adb shell am start -W -n br.com.syswork.live/.MainActivity
           python3 scripts/live-device.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: entrada-android
+          path: |
+            entrada.png
+            escuro.png
+            validacao.png
+          if-no-files-found: error
