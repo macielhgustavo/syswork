@@ -13,6 +13,7 @@ import {
 } from "../../../packages/domain/frota";
 import { Busy, Empty } from "../../../packages/ui";
 import { useRead, useWork } from "../lib/context";
+import { api, message } from "../lib/model";
 import {
   Action,
   Amount,
@@ -31,6 +32,8 @@ import {
 } from "./fleet-shared";
 
 export type Detail = {
+  nextMovement?: string | null;
+  nextInspection?: string | null;
   cpkHistory?: Array<{
     id:string; at:string; actor:string; life:number;
     kind:"leitura"|"aprovacao"|"estorno"|"compensacao"|"correcao_km";
@@ -107,7 +110,38 @@ export default function TireDetail({
 }) {
   const { data, error } = useRead<Detail>("frota/tires/" + id);
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
-  return <TireProfile key={data.tire.version} data={data} inspect={inspect} />;
+  return <TireProfile key={id+":"+data.tire.version} data={data} inspect={inspect} />;
+}
+
+function useHistory<T>(id: string, kind: "movements"|"inspections", initial: T[], cursor?: string|null) {
+  const { me, online } = useWork();
+  const [rows, setRows] = useState(initial);
+  const [next, setNext] = useState(cursor);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    if (!next || busy || !online) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{rows:T[];next:string|null}>(
+        `frota/tires/${id}/history?kind=${kind}&before=${next}`, "GET", undefined, me.member,
+      );
+      setRows(previous=>previous.concat(result.rows));
+      setNext(result.next);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return {rows, next, footer: next && <>
+    <button type="button" disabled={busy || !online} onClick={load}>
+      {busy ? "Carregando…" : kind==="movements" ? "Carregar movimentações anteriores" : "Carregar aferições anteriores"}
+    </button>
+    {!online && <p>Conecte-se para consultar os registros anteriores.</p>}
+    {error && <p role="alert">{error}</p>}
+  </>};
 }
 
 function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
@@ -117,7 +151,10 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
       ? "afericao"
       : "",
   );
-  const { tire: t, lives, movements, inspections } = data;
+  const { tire: t, lives } = data;
+  const moves = useHistory(t.id,"movements",data.movements,data.nextMovement);
+  const readings = useHistory(t.id,"inspections",data.inspections,data.nextInspection);
+  const movements = moves.rows, inspections = readings.rows;
   const financial = can(me.role, "fleet_cost_view") && t.cost !== undefined;
   const run = lives.reduce((total, l) => total + l.km, 0);
   const types = (Object.keys(movementTypes) as MovementType[]).filter(
@@ -312,7 +349,7 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
           </section>
         )}
       </div>
-      <Journey data={data} financial={financial} />
+      <Journey data={{...data,movements,inspections,nextMovement:moves.next,nextInspection:readings.next}} financial={financial} />
       {financial && data.cpkHistory && (
         <details className="panel formPanel">
           <summary>Histórico de CPK por vida · {data.cpkHistory.length} registros</summary>
@@ -368,6 +405,7 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
               </small>
             </article>
           ))}
+          {moves.footer}
         </section>
         <section className="panel formPanel">
           <h2>Aferições</h2>
@@ -389,6 +427,7 @@ function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
               </small>
             </article>
           ))}
+          {readings.footer}
         </section>
       </div>
     </>

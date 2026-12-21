@@ -7,12 +7,6 @@ import Activation, { Security } from "./activation";
 import { ShieldCheck, ListChecks } from "lucide-react";
 import Supplies from "./supplies";
 import { Fuel, Warehouse, ShoppingCart } from "lucide-react";
-import {
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-  type SortingState,
-} from "@tanstack/react-table";
 import Command from "./fleet-command";
 import OperationsPage from "./operations";
 import {
@@ -21,7 +15,7 @@ import {
   ContactRound,
   ClipboardCheck,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import {
   Truck,
   CircleDot,
@@ -455,9 +449,7 @@ function Inventory() {
   const { me, online } = useWork();
   const [q, search] = useRouteFilter("tire"),
     [adding, setAdding] = useState(false);
-  const { data, error } = useRead<Rows<Tire>>(
-    "frota/tires" + (q ? "?q=" + encodeURIComponent(q) : ""),
-  );
+  const [page, changePage] = useRouteFilter("tirePage");
   return (
     <>
       <div className="pageHead">
@@ -489,24 +481,13 @@ function Inventory() {
             maxLength={40}
             placeholder="Número de fogo ou placa"
             value={q}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              changePage("");
+              search(e.target.value);
+            }}
           />
         </label>
-        {error ? (
-          <Empty>{error}</Empty>
-        ) : !data ? (
-          <Busy />
-        ) : data.rows.length ? (
-          <TireTable rows={data.rows} query={q} clear={() => search("")} />
-        ) : (
-          <>
-            <Empty>Nenhum pneu encontrado nesta filial.</Empty>
-            {q && <button onClick={() => search("")}>Limpar busca</button>}
-          </>
-        )}
-        {data?.rows.length === 200 && (
-          <p>Primeiros 200 resultados. Refine a busca.</p>
-        )}
+        <TireTable page={Number(page) || 1} changePage={changePage} query={q} clear={() => search("")} />
       </section>
     </>
   );
@@ -631,49 +612,47 @@ const columns = [
   { accessorKey: "min_groove", header: "Sulco" },
 ];
 function TireTable({
-  rows,
+  page,
+  changePage,
   query,
   clear,
 }: {
-  rows: Tire[];
+  page: number;
+  changePage: (page: string) => void;
   query: string;
   clear: () => void;
 }) {
-  const [sorting, onSortingChange] = useState<SortingState>([]),
+  const [sorting, sort] = useRouteFilter("tireOrder"),
     [risk, set] = useRouteFilter("risk"),
     [mounted, restrict] = useRouteFilter("onlyMounted");
-  const data = useMemo(
-    () =>
-      rows.filter(
-        (t) =>
-          (!mounted || t.status === "montado") &&
-          (!risk || (t.level ?? "none") === risk),
-      ),
-    [rows, risk, mounted],
+  const [column, direction] = sorting.split(":");
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("q",query.trim());
+  if (mounted) params.set("status","montado");
+  if (risk) params.set("risk",risk);
+  if (page > 1) params.set("page",String(page));
+  if (column) {
+    params.set("sort",column);
+    params.set("direction",direction);
+  }
+  const { data, error } = useRead<Rows<Tire> & {total:number;pageSize:number}>(
+    "frota/tires" + (params.size ? "?" + params : ""),
   );
-  const table = useReactTable({
-    data,
-    autoResetPageIndex: false,
-    columns,
-    state: { sorting },
-    onSortingChange,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <b>{table.getRowModel().rows.length} pneus</b>
+        <b aria-live="polite">{data ? `${data.total ?? data.rows.length} pneus` : ""}</b>
         {mounted && (
-          <button onClick={() => restrict("")}>Somente montados ×</button>
+          <button onClick={() => {changePage(""); restrict("");}}>Somente montados ×</button>
         )}
-        {(query || mounted || risk || sorting.length > 0) && (
+        {(query || mounted || risk || sorting || page > 1) && (
           <button
             onClick={() => {
               set("");
               restrict("");
               clear();
-              onSortingChange([]);
+              sort("");
+              changePage("");
             }}
           >
             Limpar filtros
@@ -683,7 +662,7 @@ function TireTable({
           aria-label="Condição do pneu"
           className="riskFilter"
           value={risk}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {changePage(""); set(e.target.value);}}
         >
           <option value="">Todas as condições</option>
           <option value="critico">Crítico</option>
@@ -693,22 +672,30 @@ function TireTable({
         </select>
       </div>
       <div className="sortBar">
-        {table.getFlatHeaders().map((h) => (
+        {columns.map(({accessorKey,header}) => (
           <button
-            key={h.id}
-            aria-pressed={!!h.column.getIsSorted()}
-            onClick={h.column.getToggleSortingHandler()}
+            key={accessorKey}
+            aria-pressed={column === accessorKey}
+            onClick={() => {
+              changePage("");
+              sort(column !== accessorKey ? accessorKey+":asc" :
+                direction==="asc" ? accessorKey+":desc" : "");
+            }}
           >
-            {String(h.column.columnDef.header)}{" "}
-            {h.column.getIsSorted() === "asc"
-              ? "↑"
-              : h.column.getIsSorted() === "desc"
-                ? "↓"
-                : "↕"}
+            {header} {column !== accessorKey ? "↕" : direction==="asc" ? "↑" : "↓"}
           </button>
         ))}
       </div>
-      {table.getRowModel().rows.map(({ original: t }) => (
+      {error ? <Empty>{error}</Empty> : !data && <Busy />}
+      {(page > 1 || (data && data.total > data.pageSize)) && (
+        <div className="pagination">
+          <button disabled={page===1} onClick={()=>changePage(String(page-1))}>Anterior</button>
+          Página {page}
+          <button disabled={!data || page*data.pageSize >= data.total}
+            onClick={()=>changePage(String(page+1))}>Próxima página</button>
+        </div>
+      )}
+      {data?.rows.map((t) => (
         <a key={t.id} href={"#/pneus/" + t.id} className="tireRow">
           <span>
             <strong>{t.fire_number}</strong>
@@ -737,8 +724,8 @@ function TireTable({
           </span>
         </a>
       ))}
-      {!table.getRowModel().rows.length && (
-        <Empty>Sem pneus nessa condição para a busca atual.</Empty>
+      {data && !data.rows.length && (
+        <Empty>{risk || mounted ? "Sem pneus nessa condição para a busca atual." : "Nenhum pneu encontrado nesta filial."}</Empty>
       )}
     </>
   );

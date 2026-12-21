@@ -71,9 +71,13 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
     parameters.push({
       name,
       in: "query",
-      required: ["until", "sig"].includes(name) || (path.startsWith("/frota/intelligence") && ["from","to","report"].includes(name)),
+      required: ["until", "sig"].includes(name) || path === "/frota/tires/{id}/history" || (path.startsWith("/frota/intelligence") && ["from","to","report"].includes(name)),
       schema:
-        name === "days"
+        name === "before" ? {type:"string",format:"uuid"}
+          : path === "/frota/tires/{id}/history" ? {type:"string",enum:["movements","inspections"]}
+          : name === "releases" ? {type:"integer",minimum:0,maximum:100000}
+          : path === "/frota/tires" && name === "page" ? {type:"integer",minimum:1,maximum:100000}
+          : name === "days"
           ? { type: "integer", enum: [7, 30, 90] }
           : name === "until" || name === "cursor"
             ? { type: "integer" }
@@ -392,7 +396,7 @@ endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],resp
 endpoint("post","/platform/demonstrations","Solicitar contato comercial",{public:true,request:demoRequest,response:z.object({received:z.literal(true)})});
 endpoint("get","/platform/demonstrations","Consultar solicitações comerciais",{query:["page"],response:z.looseObject({})});
 endpoint("post","/platform/login","Acesso da equipe interna",{public:true,request:staffLogin,response:z.looseObject({})});
-endpoint("get","/platform","Contratos, moderação, catálogo e evidências de retenção",{query:["page"],response:z.looseObject({})});
+endpoint("get","/platform","Contratos, catálogo, bloqueios ativos e liberações em páginas de 50 a partir de zero",{query:["page","releases"],response:z.looseObject({})});
 endpoint("post","/platform","Comando administrativo auditado, incluindo rascunho, aprovação, bloqueios e execução de retenção",{request:control,response:z.looseObject({})});
 endpoint("post","/platform/logout","Encerrar sessão interna",{response:z.looseObject({})});
 endpoint("get","/platform/invitations/{tenant}/{branch}","Convites iniciais",{response:z.array(z.looseObject({}))});
@@ -436,8 +440,8 @@ endpoint("post", "/frota/vehicles/{id}/tire-swaps", "Trocar dois pneus montados 
   response: fr.tireSwapResult,
 });
 endpoint("get", "/frota/tires", "Listar pneus com CPK", {
-  query: ["status", "q"],
-  response: fleetRows,
+  query: ["status", "q","risk","sort","direction","page"],
+  response: fleetRows.extend({total:int,page:int,pageSize:int}),
 });
 endpoint("post", "/frota/tires", "Cadastrar pneu e sua primeira vida", {
   request: fr.tireCreate,
@@ -451,7 +455,12 @@ endpoint("get", "/frota/tires/{id}", "Detalhe do pneu: vidas, movimentações e 
       km_before:int,km_after:int,cost_before:int,cost_after:int})).optional(),
     movements: z.array(z.looseObject({ id })),
     inspections: z.array(z.looseObject({ id })),
+    nextMovement: id.nullable(),
+    nextInspection: id.nullable(),
   }),
+});
+endpoint("get","/frota/tires/{id}/history","Histórico anterior ao evento informado, em ordem decrescente",{
+  query:["kind","before"],response:fleetRows.extend({next:id.nullable()}),
 });
 endpoint("post", "/frota/tires/{id}/movements", "Montar, rodiziar, retirar, recapar, consertar ou descartar", {
   request: fr.tireMovement,

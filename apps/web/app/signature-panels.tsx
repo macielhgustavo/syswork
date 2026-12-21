@@ -215,10 +215,7 @@ export function Journey({
         actor: m.actor,
       })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const limited =
-    data.inspections.length === 20 ||
-    data.movements.length === 100 ||
-    data.tire.km_incomplete;
+  const limited = data.nextInspection || data.nextMovement;
   return (
     <section className="panel sigJourney">
       <div className="sigFlex">
@@ -240,8 +237,9 @@ export function Journey({
         </select>
       </div>
       <small>
-        {limited ? "Histórico possivelmente parcial. " : ""}Até 20 aferições por
-        data de coleta e 100 movimentações por pneu. Leituras em mm.
+        {limited && "Carregue os registros anteriores abaixo para completar a trajetória. "}
+        {data.tire.km_incomplete && "Rodagem incompleta. "}
+        Aferições por data de coleta. Leituras em mm.
       </small>
       {earliest && latest && latest.id !== earliest.id ? (
         <div className="sigTrend">

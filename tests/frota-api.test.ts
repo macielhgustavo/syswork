@@ -1372,6 +1372,14 @@ test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()
     select $1,$2,'VOLUME-'||n,$3,$4 from generate_series(1,201) n returning tenant,id)
     insert into tire_lives(tenant,tire,life) select tenant,id,0 from added`,[tenant,branch,model,size]);
   assert.equal((await ok(manager,"frota/tires")).rows.length,200);
+  const firstPage=await ok(manager,"frota/tires?q=VOLUME-&risk=none&sort=fire_number&direction=desc");
+  const secondPage=await ok(manager,"frota/tires?q=VOLUME-&risk=none&sort=fire_number&direction=desc&page=2");
+  assert.equal(firstPage.total,201);
+  assert.equal(secondPage.rows.length,1);
+  assert.equal(new Set([...firstPage.rows,...secondPage.rows].map(r=>r.id)).size,201);
+  assert.equal((await ok(other,"frota/tires?q=VOLUME-")).total,0);
+  await fail(manager,"frota/tires?page=0",422);
+  await fail(manager,"frota/tires?sort=cost",422);
   const after=await ok(manager,"frota/summary");
   await fail(tireman,"frota/cpk-basis",403);
   await fail(manager,"frota/cpk-basis?page=0",422);
@@ -1390,6 +1398,28 @@ test("Central inclui estoques acima de 200 e pondera o CPK pela rodagem",async()
   assert.equal(after.tires,before.tires+201);
   assert.equal(after.storage,before.storage+201);
   assert.equal(after.finance.cpk,before.finance.cpk);
+});
+
+test("Histórico por cursor: desempate, visibilidade de custos e isolamento de filial", async()=>{
+  const t=await ok(manager,"frota/tires","POST",newTire("HIST-PAG"));
+  const {tenant,branch,actor}=await ok(manager,"me");
+  await admin.query(`insert into tire_movements(tenant,branch,tire,life,type,actor,reason)
+    select $1,$2,$3,0,'conserto',$4,'Lote '||n from generate_series(1,101) n`,
+    [tenant,branch,t.id,actor]);
+  const path="frota/tires/"+t.id;
+  const detail=await ok(manager,path);
+  assert.equal(detail.movements.length,100);
+  const next=path+"/history?kind=movements&before="+detail.nextMovement;
+  const older=await ok(manager,next);
+  assert.equal(older.next,null);
+  assert.equal(older.rows.length,2);
+  assert.equal(older.rows.at(-1).cost_cents,220000);
+  assert.equal(new Set([...detail.movements,...older.rows].map(r=>r.id)).size,102);
+  for(const row of (await ok(tireman,next)).rows)
+    assert.ok(!("cost_cents" in row || "reversals" in row || "cost_state" in row));
+  await fail(other,next,404);
+  await fail(driver,next,403);
+  await fail(manager,path+"/history?kind=movements",422);
 });
 
 const operationsPath="frota/operations";
