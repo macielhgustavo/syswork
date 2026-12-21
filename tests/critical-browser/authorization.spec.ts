@@ -12,7 +12,7 @@ test("dupla autorização e recuperação assistida na interface web",async({pag
   const actor=randomUUID(),member=randomUUID(),email="ui-sec-"+actor+"@test.example",version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
   await db.query("insert into accounts(id,email,name,password) select $1,$2,$3,password from accounts where email='admin@aurora.example'",[actor,email,name]);
   await db.query("insert into memberships(id,tenant,branch,actor,role) values($1,$2,$3,$4,'admin')",[member,tenant,branch,actor]);
-  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[actor,version,sealFactor(secret,actor,version),codes.map(digest)]);
+  await db.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,now(),0,$4)",[actor,version,await sealFactor(secret,actor,version),codes.map(digest)]);
   return {member,email,secret,codes};
  }
  const members=await (async()=>{try{

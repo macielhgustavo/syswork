@@ -95,7 +95,7 @@ async function stepUp(req:Request,credentials:{password:string;code:string},fn:(
    requireThat(user&&await verifyPassword(credentials.password,user.password),403,"Confirmação adicional inválida.","STEP_UP_INVALID");
    const record=(await db.query("select * from web_mfa_record($1,$2)",[a.actor,user.password])).rows[0];
    requireThat(record,403,"Configure um autenticador antes de autorizar operações críticas.","STEP_UP_INVALID");
-   const step=acceptedStep(openFactor(record.secret_box,a.actor,record.version),credentials.code);
+   const step=acceptedStep(await openFactor(record.secret_box,a.actor,record.version),credentials.code);
    requireThat(step!==null,403,"Confirmação adicional inválida.","STEP_UP_INVALID");
    const used=(await db.query("select web_mfa_use($1,$2,$3,$4,null) ok",[a.actor,user.password,record.version,step])).rows[0];
    requireThat(used?.ok,403,"Código expirado ou já utilizado. Aguarde um novo código.","STEP_UP_INVALID");
@@ -187,7 +187,7 @@ export class SecurityControls {
   const v=recoveryBegin.parse(raw),u=await targetProof(v,req);
   const version=randomUUID(),secret=newFactor(),codes=newRecoveryCodes();
   const r=(await servicePool("identity").query("select security_recovery_begin($1,$2,$3,$4,$5,$6) ok",
-   [digest(v.token),u.id,u.password,version,sealFactor(secret,u.id,version),codes.map(digest)])).rows[0];
+   [digest(v.token),u.id,u.password,version,await sealFactor(secret,u.id,version),codes.map(digest)])).rows[0];
   requireThat(r?.ok,403,"Recuperação indisponível ou expirada.","RECOVERY_INVALID");
   return {version,secret,recoveryCodes:codes};
  }
@@ -196,7 +196,7 @@ export class SecurityControls {
   return transaction(async db=>{
    const p=(await db.query("select * from security_recovery_pending($1,$2,$3)",[digest(v.token),u.id,u.password])).rows[0];
    requireThat(p?.version===v.version,403,"Recuperação indisponível ou expirada.","RECOVERY_INVALID");
-   const step=acceptedStep(openFactor(p.secret_box,u.id,v.version),v.code);
+   const step=acceptedStep(await openFactor(p.secret_box,u.id,v.version),v.code);
    requireThat(step!==null,403,"Confirme o novo autenticador.","RECOVERY_INVALID");
    const r=(await db.query("select security_recovery_finish($1,$2,$3,$4,$5,$6) ok",
     [digest(v.token),u.id,u.password,v.version,step,req.res?.getHeader("x-request-id")||randomUUID()])).rows[0];

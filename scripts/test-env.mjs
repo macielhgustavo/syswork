@@ -45,6 +45,12 @@ const env = {
   SYSWORK_REQUIRE_CRITICAL_APPROVAL: "0",
   SYSWORK_ASSISTED_MFA_RECOVERY:"0",
   SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
+  SYSWORK_MFA_CRYPTO_MODE:"legacy",
+  SYSWORK_MFA_DEPLOYMENT_ID:"",
+  SYSWORK_MFA_VAULT_URL:"",
+  SYSWORK_MFA_VAULT_KEY:"",
+  SYSWORK_MFA_VAULT_TOKEN_FILE:"",
+  SYSWORK_MFA_VAULT_CA_FILE:"",
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
   API_PORT: String(apiPort),
@@ -85,7 +91,7 @@ async function healthy(url) {
 await admin.connect();
 let created = false;
 const provisioned=[];
-let serviceEnv;
+let serviceEnv,rotationUrl;
 try {
   await admin.query("create database " + name);
   created = true;
@@ -95,7 +101,7 @@ try {
   // Cluster-local synthetic service credentials, never persisted to .env. The
   // migration itself creates NOLOGIN roles; this grants temporary logins only.
   const credentials={};
-  for(const key of ["operation","identity","console","worker","lead"]){
+  for(const key of ["operation","identity","console","worker","lead",...(mode==="integration"?["mfa_rotator"]:[])]){
     const role="syswork_"+key,pw=randomBytes(32).toString("hex");
     const current=(await admin.query("select rolcanlogin from pg_roles where rolname=$1",[role])).rows[0];
     // Never overwrite credentials for an existing enabled role.
@@ -103,7 +109,8 @@ try {
     await admin.query("alter role "+role+" login password '"+pw+"'");
     provisioned.push(role);
     const u=new URL(env.DATABASE_URL);u.username=role;u.password=pw;
-    credentials["SYSWORK_"+key.toUpperCase()+"_DB_URL"]=u.href;
+    if(key==="mfa_rotator")rotationUrl=u.href;
+    else credentials["SYSWORK_"+key.toUpperCase()+"_DB_URL"]=u.href;
   }
   Object.assign(env,credentials,{SYSWORK_DB_NAME:name,SYSWORK_DB_SCHEMA:"public"});
   serviceEnv=(overrides={})=>({...env,...overrides,SYSWORK_DB_ISOLATION:"1",
@@ -198,12 +205,13 @@ try {
     start(binOf("next","next"),["start","apps/web","-p",String(criticalWeb),"-H","127.0.0.1"],serviceEnv(criticalEnv));
     await healthy(criticalEnv.APP_ORIGIN);
     await run(binOf("@playwright/test","playwright"),["test","--config=playwright.critical.config.ts"],criticalEnv);
-  } else
+  } else {
     await run("--import", ["tsx",
       "--test",
       "tests/domain.test.ts",
       "tests/connection.test.ts",
       "tests/audit-checkpoint.test.ts",
+      "tests/mfa-crypto.test.ts",
       "tests/service-boundaries.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
@@ -214,6 +222,9 @@ try {
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);
+    // Run rotation last: earlier tests deliberately use legacy factors.
+    await run("--import",["tsx","--test","tests/mfa-rotation.test.ts"],{...env,SYSWORK_MFA_ROTATION_DB_URL:rotationUrl});
+  }
 } finally {
   await Promise.all(
     children

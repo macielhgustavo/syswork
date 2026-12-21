@@ -58,7 +58,7 @@ async function verifyCurrentFactor(db:Db,actor:string,password:string,factor:str
   const record=(await db.query<{version:string;secret_box:string}>("select * from web_mfa_record($1,$2)",[actor,user.password])).rows[0];
   requireThat(record,403,"Ative o autenticador antes de cadastrar chaves de acesso.","MFA_REQUIRED");
   const recovery=factor.length===32;
-  const step=recovery?null:acceptedStep(openFactor(record.secret_box,actor,record.version),factor);
+  const step=recovery?null:acceptedStep(await openFactor(record.secret_box,actor,record.version),factor);
   requireThat(recovery||step!==null,403,"Código inválido ou expirado.","MFA_INVALID");
   const used=await db.query("select web_mfa_use($1,$2,$3,$4,$5) ok",[actor,user.password,record.version,step,recovery?digest(factor):null]);
   requireThat(used.rows[0]?.ok,403,"Código inválido, expirado ou já usado.","MFA_INVALID");
