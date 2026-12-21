@@ -18,6 +18,8 @@ import { colors, dark, font } from "../theme";
 
 const localPreview = /^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(API_URL);
 
+const live = API_URL === "https://syswork-git-integration-live-gustavos-projects-99423559.vercel.app/api/v1";
+
 export function LoginScreen() {
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
@@ -34,7 +36,7 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      await signIn(email, password);
+      await signIn(live && email.trim().toLowerCase() === "admin" ? "admin@rotaazul.example" : email, password);
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 401
@@ -77,7 +79,7 @@ export function LoginScreen() {
             </Text>
             {process.env.EXPO_PUBLIC_REVISION && (
               <Text style={styles.preview}>
-                HOMOLOGAÇÃO · RC.3 · {process.env.EXPO_PUBLIC_REVISION.slice(0, 7)}
+                HOMOLOGAÇÃO · {live ? "LIVE" : "RC.3"} · {process.env.EXPO_PUBLIC_REVISION.slice(0, 7)}
               </Text>
             )}
             {localPreview && (
@@ -89,7 +91,7 @@ export function LoginScreen() {
               Entrar no Syswork
             </Text>
             <Field
-              label="E-mail"
+              label={live ? "Usuário ou e-mail" : "E-mail"}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -97,7 +99,7 @@ export function LoginScreen() {
               autoComplete="email"
               keyboardType="email-address"
               textContentType="username"
-              placeholder="voce@transportadora.com.br"
+              placeholder={live ? "admin" : "voce@transportadora.com.br"}
             />
             <Field
               label="Senha"
