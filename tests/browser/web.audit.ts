@@ -155,12 +155,12 @@ test("inventário web: menus, controles, responsividade e acessibilidade", async
   try {
     await db.query(`insert into retention_holds(reason,created_by,created_at)
       select 'Teste guarda '||n,id,now()-n*interval '1 minute'
-      from platform_users cross join generate_series(1,51) n where email='owner@test.example'`);
+      from platform_users cross join generate_series(1,52) n where email='owner@test.example'`);
     await db.query(`update retention_holds set released_at=now(),released_by=created_by,
       release_reason='Encerramento sintético'
-      where reason like 'Teste guarda %' and reason<>'Teste guarda 51'`);
+      where reason like 'Teste guarda %' and reason<>'Teste guarda 52'`);
     const active = await db.query(
-      "select id from retention_holds where released_at is null and reason='Teste guarda 51'",
+      "select id from retention_holds where released_at is null and reason='Teste guarda 52'",
     );
     expect(active.rowCount).toBe(1);
     await page.reload();
@@ -168,10 +168,16 @@ test("inventário web: menus, controles, responsividade e acessibilidade", async
     await expect(
       page.getByText("Histórico de liberações", { exact: true }),
     ).toBeVisible();
-    if (!(await page.getByText("Teste guarda 51", { exact: true }).isVisible()))
-      problems.add(
-        "Retenção: bloqueio ativo ausente depois de 50 liberações mais recentes",
-      );
+    const hold = page.locator("article").filter({ hasText: "Teste guarda 52" });
+    await expect(
+      hold.getByRole("button", { name: "Liberar bloqueio" }),
+    ).toBeEnabled();
+    await page.getByText("Histórico de liberações", { exact: true }).click();
+    await page.getByRole("button", { name: "Próximas liberações" }).click();
+    await expect(page.getByText(/Teste guarda 51 — liberado/)).toBeVisible();
+    await expect(hold).toBeVisible();
+    await page.getByRole("button", { name: "Liberações anteriores" }).click();
+    await expect(page.getByText(/Teste guarda 1 — liberado/)).toBeVisible();
   } finally {
     await db.end();
   }
@@ -224,11 +230,11 @@ test("inventário web: menus, controles, responsividade e acessibilidade", async
         await search.fill("sem-resultado-xyz");
         await expect(records).toHaveCount(0);
         await search.fill("active");
-        const matches = await records.allInnerTexts();
-        if (matches.some((text) => !text.toLowerCase().includes("active")))
-          problems.add(
-            `Clientes: busca por campo interno "active" retorna ${matches.length}/${total} registros`,
-          );
+        await expect(records).toHaveCount(0);
+        await search.clear();
+        const first = await records.first().locator("td").first().innerText();
+        await search.fill(`  ${first.toUpperCase()}  `);
+        await expect(records.first()).toContainText(first);
         await search.clear();
       }
       seen.add(current);
@@ -297,8 +303,18 @@ test("pneus: confronta filtro de risco com o inventário além da primeira pági
       .getByRole("link", { name: "Pneus", exact: true })
       .click();
     await expect(page.locator(".tireRow")).toHaveCount(200);
-    await expect(page.getByText(/Primeiros 200 resultados/)).toBeVisible();
+    await expect(
+      page.getByText(`${total} pneus`, { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Próxima página" }).click();
+    await expect(page.locator(".tireRow")).toHaveCount(total - 200);
+    await expect(
+      page.locator(".tireRow").filter({ hasText: "TX-0105" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Sulco/ }).click();
+    await expect(page.locator(".tireRow").first()).toContainText("TX-0105");
     await page.getByLabel("Condição do pneu").selectOption("critico");
+    await expect(page.locator(".tireRow")).toHaveCount(summary.critical);
     const visible = await page.locator(".tireRow").count();
     await page.getByRole("button", { name: "Limpar filtros" }).click();
     await page.getByLabel("Buscar pneu").fill("tx-0105");
@@ -306,6 +322,46 @@ test("pneus: confronta filtro de risco com o inventário além da primeira pági
     await expect(page.locator(".tireRow")).toContainText("TX-0105");
     console.log({ total, critical: summary.critical, visible });
     expect(visible).toBeGreaterThan(0);
+    const tire = (await page.locator(".tireRow").getAttribute("href"))!.split(
+      "/",
+    )[2];
+    const { actor } = await (await page.request.get("/api/v1/me")).json();
+    await db.query(
+      `insert into tire_movements(tenant,branch,tire,life,type,actor,reason,at)
+      select $1,$2,$3,0,'conserto',$4,'Histórico sintético '||n,now()-interval '10 years'
+      from generate_series(1,101) n`,
+      [tenant, branch, tire, actor],
+    );
+    await db.query(
+      `insert into tire_inspections(tenant,branch,tire,life,actor,groove_ext,groove_center,groove_int,pressure_psi,at)
+      select $1,$2,$3,0,$4,90,90,90,100,now()-interval '10 years'
+      from generate_series(1,21) n`,
+      [tenant, branch, tire, actor],
+    );
+    await page.locator(".tireRow").click();
+    for (const [title, label, table] of [
+      [
+        "Histórico de movimentações",
+        "Carregar movimentações anteriores",
+        "tire_movements",
+      ],
+      ["Aferições", "Carregar aferições anteriores", "tire_inspections"],
+    ]) {
+      const section = page
+        .locator("section")
+        .filter({
+          has: page.getByRole("heading", { name: title, exact: true }),
+        })
+        .last();
+      const count = (
+        await db.query(`select count(*)::int n from ${table} where tire=$1`, [
+          tire,
+        ])
+      ).rows[0].n;
+      await section.getByRole("button", { name: label }).click();
+      await expect(section.locator("article.fleetLine")).toHaveCount(count);
+      await expect(section.getByRole("button", { name: label })).toHaveCount(0);
+    }
   } finally {
     await db.end();
   }

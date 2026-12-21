@@ -2,7 +2,18 @@
 
 Base `f7311d5` da PR 23. Chromium local, Next.js em modo de produção, API separada e PostgreSQL descartável com 35 migrations, somente dados sintéticos. O ambiente remoto não foi examinado. A auditoria identificou duas falhas prioritárias de visibilidade; a versão não está aprovada para produção.
 
-## Falhas reproduzidas
+## Revalidação local dos itens 1 a 4
+
+Na branch `feat/web-enterprise-readiness`, após as correções:
+
+- **Pneus:** 220 registros, 1 crítico na Central e 1 no filtro. O teste encontrou `TX-0105` na segunda página e no topo ao ordenar por sulco crescente.
+- **Retenção:** o teste manteve o bloqueio mais antigo visível com opção de liberação habilitada enquanto navegava por 51 liberações em duas páginas. Não houve expurgo.
+- **Cadastros:** `active` retornou zero clientes. O nome com maiúsculas e espaços nas pontas encontrou o cliente esperado.
+- **Ficha do pneu:** após acrescentar 101 movimentações e 21 aferições antigas, as contagens exibidas depois de carregar as páginas coincidiram com o PostgreSQL. O teste de API conferiu desempate por ID, isolamento e ocultação dos custos.
+
+`npm test`: 120/120. `npm run audit:web`: o cenário de pneus passou; o inventário de 42 telas concluiu as verificações funcionais e falhou na asserção final pelas quatro regras de acessibilidade do item 5. As seções abaixo registram o diagnóstico original em `f7311d5`.
+
+## Falhas reproduzidas na base original
 
 | Prioridade | Observação e impacto | Causa e critério de correção |
 |---|---|---|
@@ -48,4 +59,4 @@ O inventário usa administradores dos dois segmentos e um operador interno sint�
 
 ## Reprodução
 
-Com ambiente local de demonstração, dependências, Prisma, PostgreSQL, Chromium e `pdftotext` disponíveis, executar `npm run build`, `npm test`, `npm run test:e2e` e `npm run audit:web`. Cada suíte cria e remove seu próprio banco. O comando adicional `audit:web` é independente do CI regular e **retorna falha** enquanto os achados persistirem. O primeiro teste registra inventário, controles, seletores, larguras e detalhes do axe em `playwright-report/web-audit/**/inventario.json`; o segundo reproduz o falso negativo de estoque. O relatório bruto é local e regenerável.
+Com ambiente local de demonstração, dependências, Prisma, PostgreSQL, Chromium e `pdftotext` disponíveis, executar `npm run build`, `npm test`, `npm run test:e2e` e `npm run audit:web`. Cada suíte cria e remove seu próprio banco. O comando adicional `audit:web` é independente do CI regular e **retorna falha** enquanto os achados persistirem. O primeiro teste registra inventário, controles, seletores, larguras e detalhes do axe em `playwright-report/web-audit/**/inventario.json`; o segundo verifica o inventário acima de 200 pneus e o carregamento do histórico. O relatório bruto é local e regenerável.
