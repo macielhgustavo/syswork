@@ -38,7 +38,7 @@ export async function requireRestrictedRole(service:Service="operation") {
   const isolated=isolatedServices();
   const r=(await servicePool(service).query(
     `select rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication,
-      current_database() as database,current_schema() as schema,current_user as role,
+      current_database() as database,current_schema() as schema,current_user as role,session_user as login,
       has_schema_privilege(current_schema(),'CREATE') as creates,
       exists(select from pg_roles inherited where inherited.rolname<>current_user
         and pg_has_role(current_user,inherited.oid,'MEMBER')) as inherited_roles,
@@ -48,7 +48,7 @@ export async function requireRestrictedRole(service:Service="operation") {
   if (!r || r.rolsuper || r.rolbypassrls || r.rolcreaterole || r.rolcreatedb || r.rolreplication || r.creates || r.inherited_roles)
     throw Error("Conexão deve usar uma role restrita sem herança privilegiada.");
   if(isolated){
-    if(r.role!==serviceRoles[service]||r.schema!==(process.env.SYSWORK_DB_SCHEMA||"public")||
+    if(r.role!==serviceRoles[service]||r.login!==r.role||r.schema!==(process.env.SYSWORK_DB_SCHEMA||"public")||
       r.database!==process.env.SYSWORK_DB_NAME||process.env.VERCEL_ENV==="preview")
       throw Error("Identidade ou destino de serviço inesperado.");
     // Verify an essential deny boundary at startup (including column grants).

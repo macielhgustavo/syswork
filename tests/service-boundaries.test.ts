@@ -18,7 +18,7 @@ test("3: five independent roles reject privileged operations; business scope req
       assert.equal(address.pathname,adminURL.pathname);
       const c=new Client({connectionString:address.href});
       await c.connect();clients.set(service as Service,c);
-      assert.equal((await c.query("select current_user role")).rows[0].role,role);
+      assert.equal((await c.query("select current_user role,session_user login")).rows[0],{role,login:role});
       for(const query of ["select token from sessions limit 1","select password from accounts limit 1","select secret_box from account_mfa limit 1","update audit_seals set seal_hash=seal_hash where false"])
         await assert.rejects(c.query(query),{code:"42501"});
     }
@@ -33,6 +33,7 @@ test("3: five independent roles reject privileged operations; business scope req
     for(const c of [consoleDb,worker,lead])
       await assert.rejects(c.query("select * from security_session_issue(null,'',false,'',false)"),{code:"42501"});
     await assert.rejects(lead.query("select email from demo_requests limit 1"),{code:"42501"});
+    await assert.rejects(op.query("select service_actor_role(null,null,false)"),{code:"42501"});
 
     async function fixture(){
       const tenant=randomUUID(),branch=randomUUID(),actor=randomUUID(),customer=randomUUID(),email=actor+"@example.invalid";
@@ -55,11 +56,13 @@ test("3: five independent roles reject privileged operations; business scope req
     await op.query("begin");
     try{
       await scope(a,"");assert.deepEqual(await visible(),[]);
+      assert.deepEqual((await op.query("select op_role($1,$2) role,fleet_branch($1,$2) fleet",[a.tenant,a.branch])).rows[0],{role:null,fleet:false});
       await scope(a,randomBytes(32).toString("hex"));assert.deepEqual(await visible(),[]);
       await scope(a,digest);assert.deepEqual(await visible(),[a.customer]);
       assert.deepEqual((await op.query("select id from accounts where id=any($1::uuid[])",[[a.actor,b.actor]])).rows.map(r=>r.id),[a.actor]);
       assert.deepEqual((await op.query("select id from organizations where id=any($1::uuid[])",[[a.tenant,b.tenant]])).rows.map(r=>r.id),[a.tenant]);
       await scope(b,digest);assert.deepEqual(await visible(),[]);
+      assert.deepEqual((await op.query("select op_role($1,$2) role,fleet_branch($1,$2) fleet",[b.tenant,b.branch])).rows[0],{role:null,fleet:false});
       assert.equal((await op.query("select id from accounts where id=$1",[b.actor])).rowCount,0);
       await scope({...b,actor:a.actor},digest);assert.deepEqual(await visible(),[]);
       assert.equal((await op.query("update customers set name='Should not change' where id=$1",[b.customer])).rowCount,0);

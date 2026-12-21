@@ -54,19 +54,28 @@ $$;
 -- another tenant. A live session digest and the corresponding active actor and
 -- membership in the target branch are also required. Cross-branch reporting
 -- remains limited to memberships of the same actor and tenant.
-create function service_operation_scope(p_tenant uuid,p_branch uuid) returns boolean
+-- This internal lookup validates the session and returns the actual role of
+-- the authenticated actor in the requested unit in a single indexed query.
+-- It runs as owner, avoiding recursive directory RLS inside fleet_branch/op_role.
+create function service_actor_role(p_tenant uuid,p_branch uuid,p_transport boolean) returns text
 language sql stable security definer set search_path from current as $$
- select p_tenant=nullif(current_setting('app.tenant',true),'')::uuid
- and p_branch=nullif(current_setting('app.branch',true),'')::uuid
- and exists(select from sessions s join memberships m on m.id=s.member
+ select target.role::text from sessions s join memberships m on m.id=s.member
  join memberships target on target.actor=m.actor and target.tenant=m.tenant and target.branch=p_branch
  join accounts a on a.id=m.actor and a.active
  join branches b on b.id=target.branch and b.tenant=target.tenant and b.active
  join branches source on source.id=m.branch and source.tenant=m.tenant and source.active
  join organizations o on o.id=m.tenant and o.active
- where s.token=nullif(current_setting('app.session',true),'') and s.expires_at>now()
- and web_mfa_session_valid(s.token) and m.active and target.active and m.tenant=p_tenant
- and m.actor=nullif(current_setting('app.actor',true),'')::uuid and eligible(o.id))
+ where p_tenant=nullif(current_setting('app.tenant',true),'')::uuid
+ and p_branch=nullif(current_setting('app.branch',true),'')::uuid
+ and s.token=nullif(current_setting('app.session',true),'') and s.expires_at>now()
+ and (s.mfa_verified_at is not null or not exists(select from account_mfa f where f.actor=m.actor and f.enabled_at is not null))
+ and m.active and target.active and m.tenant=p_tenant
+ and m.actor=nullif(current_setting('app.actor',true),'')::uuid and eligible(o.id)
+ and (not p_transport or o.segment='transportadora')
+$$;
+create function service_operation_scope(p_tenant uuid,p_branch uuid) returns boolean
+language sql stable security definer set search_path from current as $$
+ select service_actor_role(p_tenant,p_branch,false) is not null
 $$;
 -- Uncorrelated scalar subqueries evaluate the authenticated scope once per
 -- statement. Return the pair itself, not a boolean that could be combined
@@ -212,3 +221,36 @@ create policy service_directory_scope on subscriptions as restrictive to syswork
 create policy service_directory_scope on accounts as restrictive to syswork_operation
  using(exists(select from memberships m where m.actor=accounts.id
    and array[m.tenant,m.branch]=(select service_operation_pair())));
+
+-- The original invoker routines now encounter directory RLS recursively for
+-- every operational row. Resolve the role inside fixed-path owner functions.
+-- The operation login always requires the same authenticated session proof;
+-- remaining trusted services preserve the pre-037 active membership checks.
+create or replace function fleet_branch(org uuid,unit_id uuid) returns boolean
+language sql stable security definer set search_path from current as $$
+ select case when session_user='syswork_operation' then
+   coalesce(service_actor_role(org,unit_id,false) in ('admin','gestor_frota','borracheiro','financeiro'),false)
+ else org=nullif(current_setting('app.tenant',true),'')::uuid
+ and unit_id=nullif(current_setting('app.branch',true),'')::uuid
+ and exists(select from memberships m join accounts u on u.id=m.actor and u.active
+  join branches b on b.tenant=m.tenant and b.id=m.branch and b.active
+  join organizations o on o.id=m.tenant and o.active
+  where m.tenant=org and m.branch=unit_id and m.active
+   and m.actor=nullif(current_setting('app.actor',true),'')::uuid
+   and m.role in ('admin','gestor_frota','borracheiro','financeiro')) end
+$$;
+create or replace function op_role(org uuid,unit_id uuid) returns text
+language sql stable security definer set search_path from current as $$
+ select case when session_user='syswork_operation' then service_actor_role(org,unit_id,true)
+ else (select m.role::text from memberships m join accounts u on u.id=m.actor and u.active
+  join organizations o on o.id=m.tenant and o.active and o.segment='transportadora'
+  join branches b on b.id=m.branch and b.tenant=m.tenant and b.active
+  where m.active and m.tenant=org and m.branch=unit_id
+   and org=nullif(current_setting('app.tenant',true),'')::uuid
+   and unit_id=nullif(current_setting('app.branch',true),'')::uuid
+   and m.actor=nullif(current_setting('app.actor',true),'')::uuid) end
+$$;
+do $$ declare s text:=current_schema(); begin
+ execute format('alter function %I.fleet_branch(uuid,uuid) set search_path to pg_catalog,%I,pg_temp',s,s);
+ execute format('alter function %I.op_role(uuid,uuid) set search_path to pg_catalog,%I,pg_temp',s,s);
+end $$;
