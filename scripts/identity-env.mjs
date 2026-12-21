@@ -19,3 +19,7 @@ if (!process.env.IDENTITY_DATABASE_URL) {
   appendFileSync(".env", `\nIDENTITY_DATABASE_URL=${db.href}\n`);
   console.log("Conexão de identidade adicionada ao .env local.");
 }
+if (!process.env.SYSWORK_MFA_KEY) {
+  appendFileSync(".env", `\nSYSWORK_MFA_KEY=${randomBytes(32).toString("hex")}\n`);
+  console.log("Chave MFA adicionada à demonstração local.");
+}

@@ -11,6 +11,7 @@ import {
   type Db,
   type Scope,
 } from "../../../packages/db";
+import { criticalMfaRequired } from "./mfa-policy";
 import { can, type Action, type Segment } from "../../../packages/domain";
 export class Fault extends Error {
   constructor(
@@ -73,7 +74,7 @@ export function clearCookie(res: Response) {
   res.clearCookie("sw_session", cookieOptions());
 }
 export async function issueSession(
-  db: Db, member: string, res: Response, native = false, previous?: string,
+  db: Db, member: string, res: Response, native = false, previous?: string, mfaVerified = false,
 ) {
   const raw = randomBytes(32).toString("hex");
   const token = digest(native ? "native:" + raw : raw);
@@ -89,10 +90,10 @@ export async function issueSession(
          returning expires_at`,
         [token,member,native,previous])
     : await db.query(
-        `insert into sessions(token,member,expires_at,device)
-         values($1,$2,now()+case when $3 then interval '5 hours' else interval '8 hours' end,$4)
+        `insert into sessions(token,member,expires_at,device,mfa_verified_at)
+         values($1,$2,now()+case when $3 then interval '5 hours' else interval '8 hours' end,$4,case when $5 then now() end)
          returning expires_at`,
-        [token,member,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140)]);
+        [token,member,native,((native?"App · ":"")+(res.req.get("user-agent")||"Não identificado")).slice(0,140),mfaVerified]);
   requireThat(result.rowCount,401,"Entre novamente.");
   if(native){
     res.setHeader("Cache-Control","no-store");
@@ -109,8 +110,8 @@ export async function scoped<T>(
   return run(async (db) => {
     const a = (
       await db.query<Actor>(
-        "select * from session_context($1)",
-        [sessionHash(req)],
+        "select * from session_context($1,$2)",
+        [sessionHash(req),criticalMfaRequired()],
       )
     ).rows[0];
     requireThat(a, 401, "Entre novamente para continuar.", "SESSAO");

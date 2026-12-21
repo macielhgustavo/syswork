@@ -23,12 +23,14 @@ import {
   Plus,
   RefreshCw,
   Settings2,
+  ShieldCheck,
   Sun,
   UsersRound,
   Wrench,
   X,
 } from "lucide-react";
 import Fleet, { fleetGroups } from "./fleet";
+import { Security } from "./activation";
 import { Brand, Busy, Empty } from "../../../packages/ui";
 import { can } from "../../../packages/domain";
 import {
@@ -85,6 +87,7 @@ const groups = [
       ["integrations", "Integração Excel", Plug],
       ["audit", "Auditoria", FileClock],
       ["settings", "Configurações", Settings2],
+      ["seguranca", "Minha segurança", ShieldCheck],
     ],
   },
 ] as const;
@@ -281,7 +284,7 @@ export default function Page() {
   const fleet = me.segment === "transportadora";
   const menu = fleet ? fleetGroups : groups;
   const allowed = (s: string) =>
-    fleet && s === "seguranca"
+    s === "seguranca"
       ? true
       : fleet && s === "ativacao"
         ? me.role === "admin"
@@ -347,6 +350,7 @@ export default function Page() {
   let content;
   if (!allowed(section))
     content = <Empty>Seu perfil não permite esta consulta.</Empty>;
+  else if (section === "seguranca") content = <Security key={me.member}/>;
   else if (fleet)
     content = (
       <Fleet

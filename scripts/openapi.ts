@@ -1,3 +1,4 @@
+import {passkeyRegistrationStart,passkeyRegistrationFinish,passkeyLoginStart,passkeyLoginFinish,passkeyRevoke} from "../apps/api/src/passkeys";
 import {demoRequest,staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
@@ -155,6 +156,16 @@ endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   request: "Login",
   response: sessionResult,
 });
+const passkeyOptions=obj({id,options:z.looseObject({})});
+endpoint("get","/identity/passkeys","Consultar chaves de acesso",{response:obj({configured:flag,credentials:z.array(obj({credential_id:s,label:s,created_at:s,last_used_at:s.nullable(),backed_up:flag}))})});
+endpoint("post","/identity/passkeys/register/options","Iniciar cadastro WebAuthn com senha e MFA",{request:passkeyRegistrationStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/register/verify","Verificar cadastro WebAuthn",{request:passkeyRegistrationFinish,response:ack});
+endpoint("post","/identity/passkeys/login/options","Iniciar autenticação WebAuthn após senha",{public:true,request:passkeyLoginStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/login/verify","Autenticar chave de acesso e emitir sessão web",{public:true,request:passkeyLoginFinish,response:sessionResult});
+endpoint("post","/identity/passkeys/revoke","Revogar chave de acesso e todas as sessões",{request:passkeyRevoke,response:ack});
+endpoint("get","/identity/mfa","Consultar configuração de segundo fator",{response:obj({enabled:flag,configured:flag})});
+endpoint("post","/identity/mfa/enroll","Iniciar cadastro de autenticador e emitir códigos de recuperação; expira em 10 min",{request:obj({password:z.string().min(1).max(100)}),response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8),expiresInSeconds:z.literal(600)})});
+endpoint("post","/identity/mfa/confirm","Confirmar autenticador e revogar sessões",{request:obj({version:id,code:z.string().regex(/^\d{6}$/)}),response:ack});
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {

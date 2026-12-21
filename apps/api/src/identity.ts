@@ -35,10 +35,14 @@ export async function verifyIdentity() {
     throw Error("Destino ou papel de identidade inválido.");
   const check = `select current_database() db,current_schema() ns,current_user as role,
     rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication or
-    has_schema_privilege(current_schema(),'CREATE') elevated,
+    has_schema_privilege(current_schema(),'CREATE') or exists(
+      select from pg_roles other where other.rolname<>current_user
+      and pg_has_role(current_user,other.oid,'MEMBER')) elevated,
     has_table_privilege('sessions','INSERT') issuer,
     has_table_privilege('tires','SELECT') fleet,
-    has_function_privilege('web_login_record(text)','EXECUTE') credentials
+    has_function_privilege('web_login_record(text)','EXECUTE') credentials,
+    has_function_privilege('web_mfa_record(uuid,text)','EXECUTE') mfa,
+    has_function_privilege('web_passkey_list(text)','EXECUTE') passkeys
     from pg_roles where rolname=current_user`;
   const [a, b] = await Promise.all([pool.query(check), identity.query(check)]);
   const app = a.rows[0],
@@ -55,6 +59,7 @@ export async function verifyIdentity() {
     auth.fleet ||
     !auth.issuer ||
     !auth.credentials ||
+    !auth.mfa || !auth.passkeys || app.mfa || app.passkeys ||
     app.issuer ||
     app.credentials
   )

@@ -15,6 +15,7 @@ const values = {
   IDENTITY_DATABASE_URL: `postgresql://syswork_identity:${secret()}@127.0.0.1:${dbPort}/syswork`,
   DEMO_PASSWORD: secret(),
   PHOTO_SIGNING_KEY: randomBytes(32).toString("hex"),
+  SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   APP_ORIGIN: "http://localhost:3000",
   API_PORT: "3101",
   APP_MODE: "demo",

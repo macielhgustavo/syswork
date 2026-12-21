@@ -35,6 +35,8 @@ for (const key of [
   delete env[key];
 const webEnv = { ...env };
 const workerEnv = { ...env };
+delete workerEnv.SYSWORK_MFA_KEY;
+delete webEnv.SYSWORK_MFA_KEY;
 delete workerEnv.IDENTITY_DATABASE_URL;
 delete webEnv.IDENTITY_DATABASE_URL;
 delete webEnv.DATABASE_URL;
