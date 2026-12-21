@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Browser } from "@playwright/test";
+import { readFixture } from "./reconcile";
 
 async function signIn(browser: Browser, role: string) {
   const page = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
@@ -201,6 +202,15 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1550");
   await finance.getByText(/Histórico de CPK por vida/).click();
   await expect(finance.getByText(/CPK .*0,1500.*0,1550/)).toBeVisible();
+  const history = await readFixture(
+    `select h.cost_before, h.cost_after, h.km_after, p.cents, m.cost_cents
+     from fleet_cpk_history h join fleet_postings p on p.id=h.event
+     join tire_movements m on m.id=p.movement
+     where h.tire=$1 and h.kind='compensacao'`, new URL(finance.url()).hash.split("/")[2]);
+  expect(history).toHaveLength(1);
+  expect(history[0]).toMatchObject({cents:4000,cost_cents:20000});
+  expect(history[0].cost_after-history[0].cost_before).toBe(4000);
+  expect(history[0].cost_after/100/history[0].km_after).toBeCloseTo(0.155,4);
   await tire(manager, "PIL-A");
   await expect(manager.getByText(/Aprovado ·/)).toContainText("0,2000");
   await manager.setViewportSize({ width: 390, height: 844 });

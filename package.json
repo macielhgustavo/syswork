@@ -23,6 +23,7 @@
     "build": "npm run typecheck && next build apps/web --webpack",
     "test": "node scripts/test-env.mjs integration",
     "test:e2e": "node scripts/test-env.mjs e2e",
+    "audit:web": "node scripts/test-env.mjs audit",
     "test:vercel": "node scripts/test-env.mjs vercel",
     "test:unit": "node --import tsx --test tests/domain.test.ts tests/frota-domain.test.ts tests/connection.test.ts tests/truck-geometry.test.ts tests/mobile.test.ts",
     "db:restore-drill": "node scripts/restore-drill.mjs",
