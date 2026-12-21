@@ -91,8 +91,17 @@ test("Revisão visual web · rotas autorizadas da filial e interação do mapa",
   await expect(page.getByLabel("Buscar veículo", { exact: true })).toHaveValue(
     "RTA1",
   );
-  await page.keyboard.press("Control+k");
+  // Back navigation and responsive screenshots may leave the browser focus
+  // outside the app. First confirm the launcher is mounted and interactive,
+  // then focus it explicitly before testing the global keyboard shortcut.
+  const launcher = page.getByRole("button", { name: "Buscar ferramentas", exact: true });
   const search = page.getByLabel("Buscar ferramenta", { exact: true });
+  await launcher.click();
+  await expect(search).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await launcher.press("Control+k");
+  await expect(search).toBeVisible();
   await search.fill("TX-0105");
   await expect(page.locator(".quickTools a").first()).toContainText("TX-0105");
   await search.press("Enter");
