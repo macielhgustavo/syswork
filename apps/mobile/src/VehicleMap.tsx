@@ -9,7 +9,8 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
-import * as Haptics from "expo-haptics";
+import { Motion, Reveal, feedback } from "./craft";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { axleLayouts } from "../../../packages/domain/frota";
 import {
   arrange,
@@ -20,7 +21,7 @@ import {
   tread,
   paints,
 } from "../../../packages/domain/vehicle-art";
-import { Button, Card, Title, Muted } from "./components";
+import { Button, Muted } from "./components";
 import { PatioIcon } from "./PatioIcon";
 import { useTheme, themed, font } from "./theme";
 import { fmtDate, num, text, type Row, type VehicleDetail } from "./types";
@@ -96,12 +97,19 @@ function Choice({
 export function VehicleMap({
   data,
   open,
+  measure,
+  pending,
 }: {
+  measure?: (id: string, fire: string, version: number, code: string) => void;
+  pending: string[];
   data: VehicleDetail;
   open: (id: string, fire: string) => void;
 }) {
   const { colors } = useTheme();
   const styles = mapStyles(colors);
+  const motion = React.useContext(Motion);
+  const insets = useSafeAreaInsets();
+  const [pin, setPin] = useState("");
   const layout = String(data.vehicle.axle_layout);
   const geometryLayout = Object.hasOwn(axleLayouts, layout)
     ? axleLayouts[layout]
@@ -170,16 +178,38 @@ export function VehicleMap({
   function choose(code: string) {
     if (code === chosen.code) return;
     setActive(code);
-    void Haptics.selectionAsync().catch(() => {});
+    feedback();
   }
 
+  const pinned = positions.find((p) => p.code === pin)?.tire as Row | undefined;
+  const version = num(chosenTire, ["version"]);
+  const action =
+    measure &&
+    chosenTire?.id &&
+    fire &&
+    chosenTire.status === "montado" &&
+    chosenTire.position === chosen.code &&
+    version &&
+    version > 0 &&
+    Number.isSafeInteger(version) &&
+    !pending.includes(chosenTire.id) ? (
+      <Button
+        label={"Aferir · " + chosen.code}
+        icon="gauge"
+        onPress={() => {
+          expand(false);
+          show(false);
+          measure(chosenTire.id, fire, version, chosen.code);
+        }}
+      />
+    ) : null;
   const diagram = (
     <View
       style={[styles.diagram, { aspectRatio: WIDTH / geom.height }]}
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
     >
-      <SvgXml xml={picture} width="100%" height="100%" />
+      <Drawing xml={picture} />
       {positions.map((p) => {
         const spot = geom.spots.get(p.code);
         if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y))
@@ -192,14 +222,16 @@ export function VehicleMap({
           (axleGroups.find(([axle]) => axle === axleOf(p))?.[1].length ?? 0) >
           2;
         const offset = dual ? (p.code.endsWith("I") ? 27 : -27) : 0;
-        const value = mode === "Posição" ? p.code : reading(tire, mode);
+        const value =
+          mode === "Posição" ? p.code : reading(tire, mode).split(" ")[0];
         return (
           <React.Fragment key={p.code}>
             <Pressable
+              hitSlop={{ left: 2, right: 2, top: 4, bottom: 4 }}
               accessible={false}
               onPress={() => {
                 choose(p.code);
-                if (!full) show(true);
+                if (!full && selected) show(true);
               }}
               style={[
                 styles.marker,
@@ -208,14 +240,18 @@ export function VehicleMap({
                   left: `${(spot.x / WIDTH) * 100}%`,
                   width: `${(TW / WIDTH) * 100}%`,
                   height: `${(TH / geom.height) * 100}%`,
-                  borderWidth: selected ? 2 : 1,
+                  borderWidth: selected ? 2.5 : 1,
                   borderColor:
-                    p.code === origin
+                    p.code === origin || p.code === pin
                       ? colors.warning
                       : selected
                         ? colors.emeraldDark
                         : color,
-                  backgroundColor: selected ? "#1470BD40" : "transparent",
+                  backgroundColor: selected
+                    ? "#1F86FF60"
+                    : tire?.level === "critico"
+                      ? "#E64A3944"
+                      : "transparent",
                 },
               ]}
             />
@@ -224,7 +260,7 @@ export function VehicleMap({
                 accessible={false}
                 onPress={() => {
                   choose(p.code);
-                  if (!full) show(true);
+                  if (!full && selected) show(true);
                 }}
                 style={[
                   styles.diagramValue,
@@ -232,6 +268,7 @@ export function VehicleMap({
                   {
                     top: `${((spot.y + TH / 2 + offset) / geom.height) * 100}%`,
                     borderColor: selected ? colors.emeraldDark : colors.border,
+                    backgroundColor: selected ? colors.tint : colors.card,
                   },
                 ]}
               >
@@ -239,6 +276,7 @@ export function VehicleMap({
                   maxFontSizeMultiplier={1.25}
                   style={[styles.diagramText, { color }]}
                 >
+                  {tire?.level === "critico" ? "! " : ""}
                   {value}
                 </Text>
               </Pressable>
@@ -339,21 +377,40 @@ export function VehicleMap({
     </>
   );
   return (
-    <Card>
-      <View style={styles.header}>
-        <Text style={styles.eyebrow}>VISTA SUPERIOR · FRENTE PARA CIMA</Text>
-        <Title>Mapa de pneus</Title>
-        <Muted>
-          {geometryLayout?.label} · {positions.filter((p) => p.tire).length} de{" "}
-          {positions.length} posições ocupadas
-        </Muted>
-      </View>
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={styles.eyebrow}>MAPA DE PNEUS / FRENTE ↑</Text>
 
+          <Muted>
+            {geometryLayout?.label} · {positions.filter((p) => p.tire).length}{" "}
+            de {positions.length} ocupadas
+          </Muted>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mapa em tela cheia"
+          style={{
+            padding: 13,
+            backgroundColor: colors.card,
+            borderRadius: 12,
+          }}
+          onPress={() => expand(true)}
+        >
+          <PatioIcon name="expand" color={colors.emeraldDark} />
+        </Pressable>
+      </View>
       <View style={styles.row}>
         {modes.map((m) => (
           <Choice
             key={m}
-            label={m}
+            label={
+              m === "Sulcos"
+                ? "Sulco · mm"
+                : m === "Pressão"
+                  ? "Pressão · psi"
+                  : m
+            }
             wide
             selected={m === mode}
             onPress={() => setMode(m)}
@@ -362,14 +419,61 @@ export function VehicleMap({
       </View>
 
       {diagram}
-      <Button
-        label="Mapa em tela cheia"
-        variant="ghost"
-        onPress={() => expand(true)}
-      />
+      <Reveal
+        key={chosen.code}
+        style={{
+          padding: 14,
+          backgroundColor: colors.card,
+          borderRadius: 16,
+          gap: 12,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Abrir diagnóstico"
+          style={styles.diagnosisHeader}
+          onPress={() => show(true)}
+        >
+          <View style={styles.summary}>
+            <Text accessibilityLiveRegion="polite" style={styles.tireTitle}>
+              {chosen.code} {fire || chosenTone.label}
+            </Text>
+            <Text style={{ fontFamily: font.medium, color: chosenTone.color }}>
+              {chosenTone.label} · {reading(chosenTire, "Sulcos")} ·{" "}
+              {reading(chosenTire, "Pressão")}
+            </Text>
+          </View>
+          <PatioIcon name="chevron" color={colors.muted} />
+        </Pressable>
+        {pinned && (
+          <Muted>
+            {pin === chosen.code
+              ? "Escolha outra posição para comparar."
+              : "Referência " +
+                pin +
+                " · " +
+                reading(pinned, "Sulcos") +
+                " · " +
+                reading(pinned, "Pressão")}
+          </Muted>
+        )}
+        {action}
+        {chosenTire && pending.includes(chosenTire.id) && (
+          <Muted>Aferição na fila de envio.</Muted>
+        )}
+      </Reveal>
       {full && (
         <MapStage
           ratio={WIDTH / geom.height}
+          summary={
+            chosen.code +
+            " · " +
+            (fire || "Livre") +
+            " · " +
+            reading(chosenTire, "Sulcos") +
+            " · " +
+            reading(chosenTire, "Pressão")
+          }
           close={() => expand(false)}
           detail={() => {
             expand(false);
@@ -420,7 +524,19 @@ export function VehicleMap({
         </View>
       </View>
 
-      {diagnosis}
+      {source && (
+        <Muted>
+          Prévia de rodízio · {origin} → {chosen.code}. Abra os detalhes para
+          conferir.
+        </Muted>
+      )}
+      {(chosenTire || pin) && (
+        <Button
+          variant="ghost"
+          label={pin ? "Encerrar comparação" : "Comparar com " + chosen.code}
+          onPress={() => setPin(pin ? "" : chosen.code)}
+        />
+      )}
       <Button
         label="Detalhes da posição"
         variant="ghost"
@@ -429,7 +545,7 @@ export function VehicleMap({
       <Modal
         visible={sheet}
         transparent
-        animationType="slide"
+        animationType={motion ? "slide" : "none"}
         onRequestClose={() => show(false)}
       >
         <View
@@ -453,11 +569,17 @@ export function VehicleMap({
               borderTopRightRadius: 24,
               backgroundColor: colors.card,
             }}
-            contentContainerStyle={{ padding: 20, paddingBottom: 42, gap: 14 }}
+            contentContainerStyle={{
+              padding: 20,
+              paddingBottom: insets.bottom + 20,
+              gap: 14,
+            }}
           >
             {diagnosis}
+            {action}
             {chosenTire && !origin && (
               <Button
+                variant="ghost"
                 label="Simular rodízio a partir daqui"
                 onPress={() => {
                   preview(origin ? "" : chosen.code);
@@ -473,117 +595,125 @@ export function VehicleMap({
           </ScrollView>
         </View>
       </Modal>
-    </Card>
+    </View>
   );
 }
 
-const mapStyles = themed(colors => StyleSheet.create({
-  header: { gap: 4 },
-  eyebrow: {
-    color: colors.emeraldDark,
-    fontFamily: font.bold,
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  choice: {
-    minHeight: 48,
-    minWidth: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-    backgroundColor: colors.card,
-  },
-  wide: { flexGrow: 1 },
-  selected: { borderColor: colors.emeraldDark, backgroundColor: colors.tint },
-  pressed: { opacity: 0.72 },
-  choiceLabel: {
-    color: colors.text,
-    fontFamily: font.bold,
-    fontSize: 13,
-    textAlign: "center",
-  },
-  choiceHint: {
-    color: colors.muted,
-    fontFamily: font.medium,
-    fontSize: 12,
-    textAlign: "center",
-  },
-  selectedLabel: { color: colors.emeraldDark },
-  diagram: {
-    width: "100%",
-    position: "relative",
-    backgroundColor: colors.bg,
-    borderRadius: 14,
-    overflow: "hidden",
-  },
-  marker: { position: "absolute", borderRadius: 5 },
-  diagramValue: {
-    position: "absolute",
-    width: "22%",
-    minHeight: 22,
-    transform: [{ translateY: -11 }],
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderRadius: 6,
-  },
-  diagramValueLeft: { left: "1%" },
-  diagramValueRight: { right: "1%" },
-  diagramText: {
-    fontFamily: font.bold,
-    textAlign: "center",
-    fontSize: 11,
-    fontVariant: ["tabular-nums"],
-  },
-  selector: { gap: 6 },
-  sectionTitle: { color: colors.text, fontFamily: font.bold, fontSize: 14 },
-  diagnosis: {
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
-    borderColor: colors.border,
-    borderWidth: 1,
-    gap: 8,
-  },
-  diagnosisHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  summary: { flex: 1, gap: 3 },
-  tireTitle: { color: colors.text, fontFamily: font.bold, fontSize: 18 },
-  status: {
-    color: colors.text,
-    fontFamily: font.medium,
-    fontSize: 12,
-    flexShrink: 1,
-  },
-  reading: {
-    flexGrow: 1,
-    minWidth: 96,
-    backgroundColor: colors.card,
-    borderRadius: 10,
-    padding: 8,
-    gap: 3,
-  },
-  readingValue: {
-    color: colors.text,
-    fontFamily: font.bold,
-    fontSize: 19,
-    fontVariant: ["tabular-nums"],
-  },
-  open: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    backgroundColor: colors.emerald,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  openLabel: { flex: 1, color: "#FFFFFF", fontFamily: font.bold, fontSize: 14 },
-}));
+const Drawing = React.memo(function Drawing({ xml }: { xml: string }) {
+  return <SvgXml xml={xml} width="100%" height="100%" />;
+});
+const mapStyles = themed((colors) =>
+  StyleSheet.create({
+    eyebrow: {
+      color: colors.emeraldDark,
+      fontFamily: font.bold,
+      fontSize: 10,
+      letterSpacing: 1,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    choice: {
+      minHeight: 48,
+      minWidth: 48,
+
+      borderRadius: 10,
+      paddingHorizontal: 8,
+      paddingVertical: 7,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+      backgroundColor: colors.card,
+    },
+    wide: { flexGrow: 1 },
+    selected: { backgroundColor: colors.petrolLight },
+    pressed: { opacity: 0.72 },
+    choiceLabel: {
+      color: colors.text,
+      fontFamily: font.bold,
+      fontSize: 13,
+      textAlign: "center",
+    },
+    choiceHint: {
+      color: colors.muted,
+      fontFamily: font.medium,
+      fontSize: 12,
+      textAlign: "center",
+    },
+    selectedLabel: { color: "#FFF" },
+    diagram: {
+      width: "100%",
+      position: "relative",
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      overflow: "hidden",
+    },
+    marker: { position: "absolute", borderRadius: 5 },
+    diagramValue: {
+      position: "absolute",
+      width: "22%",
+      minHeight: 22,
+      transform: [{ translateY: -11 }],
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderRadius: 6,
+    },
+    diagramValueLeft: { left: "1%" },
+    diagramValueRight: { right: "1%" },
+    diagramText: {
+      fontFamily: font.bold,
+      textAlign: "center",
+      fontSize: 12,
+      fontVariant: ["tabular-nums"],
+    },
+    selector: { gap: 6 },
+    sectionTitle: { color: colors.text, fontFamily: font.bold, fontSize: 14 },
+    diagnosis: {
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: colors.bg,
+      borderColor: colors.border,
+      borderWidth: 1,
+      gap: 8,
+    },
+    diagnosisHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    summary: { flex: 1, gap: 3 },
+    tireTitle: { color: colors.text, fontFamily: font.bold, fontSize: 18 },
+    status: {
+      color: colors.text,
+      fontFamily: font.medium,
+      fontSize: 12,
+      flexShrink: 1,
+    },
+    reading: {
+      flexGrow: 1,
+      minWidth: 96,
+      backgroundColor: colors.card,
+      borderRadius: 10,
+      padding: 8,
+      gap: 3,
+    },
+    readingValue: {
+      color: colors.text,
+      fontFamily: font.bold,
+      fontSize: 19,
+      fontVariant: ["tabular-nums"],
+    },
+    open: {
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      backgroundColor: colors.emerald,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+    },
+    openLabel: {
+      flex: 1,
+      color: "#FFFFFF",
+      fontFamily: font.bold,
+      fontSize: 14,
+    },
+  }),
+);

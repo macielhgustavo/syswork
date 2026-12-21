@@ -1,3 +1,4 @@
+import { Motion } from "./craft";
 import { StatusBar } from "expo-status-bar";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -21,12 +22,15 @@ export function MapStage({
   children,
   close,
   detail,
+  summary,
 }: {
+  summary: string;
   ratio: number;
   children: React.ReactNode;
   close: () => void;
   detail: () => void;
 }) {
+  const motion = React.useContext(Motion);
   const { colors, dark } = useTheme();
   const [box, set] = useState({ width: 0, height: 0 });
   const width = Math.min(box.width, box.height * ratio),
@@ -60,7 +64,17 @@ export function MapStage({
         const next = span(e);
         if (next && !d) d = next;
         if (d && !next) return;
-        update(start.x + g.dx, start.y + g.dy, start.z * (d ? next / d : 1));
+        const z = Math.min(4, Math.max(1, start.z * (d ? next / d : 1)));
+        const [a, b] = e.nativeEvent.touches;
+        if (a && b && d) {
+          const x = (a.locationX + b.locationX - width) / 2;
+          const y = (a.locationY + b.locationY - height) / 2;
+          update(
+            start.x + g.dx + (x - start.x) * (1 - z / start.z),
+            start.y + g.dy + (y - start.y) * (1 - z / start.z),
+            z,
+          );
+        } else update(start.x + g.dx, start.y + g.dy, z);
       },
     });
     return {
@@ -70,12 +84,22 @@ export function MapStage({
     };
   }, [anim, height, width]);
   return (
-    <Modal visible onRequestClose={close} animationType="fade">
+    <Modal
+      visible
+      onRequestClose={close}
+      animationType={motion ? "fade" : "none"}
+    >
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.bg, padding: 14, gap: 12 }}
       >
         <StatusBar style={dark ? "light" : "dark"} />
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+          }}
+        >
           <Button variant="ghost" label="Fechar" onPress={close} />
           <Button variant="ghost" label="Ampliar" onPress={controls.zoom} />
           <Button variant="ghost" label="Centrar" onPress={controls.reset} />
@@ -107,6 +131,7 @@ export function MapStage({
             </Animated.View>
           )}
         </View>
+        <Muted>{summary}</Muted>
         <Button label="Diagnóstico da posição" onPress={detail} />
       </SafeAreaView>
     </Modal>

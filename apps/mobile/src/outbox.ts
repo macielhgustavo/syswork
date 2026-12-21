@@ -81,7 +81,16 @@ function decode(raw: string, member: string): QueueItem[] {
   return items;
 }
 
-export function createOutbox(store: Store, uuid: () => string, send: Send) {
+export function createOutbox(
+  store: Store,
+  uuid: () => string,
+  send: Send,
+  received?: (
+    member: string,
+    id: string,
+    state: "registrada" | "conflito",
+  ) => void,
+) {
   const locks = new Map<string, Promise<unknown>>();
   const again = new Set<string>();
   const flights = new Map<string, Promise<Result>>();
@@ -96,7 +105,10 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
     return next;
   }
   // Dois slots, cada um com réplica. Apenas a troca final do ponteiro publica o lote.
-  async function read(member: string, legacy = false): Promise<{
+  async function read(
+    member: string,
+    legacy = false,
+  ): Promise<{
     slot: string | null;
     items: QueueItem[];
   }> {
@@ -200,6 +212,11 @@ export function createOutbox(store: Store, uuid: () => string, send: Send) {
         continue;
       }
       await remove(m, item.mutationId);
+      received?.(
+        m,
+        item.mutationId,
+        receipt.state === "conflito" ? "conflito" : "registrada",
+      );
       if (receipt.state === "conflito") conflicts++;
       else sent++;
     }

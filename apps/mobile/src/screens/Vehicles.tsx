@@ -1,10 +1,11 @@
+import { LinkRow, Disclosure } from "../craft";
 import { roundSteps } from "../round";
 import { VehicleMap } from "../VehicleMap";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useState } from "react";
 import {
   Alert,
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -21,7 +22,6 @@ import {
   Loading,
   Muted,
   RowLine,
-  Title,
 } from "../components";
 import { useLoad } from "../hooks";
 import { useDraft } from "../draft";
@@ -29,7 +29,10 @@ import { enqueue } from "../queue";
 import { useTheme, themed, font } from "../theme";
 import { fmtKm, num, text, type Row } from "../types";
 
-type Nav = { navigate: (screen: string, params?: object) => void };
+type Nav = {
+  addListener: (event: "focus", cb: () => void) => () => void;
+  navigate: (screen: string, params?: object) => void;
+};
 
 const kindLabel: Record<string, string> = {
   cavalo: "Cavalo mecânico",
@@ -54,19 +57,25 @@ export function vehicleKm(v: Row): number | null {
 
 export function VehiclesScreen({ navigation }: { navigation: Nav }) {
   const { colors } = useTheme();
+  const inset = useSafeAreaInsets();
   const styles = sheet(colors);
   const { data, error, loading, reload } = useLoad(() => api.vehicles());
   const [query, setQuery] = useState("");
   const rows = React.useMemo(() => {
     const clean = (s: string) => s.replace(/[-\s]/g, "").toUpperCase();
     const term = clean(query);
-    return term ? data?.filter(row => clean(vehicleTitle(row)).includes(term)) : data;
+    return term
+      ? data?.filter((row) => clean(vehicleTitle(row)).includes(term))
+      : data;
   }, [data, query]);
   if (loading && !data) return <Loading label="Carregando veículos…" />;
   return (
     <FlatList
-      style={styles.root}
-      contentContainerStyle={styles.content}
+      style={{ backgroundColor: colors.card }}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 28 + inset.bottom },
+      ]}
       keyboardShouldPersistTaps="handled"
       data={rows ?? []}
       keyExtractor={(v) => v.id}
@@ -75,9 +84,20 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Field label="Buscar placa" value={query} onChangeText={setQuery}
-            autoCorrect={false} autoCapitalize="characters" placeholder="Placa completa ou parcial" />
-          {!!data && <Muted>{rows?.length ?? 0} de {data.length} veículos · Mapa e hodômetro</Muted>}
+          <Field
+            search
+            label="Buscar placa"
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            autoCapitalize="characters"
+            placeholder="Placa completa ou parcial"
+          />
+          {!!data && (
+            <Muted>
+              {rows?.length ?? 0} de {data.length} veículos · Mapa e hodômetro
+            </Muted>
+          )}
           {error ? (
             <ErrorBox message={error} onRetry={() => void reload()} />
           ) : null}
@@ -85,7 +105,11 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
       }
       ListEmptyComponent={
         error ? undefined : query.trim() && data?.length ? (
-          <Button variant="ghost" label="Nenhuma placa encontrada · Limpar busca" onPress={() => setQuery("")} />
+          <Button
+            variant="ghost"
+            label="Nenhuma placa encontrada · Limpar busca"
+            onPress={() => setQuery("")}
+          />
         ) : (
           <Empty
             title="Nenhum veículo nesta unidade"
@@ -94,24 +118,18 @@ export function VehiclesScreen({ navigation }: { navigation: Nav }) {
         )
       }
       renderItem={({ item }) => (
-        <Pressable
-          style={({pressed})=>({ opacity: pressed ? 0.68 : 1 })}
-          accessibilityRole="button"
+        <LinkRow
+          title={vehicleTitle(item)}
+          icon="vehicle"
+          detail={vehicleSubtitle(item)}
+          metric={fmtKm(vehicleKm(item))}
           onPress={() =>
             navigation.navigate("VehicleDetail", {
               id: item.id,
               plate: vehicleTitle(item),
             })
           }
-        >
-          <Card>
-            <View style={styles.cardHead}>
-              <Text style={styles.plate}>{vehicleTitle(item)}</Text>
-              <Text style={styles.km}>{fmtKm(vehicleKm(item))}</Text>
-            </View>
-            <Muted>{vehicleSubtitle(item)}</Muted>
-          </Card>
-        </Pressable>
+        />
       )}
     />
   );
@@ -125,10 +143,15 @@ export function VehicleDetailScreen({
   route: { params: { id: string; plate: string } };
 }) {
   const { colors } = useTheme();
+  const inset = useSafeAreaInsets();
   const styles = sheet(colors);
   const { id } = route.params;
   const { me, queue, queueError, refreshQueue, syncNow } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api.vehicle(id), [id]);
+  React.useEffect(
+    () => navigation.addListener("focus", () => void reload()),
+    [navigation, reload],
+  );
   const [kmInput, setKmInput] = useState("");
   const submitting = React.useRef(false);
   const [busy, setBusy] = useState(false);
@@ -181,8 +204,8 @@ export function VehicleDetailScreen({
       await syncNow();
       await reload();
       Alert.alert(
-        "Leitura registrada",
-        "Se estiver sem internet, ela fica na fila e sincroniza ao reconectar.",
+        "Hodômetro salvo no aparelho",
+        "Confira o recebimento e possíveis conflitos em Envios.",
       );
     } catch {
       Alert.alert(
@@ -201,7 +224,10 @@ export function VehicleDetailScreen({
   return (
     <FlatList
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 28 + inset.bottom },
+      ]}
       data={data?.positions ?? []}
       keyExtractor={(p) => p.code}
       refreshControl={
@@ -209,63 +235,80 @@ export function VehicleDetailScreen({
       }
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
-          <Title>{route.params.plate}</Title>
-          {me && canCollect(me.member) && !queueError && steps.length > 0 && (
-            <Button label={`Aferir em sequência · ${steps.length} em rodagem`} onPress={() =>
-              navigation.navigate("Pneus", {
-                screen: "Inspection", initial: false,
-                params: { ...steps[0], round: { steps, index: 0, plate: route.params.plate } },
-              })} />
+          {error && <ErrorBox message={error} onRetry={() => void reload()} />}
+          {vehicle && (
+            <Muted>
+              {vehicleSubtitle(vehicle)} · {fmtKm(vehicleKm(vehicle))}
+            </Muted>
           )}
-          {error ? (
-            <ErrorBox message={error} onRetry={() => void reload()} />
-          ) : null}
-          {vehicle ? (
-            <Card>
-              <RowLine label="Tipo" value={vehicleSubtitle(vehicle)} />
-              <RowLine
-                label="Configuração"
-                value={text(vehicle, ["axle_layout", "axleLayout"])}
-              />
-              <RowLine label="Hodômetro" value={fmtKm(vehicleKm(vehicle))} />
-            </Card>
-          ) : null}
-          {data && (
-            <VehicleMap
-              key={data.vehicle.id}
-              data={data}
-              open={(id, fireNumber) =>
-                navigation.navigate("Pneus", {
-                  screen: "TireDetail",
-                  params: { id, fireNumber },
+          {me && canCollect(me.member) && !queueError && steps.length > 0 && (
+            <Button
+              icon="gauge"
+              label={`Aferir em sequência · ${steps.length}`}
+              onPress={() =>
+                navigation.navigate("Inspection", {
+                  ...steps[0],
+                  round: { steps, index: 0, plate: route.params.plate },
                 })
               }
             />
           )}
-          {me &&
-            canCollect(me.member) &&
-            (draft.gate ?? (
-              <Card>
-                {draft.warning}
-                <Text style={styles.cardTitle}>Registrar hodômetro</Text>
-                <Field
-                  label="KM atual"
-                  value={kmInput}
-                  onChangeText={setKmInput}
-                  keyboardType="number-pad"
-                  placeholder="Ex.: 452310"
-                />
-                <Button
-                  label={busy ? "Registrando…" : "Registrar KM"}
-                  onPress={() => void submitKm()}
-                  disabled={busy}
-                />
-                <Muted>
-                  Funciona offline: a leitura guarda o horário da coleta e
-                  sincroniza depois.
-                </Muted>
-              </Card>
-            ))}
+          {data && (
+            <VehicleMap
+              key={data.vehicle.id}
+              data={data}
+              measure={
+                me && canCollect(me.member) && !queueError
+                  ? (id, fireNumber, baseVersion, code) =>
+                      navigation.navigate("Inspection", {
+                        id,
+                        fireNumber,
+                        baseVersion,
+                        fromMap: true,
+                        location: route.params.plate + " · " + code,
+                      })
+                  : undefined
+              }
+              pending={queue
+                .filter((q) => q.kind === "afericao")
+                .map((q) => q.target)}
+              open={(id, fireNumber) =>
+                navigation.navigate("TireDetail", { id, fireNumber })
+              }
+            />
+          )}
+          {vehicle && (
+            <RowLine
+              label="Configuração"
+              value={text(vehicle, ["axle_layout", "axleLayout"])}
+            />
+          )}
+          {me && canCollect(me.member) && (
+            <Disclosure title="Registrar hodômetro">
+              {draft.gate ?? (
+                <Card>
+                  {draft.warning}
+
+                  <Field
+                    label="KM atual"
+                    value={kmInput}
+                    onChangeText={setKmInput}
+                    keyboardType="number-pad"
+                    placeholder="Ex.: 452310"
+                  />
+                  <Button
+                    label={busy ? "Registrando…" : "Registrar KM"}
+                    onPress={() => void submitKm()}
+                    disabled={busy}
+                  />
+                  <Muted>
+                    Funciona offline: a leitura guarda o horário da coleta e
+                    sincroniza depois.
+                  </Muted>
+                </Card>
+              )}
+            </Disclosure>
+          )}
           <Text style={styles.cardTitle}>Posições</Text>
         </View>
       }
@@ -282,38 +325,36 @@ export function VehicleDetailScreen({
           ["fire_number", "fireNumber", "tire_fire_number"],
           "",
         );
-        const tireId = text(actual, ["id"], "");
-        return (
-          <Card>
-            <View style={styles.cardHead}>
-              <Text style={styles.plate}>{item.code}</Text>
-              <Text style={fire ? styles.km : styles.free}>
-                {fire || "Livre"}
-              </Text>
-            </View>
-            <Muted>
-              {text(item, ["kind_label", "kind"], "")}
-              {tireId && tireId !== "—"
-                ? ` · pneu ${fire || tireId.slice(0, 8)}`
-                : ""}
-            </Muted>
-          </Card>
+        return actual?.id && fire ? (
+          <LinkRow
+            title={item.code}
+            detail={fire}
+            metric={
+              actual.level === "critico"
+                ? "Crítico"
+                : actual.level === "atencao"
+                  ? "Atenção"
+                  : undefined
+            }
+            onPress={() =>
+              navigation.navigate("TireDetail", {
+                id: actual.id,
+                fireNumber: fire,
+              })
+            }
+          />
+        ) : (
+          <RowLine label={item.code} value={fire || "Livre"} />
         );
       }}
     />
   );
 }
 
-const sheet = themed(colors => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 10 },
-  cardHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  plate: { flexShrink: 1, letterSpacing: 0.7, fontFamily: font.bold, fontSize: 18, color: colors.text },
-  km: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: colors.emeraldDark },
-  free: { fontFamily: font.medium, fontSize: 15, color: colors.muted },
-  cardTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
-}));
+const sheet = themed((colors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    content: { padding: 16, gap: 10 },
+    cardTitle: { fontFamily: font.bold, fontSize: 16, color: colors.text },
+  }),
+);
