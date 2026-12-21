@@ -1,11 +1,7 @@
 import { Controller, Get, Post, Body, Req, Param } from "@nestjs/common";
 import type { Request } from "express";
-import {
-  createCipheriv,
-  createHmac,
-  randomBytes,
-  randomUUID,
-} from "node:crypto";
+import {randomUUID} from "node:crypto";
+import {documentCrypto} from "./document-crypto";
 import sharp from "sharp";
 import { z } from "zod";
 import {
@@ -38,25 +34,6 @@ export async function one(db: Db, sql: string, args: unknown[]) {
   const row = (await db.query(sql, args)).rows[0];
   requireThat(row, 404, "Registro indisponível nesta filial.");
   return row;
-}
-function protect(value: string, unit: string) {
-  const key = (purpose: string) =>
-    createHmac("sha256", process.env.PHOTO_SIGNING_KEY!)
-      .update(purpose + unit)
-      .digest();
-  const iv = randomBytes(12),
-    cipher = createCipheriv("aes-256-gcm", key("cnh"), iv);
-  const encrypted = Buffer.concat([
-    iv,
-    cipher.update(value),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ]);
-  return [
-    encrypted,
-    value.slice(-4),
-    createHmac("sha256", key("index")).update(value).digest("hex"),
-  ];
 }
 export async function image(raw: string) {
   try {
@@ -126,8 +103,12 @@ async function execute(db: Db, a: Actor, c: Command) {
     return { id };
   };
   if (c.kind === "driver") {
+    // All document writers (including rotation) serialize by tenant/branch.
+    // Acquire before the row lock, preserving one lock order.
+    await db.query("select pg_advisory_xact_lock(hashtextextended($1,2))",["cnh/"+a.tenant+"/"+a.branch]);
+    const driverId=(c.id??randomUUID()).toLowerCase();
     const old = c.id
-      ? await one(db, "select * from fleet_drivers where id=$1 for update", [
+      ? await one(db, "select id,version,operator from fleet_drivers where id=$1 for update", [
           c.id,
         ])
       : null;
@@ -152,27 +133,26 @@ async function execute(db: Db, a: Actor, c: Command) {
         [c.operator, a.tenant, a.branch],
       );
     requireThat(old || c.license, 422, "Informe os 11 dígitos da CNH.");
-    const fields = [
-      c.name,
-      c.operator,
-      ...(c.license
-        ? protect(c.license, a.branch)
-        : [old.license, old.suffix, old.fingerprint]),
-      c.category,
-      c.expires,
-      c.availability,
-    ];
-    const row = old
-      ? await one(
-          db,
-          `update fleet_drivers set name=$1,operator=$2,license=$3,suffix=$4,fingerprint=$5,category=$6,expires=$7,availability=$8,version=version+1 where id=$9 returning id,version`,
-          [...fields, c.id],
-        )
-      : await one(
-          db,
-          `insert into fleet_drivers(name,operator,license,suffix,fingerprint,category,expires,availability) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,version`,
-          fields,
-        );
+    const basic=[c.name,c.operator,c.category,c.expires,c.availability];
+    let row;
+    if(c.license){
+      const crypto=documentCrypto(),context={tenant:a.tenant,branch:a.branch,id:driverId};
+      const candidates=crypto.fingerprints(c.license,context);
+      // Never write if some index version in this branch is unavailable.
+      // Anonymized entries are checked by their tombstone, not reidentified.
+      const existing=(await db.query<{id:string;fingerprint:string}>("select id,fingerprint from fleet_drivers where tenant=$1 and branch=$2",[a.tenant,a.branch])).rows;
+      requireThat(existing.every(r=>r.id===driverId||r.fingerprint==="anon:"+r.id||crypto.acceptsFingerprint(r.fingerprint)),
+        503,"Índice documental exige reconciliação.","DOCUMENT_CRYPTO");
+      requireThat(!existing.some(r=>r.id!==driverId&&candidates.includes(r.fingerprint)),409,"Documento já cadastrado.","DUPLICADO");
+      const doc=crypto.seal(c.license,context);
+      const fields=[...basic,doc.license,doc.suffix,doc.fingerprint,driverId];
+      row=old?await one(db,"update fleet_drivers set name=$1,operator=$2,category=$3,expires=$4,availability=$5,license=$6,suffix=$7,fingerprint=$8,version=version+1 where id=$9 returning id,version",fields):
+        await one(db,"insert into fleet_drivers(name,operator,category,expires,availability,license,suffix,fingerprint,id) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id,version",fields);
+    }else{
+      // The normal service never reads CNH ciphertext or changes it on a
+      // non-document edit. The maintenance runner alone may decrypt it.
+      row=await one(db,"update fleet_drivers set name=$1,operator=$2,category=$3,expires=$4,availability=$5,version=version+1 where id=$6 returning id,version",[...basic,driverId]);
+    }
     return log(row.id, {
       version: row.version,
       availability: c.availability,
@@ -183,7 +163,7 @@ async function execute(db: Db, a: Actor, c: Command) {
   if (c.kind === "assign") {
     const d = await one(
       db,
-      "select *,expires >= (now() at time zone $2)::date valid from fleet_drivers where id=$1 for update",
+      "select id,operator,name,availability,expires >= (now() at time zone $2)::date valid from fleet_drivers where id=$1 for update",
       [c.driver, a.timezone],
     );
     requireThat(

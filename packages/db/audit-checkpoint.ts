@@ -15,8 +15,8 @@ const envelopeSchema=z.strictObject({
   format:z.literal("syswork.audit.ed25519.v1"),deployment:deploymentSchema,
   checkpoint:checkpointSchema,signature:z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
 });
-type Checkpoint=z.infer<typeof checkpointSchema>;
-function canonical(checkpoint:unknown):Checkpoint{
+export type Checkpoint=z.infer<typeof checkpointSchema>;
+export function canonical(checkpoint:unknown):Checkpoint{
   const c=checkpointSchema.parse(checkpoint);
   const scopes=c.scopes.map(s=>({tenant:s.tenant,branch:s.branch,seq:s.seq,head:s.head}))
     .sort((a,b)=>(a.tenant+":"+a.branch).localeCompare(b.tenant+":"+b.branch,"en"));

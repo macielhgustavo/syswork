@@ -32,6 +32,7 @@ import { Reports } from "./reports";
 import { Photos } from "./photos";
 import { Frota } from "./frota";
 import { Fault } from "./security";
+import {documentCrypto} from "./document-crypto";
 import { requireMfaCrypto } from "./mfa";
 @Module({
   controllers: [
@@ -123,6 +124,7 @@ export async function createApi() {
   criticalMfaRequired();criticalApprovalRequired();assistedRecoveryEnabled();
   await requireApiRoles();
   await requireMfaCrypto();
+  documentCrypto();
   const app = await NestFactory.create(Api, {
     bodyParser: false,
     abortOnError: false,
