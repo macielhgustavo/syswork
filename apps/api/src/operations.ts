@@ -148,7 +148,7 @@ async function execute(db: Db, a: Actor, c: Command) {
     if (c.operator)
       await one(
         db,
-        "select actor from memberships where actor=$1 and tenant=$2 and branch=$3 and active and role='motorista' for share",
+        "select actor from service_lock_member($2,$3,$1,array['motorista'])",
         [c.operator, a.tenant, a.branch],
       );
     requireThat(old || c.license, 422, "Informe os 11 dígitos da CNH.");
@@ -396,7 +396,7 @@ async function execute(db: Db, a: Actor, c: Command) {
   if (c.kind === "delegate") {
     await one(
       db,
-      "select actor from memberships where actor=$1 and tenant=$2 and branch=$3 and active and role in ('admin','gestor_frota','tecnico_frota') for share",
+      "select actor from service_lock_member($2,$3,$1,array['admin','gestor_frota','tecnico_frota'])",
       [c.assignee, a.tenant, a.branch],
     );
     await db.query(

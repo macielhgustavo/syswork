@@ -1,6 +1,6 @@
 import { excelDocument } from "../../../packages/domain/excel";
 import { randomUUID } from "node:crypto";
-import { pool, transaction, setScope, type Scope } from "../../../packages/db";
+import { servicePool, workerTransaction as transaction, setScope, type Scope } from "../../../packages/db";
 type Unit = Pick<Scope, "tenant" | "branch">;
 type Job = {
   id: string;
@@ -66,7 +66,7 @@ export async function runOne(unit: Unit, adapter = localExcel) {
 }
 export async function sweep() {
   const units = (
-    await pool.query(
+    await servicePool("worker").query(
       "select b.tenant,b.id branch from branches b join organizations o on o.id=b.tenant where b.active and o.active",
     )
   ).rows;

@@ -3,7 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import type { Db } from "../../../packages/db";
 import { methods } from "../../../packages/domain";
-import { audit, permit, scoped } from "./security";
+import { audit, permit, scoped, identityScoped } from "./security";
 const zone = z
   .string()
   .max(80)
@@ -85,7 +85,7 @@ export class Settings {
         timezone: zone,
       })
       .parse(raw);
-    return scoped(req, async (db, a) => {
+    return identityScoped(req, async (db, a) => {
       permit(a, "team");
       const o = (
         await db.query(
@@ -113,7 +113,7 @@ export class Settings {
     const v = z
       .strictObject({ name: z.string().trim().min(1).max(100) })
       .parse(raw);
-    return scoped(req, async (db, a) => {
+    return identityScoped(req, async (db, a) => {
       permit(a, "team");
       const b = (
         await db.query(

@@ -16,7 +16,7 @@ function audit(expected) {
   const child = spawnSync(process.execPath, ["scripts/security-db.mjs"], {
     env: process.env, encoding: "utf8", timeout: 15000,
   });
-  assert.equal(child.status, expected ? 1 : 0, "unexpected audit exit");
+  assert.equal(child.status, expected ? 1 : 0, "unexpected audit exit: "+child.stdout.slice(-10000));
   const result = JSON.parse(child.stdout);
   if (expected) assert.ok(result.violations.some(v => v.code === expected));
   else assert.deepEqual(result.violations, []);
@@ -38,6 +38,12 @@ try {
     ["alter table audit no force row level security","alter table audit force row level security","missing_force_rls"],
     ["grant execute on function console_end(text) to public","revoke execute on function console_end(text) from public","public_definer_execute"],
     ["alter function console_end(text) set search_path to public","alter function console_end(text) set search_path to pg_catalog,public,pg_temp","unsafe_definer_path"],
+    ["grant execute on function security_session_issue(uuid,text,boolean,text,boolean) to syswork_operation","revoke execute on function security_session_issue(uuid,text,boolean,text,boolean) from syswork_operation","unexpected_service_definer"],
+    ["grant select(token) on sessions to syswork_operation","revoke select(token) on sessions from syswork_operation","service_sensitive_table_access"],
+    ["grant update on orders to syswork_worker","revoke update on orders from syswork_worker","service_business_write"],
+    ["grant select on demo_requests to syswork_lead","revoke select on demo_requests from syswork_lead","service_lead_read"],
+    ["alter policy service_session_scope on customers to syswork_runtime","alter policy service_session_scope on customers to syswork_operation","missing_session_scope"],
+    ["grant syswork_console to syswork_operation","revoke syswork_console from syswork_operation","unexpected_service_membership"],
   ];
   for(const [weaken,restore,expected] of scenarios) {
     await db.query(weaken);
@@ -45,7 +51,7 @@ try {
     finally { await db.query(restore); }
   }
   audit();
-  console.log("Gate de privilégios: 12 regressões detectadas, estado final validado.");
+  console.log("Gate de privilégios: "+scenarios.length+" regressões detectadas, estado final validado.");
 } finally {
   await db.end();
 }

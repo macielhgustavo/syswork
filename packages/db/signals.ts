@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, pool, setScope, transaction } from "./index";
+import { type Db, servicePool, setScope, workerTransaction as transaction } from "./index";
 import { defaults, preferences, type Rules } from "../intelligence/contracts";
 export async function config(db: Db): Promise<Rules> {
   return preferences.parse(
@@ -40,7 +40,7 @@ select (select count(*)::int from closed) closed,(select count(*)::int from live
 
 let cursor = "";
 export async function signalSweep(until = Infinity) {
-  const members = await pool.query(
+  const members = await servicePool("worker").query(
     `select m.id,m.actor,m.tenant,m.branch,o.timezone from memberships m
  join accounts u on u.id=m.actor and u.active join branches b on b.id=m.branch and b.active and b.tenant=m.tenant
  join organizations o on o.id=m.tenant and o.active and o.segment='transportadora' and eligible(o.id)

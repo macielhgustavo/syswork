@@ -2,13 +2,16 @@
 // connection. Stdout is metadata only; keep checkpoints in external WORM storage.
 import {readFileSync} from "node:fs";
 import {Client} from "pg";
-import {z} from "zod";
 import {connectionOptions} from "../packages/db/connection";
-const previousSchema=z.strictObject({version:z.literal(1),schema:z.string(),capturedAt:z.iso.datetime(),scopes:z.array(z.strictObject({
- tenant:z.uuid(),branch:z.uuid(),seq:z.string().regex(/^\d+$/),head:z.string().regex(/^[a-f0-9]{64}$/),
-}))});
+import {checkpointSchema,signCheckpoint,verifyCheckpoint} from "../packages/db/audit-checkpoint";
 async function main(){
 const url=process.env.SYSWORK_AUDIT_READER_URL;
+const deployment=process.env.SYSWORK_AUDIT_DEPLOYMENT_ID;
+const privateFile=process.env.SYSWORK_AUDIT_SIGNING_KEY_FILE,publicFile=process.env.SYSWORK_AUDIT_PUBLIC_KEY_FILE;
+const signed=Boolean(deployment||privateFile||publicFile);
+if(signed&&!(deployment&&privateFile&&publicFile))throw Error("Signed mode requires deployment and separately pinned keys.");
+const publicPem=signed?readFileSync(publicFile!,"utf8"):"";
+
 if(!url)throw Error("Configure apenas a conexão separada SYSWORK_AUDIT_READER_URL.");
 const address=new URL(url);
 if(!["127.0.0.1","localhost","[::1]"].includes(address.hostname)&&
@@ -30,7 +33,8 @@ try{
  const scopes=result.rows.map(r=>({tenant:r.tenant,branch:r.branch,seq:String(r.events),head:r.head_hash}));
  const path=process.argv[2];
  if(path){
-  const previous=previousSchema.parse(JSON.parse(readFileSync(path,"utf8")));
+  const raw:unknown=JSON.parse(readFileSync(path,"utf8"));
+  const previous=signed?verifyCheckpoint(raw,deployment!,publicPem):checkpointSchema.parse(raw);
   if(previous.schema!==login.schema)throw Error("Checkpoint pertence a outro schema.");
   for(const p of previous.scopes){
    const now=scopes.find(r=>r.tenant===p.tenant&&r.branch===p.branch);
@@ -40,7 +44,12 @@ try{
    if(anchor?.seal_hash!==p.head)throw Error("Checkpoint externo não corresponde ao histórico atual.");
   }
  }
- console.log(JSON.stringify({version:1,schema:login.schema,capturedAt:new Date().toISOString(),scopes},null,2));
+ const checkpoint=checkpointSchema.parse({version:1,schema:login.schema,capturedAt:new Date().toISOString(),scopes});
+ if(signed){
+  const envelope=signCheckpoint(checkpoint,deployment!,readFileSync(privateFile!,"utf8"));
+  verifyCheckpoint(envelope,deployment!,publicPem); // detects mismatched key before export
+  console.log(JSON.stringify(envelope,null,2));
+ }else console.log(JSON.stringify(checkpoint,null,2));
 }finally{await db.query("rollback").catch(()=>{});await db.end()}
 
 }

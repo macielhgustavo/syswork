@@ -7,7 +7,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { acceptedStep, openFactor, sealFactor, newFactor, newRecoveryCodes, mfaConfigured } from "./mfa";
 import { z } from "zod";
 import * as c from "../../../packages/contracts";
-import { pool, setScope, transaction, type Db } from "../../../packages/db";
+import { servicePool, setScope, identityTransaction as transaction, type Db } from "../../../packages/db";
 import { criticalMfaRequired, criticalRoles } from "./mfa-policy";
 import { segmentRoles } from "../../../packages/domain";
 import {
@@ -18,10 +18,9 @@ import {
   issueSession,
   nativeToken,
   permit,
-  prisma,
   rate,
   requireThat,
-  scoped,
+  identityScoped as scoped,
   sessionHash,
   verifyPassword,
 } from "./security";
@@ -29,7 +28,7 @@ export const dummy = hashPassword(randomBytes(32).toString("hex"));
 export async function openAccountSession(db:Db,req:Request,res:Response,actor:string,method:"none"|"totp"|"recovery"|"passkey"){
       const member = (
         await db.query(
-          "select m.id,m.actor,m.tenant,m.branch from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where actor=$1 and m.active and o.active and eligible(o.id) and b.active order by m.id limit 1 for share of m,o,b",
+          "select * from service_identity_member($1,null)",
           [actor],
         )
       ).rows[0];
@@ -48,7 +47,7 @@ export class Auth {
     return openapi;
   }
   @Get("health") async health() {
-    await pool.query("select 1");
+    await servicePool("operation").query("select 1");
     return { status: "ok" };
   }
   @Post("login") async login(
@@ -59,9 +58,7 @@ export class Auth {
     const input = c.login.parse(raw);
     await rate("ip/" + req.ip, 90);
     await rate("email/" + input.email, 30);
-    const [user] = await prisma.$queryRaw<
-      {id:string;password:string;active:boolean}[]
-    >`select * from web_login_record(${input.email})`;
+    const user=(await servicePool("identity").query<{id:string;password:string;active:boolean}>("select * from web_login_record($1)",[input.email])).rows[0];
     const valid = await verifyPassword(
       input.password,
       user?.password || (await dummy),
@@ -157,7 +154,7 @@ export class Auth {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("select security_session_end($1)", [sessionHash(req)]);
+    await servicePool("identity").query("select security_session_end($1)", [sessionHash(req)]);
     if(!nativeToken(req)) clearCookie(res);
     return { ok: true };
   }
@@ -169,7 +166,7 @@ export class Auth {
     const { member } = z.strictObject({ member: c.uuid }).parse(raw);
     return scoped(req, async (db, a) => {
       const m = await db.query(
-        "select m.id from memberships m join organizations o on o.id=m.tenant join branches b on b.id=m.branch and b.tenant=m.tenant where m.id=$1 and m.actor=$2 and m.active and b.active and o.active and eligible(o.id) for share of m,o,b",
+        "select id from service_identity_member($2,$1)",
         [member, a.actor],
       );
       requireThat(m.rowCount, 403, "Unidade indisponível.");
@@ -205,7 +202,7 @@ export class Auth {
     await rate("invite/" + req.ip, 60);
     return transaction(async (db) => {
       await setScope(db, v);
-      requireThat((await db.query("select 1 from branches b join organizations o on o.id=b.tenant where b.tenant=$1 and b.id=$2 and o.active and b.active and eligible(o.id) for share of b,o",[v.tenant,v.branch])).rowCount,403,"Convite indisponível.");
+      requireThat((await db.query("select 1 where service_identity_branch($1,$2)",[v.tenant,v.branch])).rowCount,403,"Convite indisponível.");
       const invite = (
         await db.query(
           "select * from invitations where token_hash=$1 and redeemed_at is null and expires_at>now() for update",

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomUUID,randomBytes,createHash} from "node:crypto";
+import {randomUUID,randomBytes,createHash,generateKeyPairSync} from "node:crypto";
 import {TOTP} from "otpauth";
 import {spawnSync} from "node:child_process";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
@@ -169,8 +169,8 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
    await db.query("grant syswork_audit_reader to "+reader);
    const readerUrl=new URL(adminURL);
    readerUrl.username=reader;readerUrl.password=readerPassword;
-   const check=(file?:string)=>spawnSync(process.execPath,["--import","tsx","scripts/security-audit-check.ts",...(file?[file]:[])],
-    {env:{...process.env,SYSWORK_AUDIT_READER_URL:readerUrl.href},encoding:"utf8",timeout:15000});
+   const check=(file?:string,extra:Record<string,string>={})=>spawnSync(process.execPath,["--import","tsx","scripts/security-audit-check.ts",...(file?[file]:[])],
+    {env:{...process.env,SYSWORK_AUDIT_READER_URL:readerUrl.href,...extra},encoding:"utf8",timeout:15000});
    const initial=check();assert.equal(initial.status,0,initial.stderr);
    const checkpoint=JSON.parse(initial.stdout),file=join(temp,"checkpoint.json");
    assert.ok(checkpoint.scopes.some((r:any)=>r.tenant===tenant));
@@ -184,6 +184,17 @@ test("2C: scoped dual authorization, fresh factor, financial state, assisted MFA
    scope.head=scope.head==="1".repeat(64)?"2".repeat(64):"1".repeat(64);
    writeFileSync(file,JSON.stringify(checkpoint),{mode:0o600});
    assert.equal(check(file).status,1);
+   const keys=generateKeyPairSync("ed25519",{privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+   const privatePath=join(temp,"sign.pem"),publicPath=join(temp,"verify.pem");
+   writeFileSync(privatePath,keys.privateKey,{mode:0o600});writeFileSync(publicPath,keys.publicKey,{mode:0o600});
+   const signing={SYSWORK_AUDIT_DEPLOYMENT_ID:"synthetic-phase3",SYSWORK_AUDIT_SIGNING_KEY_FILE:privatePath,SYSWORK_AUDIT_PUBLIC_KEY_FILE:publicPath};
+   assert.equal(check(file,signing).status,1); // unsigned predecessor refused
+   const signed=check(undefined,signing);assert.equal(signed.status,0,signed.stderr);
+   writeFileSync(file,signed.stdout,{mode:0o600});
+   const nextSigned=check(file,signing);assert.equal(nextSigned.status,0,nextSigned.stderr);
+   const tampered=JSON.parse(signed.stdout);tampered.checkpoint.scopes[0].head="b".repeat(64);
+   writeFileSync(file,JSON.stringify(tampered),{mode:0o600});
+   assert.equal(check(file,signing).status,1);
   }finally{
    await db.query("drop role if exists "+reader);
    rmSync(temp,{recursive:true,force:true});

@@ -1,15 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { compare, hash } from "bcryptjs";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
 import {
-  pool,
+  servicePool,
   setScope,
   transaction,
   type Db,
   type Scope,
 } from "../../../packages/db";
+import type { Service } from "../../../packages/db/connection";
 import { criticalMfaRequired } from "./mfa-policy";
 import { can, type Action, type Segment } from "../../../packages/domain";
 export class Fault extends Error {
@@ -35,11 +34,6 @@ export const digest = (text: string | Buffer) =>
 export const hashPassword = (password: string) => hash(digest(password), 12);
 export const verifyPassword = (password: string, encoded: string) =>
   compare(digest(password), encoded);
-export const prisma = new PrismaClient({
-  adapter: new PrismaPg(pool, {
-    schema: process.env.SYSWORK_DB_SCHEMA || "public",
-  }),
-});
 export type Actor = Scope & {
   member: string;
   name: string;
@@ -94,13 +88,12 @@ export async function issueSession(
 export async function scoped<T>(
   req: Request,
   fn: (db: Db, a: Actor) => Promise<T>,
+  service: Service = "operation",
 ) {
   return transaction(async (db) => {
     const a = (
       await db.query<Actor>(
-        `select m.id member,m.tenant,m.branch,m.actor,m.role,u.name,o.name org,b.name unit,o.timezone,o.segment,least(s.expires_at,(select trial_end from subscriptions where tenant=o.id and status='avaliacao')) expires_at
- from sessions s join memberships m on m.id=s.member join accounts u on u.id=m.actor join branches b on b.id=m.branch and b.tenant=m.tenant join organizations o on o.id=m.tenant
- where token=$1 and s.expires_at>now() and web_mfa_session_valid(s.token) and (not $2::boolean or s.mfa_verified_at is not null or not web_mfa_actor_critical(m.actor)) and m.active and u.active and b.active and o.active and eligible(o.id) for share of m,o,b`,
+        "select * from service_session_context($1,$2)",
         [sessionHash(req),criticalMfaRequired()],
       )
     ).rows[0];
@@ -114,12 +107,13 @@ export async function scoped<T>(
       );
     a.correlation = String(req.res?.getHeader("x-request-id") || randomUUID());
     await setScope(db, a);
-    await db.query("select set_config('app.actor',$1,true)", [a.actor]);
+    await db.query("select set_config('app.actor',$1,true),set_config('app.session',$2,true)", [a.actor,sessionHash(req)]);
     const local = (await db.query("select timezone from policies")).rows[0];
     if (local) a.timezone = local.timezone;
     return fn(db, a);
-  });
+  },service);
 }
+export const identityScoped=<T>(req:Request,fn:(db:Db,a:Actor)=>Promise<T>)=>scoped(req,fn,"identity");
 export function permit(a: Actor, action: Action) {
   requireThat(
     can(a.role, action),
@@ -140,8 +134,8 @@ export async function audit(
     [a.actor, action, resource, detail, a.correlation],
   );
 }
-export async function rate(key: string, limit: number) {
-  const { rows } = await pool.query(
+export async function rate(key: string, limit: number,service:Service="identity") {
+  const { rows } = await servicePool(service).query(
     `insert into login_limits(key,started_at,hits) values($1,now(),1)
  on conflict(key) do update set hits=case when login_limits.started_at<now()-interval '10 minutes' then 1 else login_limits.hits+1 end,
  started_at=case when login_limits.started_at<now()-interval '10 minutes' then now() else login_limits.started_at end returning hits`,

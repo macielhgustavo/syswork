@@ -11,6 +11,9 @@ import pg from "pg";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const mode = process.argv[2] || "integration";
 const name = "sw_test_" + randomUUID().replaceAll("-", "");
+const adminAddress=new URL(process.env.DATABASE_ADMIN_URL);
+assert.ok(["127.0.0.1","localhost","[::1]"].includes(adminAddress.hostname),"Use PostgreSQL local descartável.");
+assert.equal(new URL(process.env.DATABASE_URL).host,adminAddress.host);
 const admin = new pg.Client({
   connectionString: process.env.DATABASE_ADMIN_URL,
 });
@@ -37,6 +40,7 @@ const env = {
   DEMO_PASSWORD: randomUUID(),
   SYSWORK_WEBAUTHN_ORIGIN: "http://localhost:"+webPort,
   SYSWORK_WEBAUTHN_RP_ID: "localhost",
+  SYSWORK_DB_ISOLATION: "0",
   SYSWORK_REQUIRE_PRIVILEGED_MFA: "0",
   SYSWORK_REQUIRE_CRITICAL_APPROVAL: "0",
   SYSWORK_ASSISTED_MFA_RECOVERY:"0",
@@ -80,12 +84,30 @@ async function healthy(url) {
 }
 await admin.connect();
 let created = false;
+const provisioned=[];
+let serviceEnv;
 try {
   await admin.query("create database " + name);
   created = true;
   await run("--import", ["tsx","packages/db/migrate.ts"]);
   await run("--import", ["tsx","packages/db/seed.ts"]);
   if (mode === "integration") await run("scripts/security-db-negative.mjs", []);
+  // Cluster-local synthetic service credentials, never persisted to .env. The
+  // migration itself creates NOLOGIN roles; this grants temporary logins only.
+  const credentials={};
+  for(const key of ["operation","identity","console","worker","lead"]){
+    const role="syswork_"+key,pw=randomBytes(32).toString("hex");
+    const current=(await admin.query("select rolcanlogin from pg_roles where rolname=$1",[role])).rows[0];
+    // Never overwrite credentials for an existing enabled role.
+    assert.ok(current&&!current.rolcanlogin,"Expected a dedicated NOLOGIN migration role");
+    await admin.query("alter role "+role+" login password '"+pw+"'");
+    provisioned.push(role);
+    const u=new URL(env.DATABASE_URL);u.username=role;u.password=pw;
+    credentials["SYSWORK_"+key.toUpperCase()+"_DB_URL"]=u.href;
+  }
+  Object.assign(env,credentials,{SYSWORK_DB_NAME:name,SYSWORK_DB_SCHEMA:"public"});
+  serviceEnv=(overrides={})=>({...env,...overrides,SYSWORK_DB_ISOLATION:"1",
+    SYSWORK_MANAGED_ENV:"1",DATABASE_URL:"",DATABASE_ADMIN_URL:"",APP_DB_PASSWORD:"",POSTGRES_PASSWORD:""});
   const fixtures=new pg.Client({connectionString:env.DATABASE_ADMIN_URL});
   await fixtures.connect()
   try{
@@ -99,15 +121,15 @@ try {
       API_URL: env.APP_ORIGIN + "/api/v1/",
     });
   } else {
-    start("--import", ["tsx", "apps/api/src/main.ts"]);
+    start("--import", ["tsx", "apps/api/src/main.ts"],serviceEnv());
     await healthy(env.API_URL + "health");
     if(mode==="integration"){
       const policyPort=await freePort();
-      start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(policyPort),SYSWORK_REQUIRE_PRIVILEGED_MFA:"1"});
+      start("--import",["tsx","apps/api/src/main.ts"],serviceEnv({API_PORT:String(policyPort),SYSWORK_REQUIRE_PRIVILEGED_MFA:"1"}));
       env.POLICY_API_URL="http://127.0.0.1:"+policyPort+"/api/v1/";
       await healthy(env.POLICY_API_URL+"health");
       const criticalPort=await freePort();
-      start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(criticalPort),SYSWORK_REQUIRE_CRITICAL_APPROVAL:"1",SYSWORK_ASSISTED_MFA_RECOVERY:"1"});
+      start("--import",["tsx","apps/api/src/main.ts"],serviceEnv({API_PORT:String(criticalPort),SYSWORK_REQUIRE_CRITICAL_APPROVAL:"1",SYSWORK_ASSISTED_MFA_RECOVERY:"1"}));
       env.CRITICAL_API_URL="http://127.0.0.1:"+criticalPort+"/api/v1/";
       await healthy(env.CRITICAL_API_URL+"health");
     }
@@ -120,7 +142,7 @@ try {
       String(webPort),
       "-H",
       "127.0.0.1",
-    ]);
+    ],serviceEnv());
     await healthy(env.APP_ORIGIN);
     if (mode === "vercel") {
       await healthy(env.API_URL + "health");
@@ -128,7 +150,7 @@ try {
       const port = String(await freePort());
       const isolated = start(binOf("next", "next"),
         ["start", "apps/web", "-p", port, "-H", "127.0.0.1"],
-        { ...env, PORT: port, DATABASE_URL: "", PHOTO_SIGNING_KEY: "" });
+        serviceEnv({PORT:port,SYSWORK_OPERATION_DB_URL:"",PHOTO_SIGNING_KEY:""}));
       const origin = "http://127.0.0.1:" + port;
       await healthy(origin);
       const failure = await fetch(origin + "/api/v1/health");
@@ -156,7 +178,10 @@ try {
       assert.equal(run.status, 200);
       assert.match(run.headers.get("x-request-id") || "", /^[a-f0-9-]{36}$/);
       assert.match(run.headers.get("cache-control") || "", /no-store/);
-      assert.ok((await run.json()).processed > 0);
+      const result=await run.json();
+      assert.ok(result.processed>0);
+      assert.equal(result.alerts.failed,0,"Worker isolado não deve falhar na avaliação de sinais");
+      assert.ok(result.alerts.processed>0);
     }
     await run(binOf("@playwright/test", "playwright"), ["test"]);
     // Separate policy-enabled UI, same disposable synthetic DB. Its actors
@@ -167,10 +192,10 @@ try {
       SYSWORK_REQUIRE_CRITICAL_APPROVAL:"1",SYSWORK_ASSISTED_MFA_RECOVERY:"1",
       API_URL:mode==="vercel"?"http://127.0.0.1:"+criticalWeb+"/api/v1/":"http://127.0.0.1:"+criticalApi+"/api/v1/"};
     if(mode!=="vercel"){
-      start("--import",["tsx","apps/api/src/main.ts"],criticalEnv);
+      start("--import",["tsx","apps/api/src/main.ts"],serviceEnv(criticalEnv));
       await healthy(criticalEnv.API_URL+"health");
     }
-    start(binOf("next","next"),["start","apps/web","-p",String(criticalWeb),"-H","127.0.0.1"],criticalEnv);
+    start(binOf("next","next"),["start","apps/web","-p",String(criticalWeb),"-H","127.0.0.1"],serviceEnv(criticalEnv));
     await healthy(criticalEnv.APP_ORIGIN);
     await run(binOf("@playwright/test","playwright"),["test","--config=playwright.critical.config.ts"],criticalEnv);
   } else
@@ -178,6 +203,8 @@ try {
       "--test",
       "tests/domain.test.ts",
       "tests/connection.test.ts",
+      "tests/audit-checkpoint.test.ts",
+      "tests/service-boundaries.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
       "tests/mobile.test.ts",
@@ -198,5 +225,6 @@ try {
       }),
   );
   if (created) await admin.query("drop database " + name + " with (force)");
+  for(const role of provisioned)await admin.query("alter role "+role+" nologin password null");
   await admin.end();
 }

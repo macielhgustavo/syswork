@@ -6,7 +6,7 @@ import { sweep } from "./worker";
 
 // Uma execução curta reaproveita leases e SKIP LOCKED do worker contínuo.
 export async function drain() {
-  await requireRestrictedRole();
+  await requireRestrictedRole("worker");
   await preventiveSweep();
   const until = Date.now() + 20000;
   let processed = 0;

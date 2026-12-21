@@ -7,13 +7,13 @@ import {
   type RegistrationResponseJSON, type AuthenticationResponseJSON,
 } from "@simplewebauthn/server";
 import { z } from "zod";
-import { pool, transaction, type Db } from "../../../packages/db";
+import { servicePool, identityTransaction as transaction, type Db } from "../../../packages/db";
 import { email, mfaCode, uuid } from "../../../packages/contracts";
 import { dummy, openAccountSession } from "./auth";
 import { disposableLogin } from "./local-demo";
 import { configuredWebAuthn } from "./mfa-policy";
 import { acceptedStep, openFactor } from "./mfa";
-import { audit,clearCookie,digest,rate,requireThat,scoped,sessionHash,verifyPassword } from "./security";
+import { audit,clearCookie,digest,rate,requireThat,identityScoped as scoped,sessionHash,verifyPassword } from "./security";
 
 const credentialID=z.string().regex(/^[A-Za-z0-9_-]{16,1400}$/);
 const encoded=(max:number)=>z.string().min(1).max(max).regex(/^[A-Za-z0-9_-]+$/);
@@ -131,7 +131,7 @@ export class Passkeys {
     const v=passkeyLoginStart.parse(raw);
     // Share the password rate limit with the conventional login path.
     await rate("ip/"+req.ip,90);await rate("email/"+v.email,30);
-    const user=(await pool.query<{id:string;password:string;active:boolean}>("select * from web_login_record($1)",[v.email])).rows[0];
+    const user=(await servicePool("identity").query<{id:string;password:string;active:boolean}>("select * from web_login_record($1)",[v.email])).rows[0];
     const valid=await verifyPassword(v.password,user?.password||await dummy);
     requireThat(valid&&user?.active&&(v.password.length>=12||disposableLogin(process.env,req.get("origin"))),401,"E-mail ou senha inválidos.");
     await rate("passkey/login/account/"+user.id,10);

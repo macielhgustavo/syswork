@@ -1,7 +1,7 @@
 import { Client } from "pg";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { setScope, pool } from "./index";
-import { hashPassword, prisma, type Actor } from "../../apps/api/src/security";
+import { hashPassword, type Actor } from "../../apps/api/src/security";
 import { saveDraft, move } from "../../apps/api/src/orders";
 import { createVehicle, inspectTire, moveTire, registerTire } from "../../apps/api/src/frota";
 import type { State } from "../domain";
@@ -209,6 +209,10 @@ async function seedFleet(owner: Client, password: string) {
       }
       if (!admin) throw Error("Administrador sintético ausente.");
       await setScope(owner as any, admin);
+      // Transaction-only synthetic context for the session-bound business helpers.
+      const seedDigest=randomBytes(32).toString("hex");
+      await owner.query("insert into sessions(token,member,expires_at) values($1,$2,now()+interval '1 hour')",[seedDigest,admin.member]);
+      await owner.query("select set_config('app.actor',$1,true),set_config('app.session',$2,true)",[admin.actor,seedDigest]);
       const services = [];
       for (const [name, price] of [
         ["Alinhamento dianteiro", 15000],
@@ -325,6 +329,8 @@ async function seedFleet(owner: Client, password: string) {
             [id, admin.actor, service.price],
           );
       }
+      await owner.query("delete from sessions where token=$1",[seedDigest]);
+      await owner.query("select set_config('app.session','',true),set_config('app.actor','',true)");
     }
     await seedFleet(owner, password);
     await owner.query("commit");
@@ -335,7 +341,6 @@ async function seedFleet(owner: Client, password: string) {
   } finally {
     await owner.end();
     await pool.end();
-    await prisma.$disconnect();
   }
 }
 seed().catch((e) => {

@@ -95,9 +95,75 @@ try {
     check(f.safe_path,"unsafe_definer_path",f.name);
     check(!f.public_execute,"public_definer_execute",f.name);
   }
+  // Service ACLs are inspected even while the legacy runtime remains enabled.
+  // No wildcard trust: new SECURITY DEFINER grants require explicit review.
+  const shared=["fleet_branch","op_role","internal_session"];
+  const allowed={
+    operation:[...shared,"service_session_context","service_operation_scope","service_operation_pair","service_lock_member","service_report_branches","security_approval_consume"],
+    identity:[...shared,"service_session_context","service_identity_member","service_identity_branch","service_devices",
+      "web_login_record","web_actor_record","web_issue_key","web_recover","web_recovery_actor",
+      "web_mfa_actor_critical","web_mfa_actor_enrolled","web_mfa_begin","web_mfa_enable","web_mfa_pending","web_mfa_record","web_mfa_status","web_mfa_use",
+      "web_passkey_challenge_begin","web_passkey_credentials","web_passkey_list","web_passkey_login_finish","web_passkey_login_record","web_passkey_register_finish","web_passkey_registration_pending","web_passkey_revoke",
+      "security_session_issue","security_session_end","security_session_rotate","security_session_revoke_member","security_session_revoke_device",
+      "security_approval_open","security_approval_list","security_approval_review","security_approval_consume","security_signal","security_signal_list",
+      "security_recovery_begin","security_recovery_finish","security_recovery_issue","security_recovery_pending","security_recovery_target"],
+    console:[...shared,"console_login_record","console_start","console_owner","console_end","security_session_close_org","publish_catalog_entry",
+      "retention_new_draft","retention_save_draft","retention_approve","retention_hold","retention_release","retention_run_internal"],
+    worker:[...shared,"retention_tick"],
+    lead:[],
+  };
+  for(const [service,permitted] of Object.entries(allowed)){
+    const serviceRole="syswork_"+service;
+    const [props]=await rows("select rolsuper,rolbypassrls,rolcreatedb,rolcreaterole,rolreplication from pg_roles where rolname=$1",[serviceRole]);
+    check(props&&!Object.values(props).some(Boolean),"unsafe_service_role",serviceRole);
+    if(!props)continue;
+    const inherited=await rows("select rolname from pg_roles where pg_has_role($1,oid,'MEMBER') and rolname<>$1",[serviceRole]);
+    check(inherited.length===0,"unexpected_service_membership",serviceRole);
+    const [acl]=await rows("select has_schema_privilege($1,$2,'CREATE') creates",[serviceRole,schema]);
+    check(!acl.creates,"service_schema_create",serviceRole);
+    const called=await rows(`select p.proname name from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname=$1 and p.prosecdef and has_function_privilege($2,p.oid,'EXECUTE')`,[schema,serviceRole]);
+    for(const fn of called)check(permitted.includes(fn.name),"unexpected_service_definer",serviceRole+":"+fn.name);
+    for(const name of ["sessions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
+      const [priv]=await rows(`select has_any_column_privilege($1,format('%I.%I',$2::text,$3::text),'SELECT,INSERT,UPDATE,REFERENCES') col,
+        has_table_privilege($1,format('%I.%I',$2::text,$3::text),'DELETE,TRUNCATE') tbl`,[serviceRole,schema,name]);
+      check(!priv.col&&!priv.tbl,"service_sensitive_table_access",serviceRole+":"+name);
+    }
+    for(const name of ["accounts","platform_users"]){
+      const [priv]=await rows("select has_column_privilege($1,format('%I.%I',$2::text,$3::text),'password','SELECT,UPDATE') access",[serviceRole,schema,name]);
+      check(!priv.access,"service_password_access",serviceRole+":"+name);
+    }
+    for(const name of ["orders","customers","vehicles","tires","payments","stock_entries"]){
+      if(service==="operation")continue;
+      const [priv]=await rows(`select has_any_column_privilege($1,format('%I.%I',$2::text,$3::text),'INSERT,UPDATE') col,
+        has_table_privilege($1,format('%I.%I',$2::text,$3::text),'DELETE,TRUNCATE') tbl`,[serviceRole,schema,name]);
+      check(!priv.col&&!priv.tbl,"service_business_write",serviceRole+":"+name);
+    }
+    if(service==="lead"){
+      const [priv]=await rows("select has_any_column_privilege($1,format('%I.demo_requests',$2::text),'SELECT,UPDATE') access",[serviceRole,schema]);
+      check(!priv.access,"service_lead_read",serviceRole);
+    }
+    for(const t of tables){
+      const [priv]=await rows("select has_table_privilege($1,format('%I.%I',$2::text,$3::text),'TRUNCATE') truncate,pg_has_role($1,c.relowner,'MEMBER') owns from pg_class c join pg_namespace n on c.relnamespace=n.oid where n.nspname=$2 and c.relname=$3",[serviceRole,schema,t.name]);
+      check(!priv.truncate&&!priv.owns,"service_table_control",serviceRole+":"+t.name);
+    }
+  }
+  const scoped=await rows(`select tablename name,permissive,roles=array['syswork_operation']::name[] only_operation,qual,with_check from pg_policies where schemaname=$1 and policyname='service_session_scope'`,[schema]);
+  for(const t of tables.filter(t=>t.tenant&&t.branch&&t.forced||t.name==="catalog_requests")){
+    const p=scoped.find(p=>p.name===t.name);
+    check(p&&p.permissive==="RESTRICTIVE"&&p.only_operation&&p.qual===p.with_check&&
+      p.qual.includes("service_operation_pair()")&&
+      (t.name==="catalog_requests"?p.qual.includes("tenant ="):p.qual.includes("ARRAY[tenant, branch]"))&&!/\bor\b/i.test(p.qual),"missing_session_scope",t.name);
+  }
+  const directories=await rows(`select tablename name,permissive,roles=array['syswork_operation']::name[] only_operation,qual
+      from pg_policies where schemaname=$1 and policyname='service_directory_scope'`,[schema]);
+  for(const name of ["accounts","memberships","branches","organizations","fleet_usage","subscriptions"]){
+    const p=directories.find(p=>p.name===name);
+    check(byName.get(name)?.rls&&p&&p.permissive==="RESTRICTIVE"&&p.only_operation&&p.qual.includes("service_operation_pair()")&&!/\bor\b/i.test(p.qual),"missing_directory_scope",name);
+  }
   const result = { schema, role, tables:tables.length, forcedRls:tables.filter(t=>t.rls&&t.forced).length,
-    exceptions:tables.filter(t=>!t.forced).map(t=>t.name), views:views.length, definerFunctions:functions.length, violations,
-    residualRisk:"Runtime ainda é confiável para provas criptográficas e possui privilégios legados de identidade/leitura de sessão e retenção. Escrita direta de sessão e selos revogada." };
+    exceptions:tables.filter(t=>!t.forced).map(t=>t.name), views:views.length, definerFunctions:functions.length, serviceRoles:Object.keys(allowed).length, sessionBoundPolicies:scoped.length+directories.length, violations,
+    residualRisk:"Runtime legado mantém privilégios até o corte coordenado. Identity e console ainda são confiáveis; separar credenciais não equivale a separar processos." };
   console.log(JSON.stringify(result,null,2));
   if(violations.length) process.exitCode=1;
 } finally {
