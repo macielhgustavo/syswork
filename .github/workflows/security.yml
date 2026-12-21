@@ -1,0 +1,69 @@
+name: Security Gate
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned and checksum-verified Gitleaks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tar.gz
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks.tar.gz | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+      - name: Scan reachable commit history (redacted)
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --log-opts=--all .
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm audit --audit-level=high
+      - name: Produce CycloneDX SBOM from resolved lockfile
+        run: npm sbom --package-lock-only --sbom-format cyclonedx > "$RUNNER_TEMP/syswork-sbom.cdx.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: syswork-sbom
+          path: ${{ runner.temp }}/syswork-sbom.cdx.json
+          retention-days: 14
+          if-no-files-found: error
+  sast:
+    name: Static security analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Semgrep in isolated environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sast"
+          "$RUNNER_TEMP/sast/bin/python" -m pip install --disable-pip-version-check semgrep==1.190.0
+      - name: Validate rules and block unsafe patterns
+        run: |
+          "$RUNNER_TEMP/sast/bin/semgrep" scan --validate --config .github/security/semgrep.yml --metrics=off
+          "$RUNNER_TEMP/sast/bin/semgrep" scan --error --strict --metrics=off --config .github/security/semgrep.yml apps packages scripts
