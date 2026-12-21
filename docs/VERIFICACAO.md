@@ -1,5 +1,11 @@
 # Registro de verificação
 
+## Web Enterprise · integração local
+
+Código `cab6432`, [roteiro da prévia](rc/WEB-ENTERPRISE.md). Dados sintéticos: 41/41 unitários, 119/119 na execução de `npm test`, 26/26 no navegador com API separada e 26/26 em modo Vercel local. O segundo modo inclui o ajuste de foco do atalho após voltar pelo histórico. MFA e WebAuthn exercitados com autenticador virtual. Lint, TypeScript, build, OpenAPI (102 operações) e `npm audit --omit=dev` aprovados.
+
+Upgrade da demo 032 → 035, instalação descartável e restore reconciliados (83 tabelas, incluindo estado MFA, contador WebAuthn e histórico de CPK). Catálogo sem violações nas regras verificadas. Pré-verificação local aprovada; configuração de produção rejeitada no ensaio do Live. Na demo, 10 de 10 contas críticas ainda sem MFA. Prévia remota e CI desta composição pendentes.
+
 ## Fechamento mensal de pneus · 20/12/2026
 
 `feat/p1-web-operacao`, código `b9729c4`, dados sintéticos. Migration 032 local `032_fechamento_filial.sql`. Lint, build, TypeScript e contrato (93 operações) aprovados; 39/39 unitários, 114/114 na suíte de integração e 24/24 no navegador com API separada. Inclui diferença positiva e negativa sem alteração do mês original, isolamento, replay, histórico do CPK e concorrência entre leitura e rodízio. Auditoria de dependências de produção sem vulnerabilidades reportadas. Ensaio de restauração e conferência: 1.367 ms, 80 tabelas, 32 migrations, compensação entre meses conciliada.

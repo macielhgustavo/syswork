@@ -23,3 +23,5 @@ O backup contém dados criptografados ou em claro conforme o ambiente; a janela 
 5. Em rollback de aplicação, retornar ao binário compatível com o schema atual. Aplicar correções de banco em migration nova. Mudanças destrutivas e rollback de dados exigem backup testado e aprovação específica.
 
 RPO de 24 h e RTO de 4 h são metas propostas pelo PRD. O ensaio local não mede perda máxima em produção. PITR, retenção e agendamento dependem da infraestrutura de hospedagem.
+
+> **Web Enterprise:** com as migrations 033–035, o ensaio cobre 83 tabelas, incluindo MFA, passkeys e desafios. Confere a decifragem de um fator sintético, os códigos restantes e o contador da passkey. A chave do ensaio é descartável; o teste não comprova a recuperação da chave do ambiente. Antes da reabertura, reconciliar fatores, revogações e códigos consumidos após o snapshot e invalidar sessões e desafios antigos.
