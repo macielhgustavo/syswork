@@ -1,6 +1,7 @@
 import {test,expect,type Page} from "@playwright/test";
 import {Client} from "pg";
 import {randomUUID,createHash} from "node:crypto";
+import {setTimeout as wait} from "node:timers/promises";
 import {TOTP} from "otpauth";
 import {newFactor,newRecoveryCodes,sealFactor} from "../../apps/api/src/mfa";
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -38,6 +39,11 @@ test("dupla autorização e recuperação assistida na interface web",async({pag
  };
  const proof=async(p:Page,u:typeof maker,offset:number)=>{
   await p.getByLabel("Confirmar senha",{exact:true}).fill(pw);
+  // The previous accepted TOTP step expires at the next boundary. Generate
+  // it with enough time for the UI, bcrypt, and a cold serverless request.
+  // Do not relax the real API's acceptance window or replay protection.
+  const remaining=30000-Date.now()%30000;
+  if(offset===-1&&remaining<6000)await wait(remaining+100);
   await p.getByLabel("Novo código do autenticador",{exact:true}).fill(new TOTP({secret:u.secret}).generate({timestamp:(Math.floor(Date.now()/30000)+offset)*30000}));
  };
  try{
