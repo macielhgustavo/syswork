@@ -182,3 +182,14 @@ ou SIEM configurados, a rotina não executa sozinha.
 
 Referências técnicas (consultar na homologação): OWASP Key Management
 Cheat Sheet; AWS S3 Conditional Writes e Object Lock.
+
+## 4. Atualização de dependência detectada pelo gate
+
+Durante o CI desta fase, npm audit bloqueou a árvore mobile por
+GHSA-rwwr-mcmf-whxp (CVE-2026-124078), plist anterior a 5.0.1. O override
+fixa plist 5.0.1 no lockfile, sem downgrade do SDK Expo nem audit fix
+--force. Teste sintético verifica compatibilidade CommonJS com
+simple-plist (serialização e leitura XML) e carregamento xcode.
+Teste nativo Android/iOS em dispositivo e cadeia completa de build
+seguem exigidos para lançamento. Remover override após atualização
+upstream compatível e verificada.

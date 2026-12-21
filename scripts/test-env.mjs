@@ -231,6 +231,7 @@ try {
       "tests/mfa-crypto.test.ts",
       "tests/document-crypto.test.ts",
       "tests/audit-chain.test.ts",
+      "tests/plist-compat.test.ts",
       "tests/service-boundaries.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
