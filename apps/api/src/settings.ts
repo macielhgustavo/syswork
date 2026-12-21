@@ -3,7 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import type { Db } from "../../../packages/db";
 import { methods } from "../../../packages/domain";
-import { audit, permit, scoped } from "./security";
+import { audit, permit, requireThat, scoped } from "./security";
 const zone = z
   .string()
   .max(80)
@@ -57,6 +57,11 @@ export class Settings {
     const v = policy.parse(raw);
     return scoped(req, async (db, a) => {
       permit(a, "team");
+      if(a.segment==="transportadora" && v.timezone!==a.timezone){
+        const sameMonth=await db.query(`select to_char(clock_timestamp() at time zone $1,'YYYY-MM')
+          =to_char(clock_timestamp() at time zone $2,'YYYY-MM') ok`,[a.timezone,v.timezone]);
+        requireThat(sameMonth.rows[0].ok,409,"A troca de fuso mudaria o mês aberto da filial. Tente após a virada nos dois fusos.");
+      }
       await db.query(
         `insert into policies(discount_bps,require_km,require_photo,require_method,methods,timezone,allow_reopen) values($1,$2,$3,$4,$5,$6,$7) on conflict(tenant,branch) do update set discount_bps=excluded.discount_bps,require_km=excluded.require_km,require_photo=excluded.require_photo,require_method=excluded.require_method,methods=excluded.methods,timezone=excluded.timezone,allow_reopen=excluded.allow_reopen`,
         [

@@ -148,6 +148,15 @@ export const catalogEntry = {
 export const tireList = z.strictObject({
   status: z.enum(["estoque", "montado", "recapagem", "descartado"]).optional(),
   q: text(40).optional(),
+  risk: z.enum(["critico","atencao","ok","none"]).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  sort: z.enum(["fire_number","status","km","min_groove"]).default("fire_number"),
+  direction: z.enum(["asc","desc"]).default("asc"),
+});
+
+export const tireHistory = z.strictObject({
+  kind: z.enum(["movements","inspections"]),
+  before: uuid,
 });
 
 export const idVersion = z.object({ id: uuid, version: z.int() });
@@ -157,6 +166,24 @@ export const costDecision = z.strictObject({
   mutationId: uuid,
   decision: z.enum(["aprovado", "rejeitado"]),
   note: name(500),
+});
+
+export const adjustment = z.strictObject({
+  kind: z.enum(["km","custo"]), target: uuid,
+  proposed: z.number().int().min(0).max(100_000_000),
+  reason: z.string().trim().min(8).max(300),
+});
+export const adjustmentSubmit = adjustment.extend({mutationId:uuid, preview:z.string().length(64)});
+export const adjustmentReview = z.strictObject({
+  mutationId:uuid, accepted:z.boolean(), reason:z.string().trim().min(8).max(300),
+});
+export const costReversal = z.strictObject({
+  mutationId: uuid,
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Informe o motivo do estorno.")
+    .max(300),
 });
 
 const capture = {
@@ -185,6 +212,6 @@ export const summary = z.strictObject({
   conflicts: z.int().optional(),
   finance: z.object({
     approved: z.int(), pending: z.int(), current: z.int(), previous: z.int(),
-    cpk: z.int().nullable(), eligible: z.int(),
+    cpk: z.int().nullable(), eligible: z.int(), unpaid: z.int(), includedCost: z.int(),
   }).optional(),
 });

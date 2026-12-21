@@ -22,6 +22,27 @@ async function main() {
           process.env.APP_DB_PASSWORD +
           "'",
       );
+    if (
+      !(await db.query("select from pg_roles where rolname='syswork_identity'"))
+        .rowCount
+    ) {
+      const url = new URL(
+        process.env.IDENTITY_DATABASE_URL || "postgres://invalid",
+      );
+      if (
+        process.env.APP_MODE !== "demo" ||
+        url.hostname !== "127.0.0.1" ||
+        new URL(process.env.DATABASE_ADMIN_URL!).hostname !== url.hostname ||
+        url.username !== "syswork_identity" ||
+        !/^[a-f0-9]{48}$/.test(url.password)
+      )
+        throw Error(
+          "Provisione syswork_identity. Na demo local execute node scripts/identity-env.mjs.",
+        );
+      await db.query(
+        `create role syswork_identity login noinherit nosuperuser nobypassrls nocreatedb nocreaterole password '${url.password}'`,
+      );
+    }
     for (const name of readdirSync("packages/db/migrations")
       .filter((n) => n.endsWith(".sql"))
       .sort()) {

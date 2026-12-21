@@ -12,9 +12,11 @@ import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { pool, transaction, setScope, type Db } from "../../../packages/db";
+import {identity,identityTransaction} from "./identity";
 import {
   control,
   staffLogin,
+  demoRequest,
   setup,
   recovery,
 } from "../../../packages/contracts/platform";
@@ -27,6 +29,7 @@ import {
   rate,
   requireThat,
   scoped,
+  scopedIdentity,
   audit,
   once,
   permit,
@@ -58,7 +61,7 @@ async function internal<T>(
     const token = key(req);
     const owner = (
       await db.query(
-        "select s.owner_id from platform_sessions s join platform_users u on u.id=s.owner_id where s.digest=$1 and s.expires_at>now() and u.active",
+        "select owner_id from console_owner($1)",
         [token],
       )
     ).rows[0];
@@ -77,29 +80,78 @@ async function publish(
   const input = catalogEntry[category].parse(
     category === "models" ? { name, brand } : { name },
   );
-  if ("brand" in input)
-    return (
-      await db.query(
-        "insert into tire_models(id,name,brand) values(coalesce($1,gen_random_uuid()),$2,$3) returning id",
-        [id, input.name, input.brand],
-      )
-    ).rows[0];
-  const table = {
-    brands: "tire_brands",
-    sizes: "tire_sizes",
-    retreaders: "retreaders",
-    models: "tire_models",
-  }[category];
   return (
-    await db.query(
-      "insert into " +
-        table +
-        "(id,name) values(coalesce($1,gen_random_uuid()),$2) returning id",
-      [id, input.name],
-    )
+    await db.query("select publish_catalog_entry($1,$2,$3,$4) id", [
+      category,
+      input.name,
+      "brand" in input ? input.brand : null,
+      id ?? null,
+    ])
   ).rows[0];
 }
-async function execute(db: Db, c: z.infer<typeof control>) {
+async function execute(db: Db, c: z.infer<typeof control>, owner: string) {
+  if (c.kind === "retentionNewDraft") {
+    return (
+      await db.query("select retention_new_draft($1,$2) result", [
+        c.notes,
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionSaveDraft") {
+    return (
+      await db.query("select retention_save_draft($1,$2,$3::jsonb,$4) result", [
+        c.policy,
+        c.notes,
+        JSON.stringify(c.items),
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionApprove") {
+    return (
+      await db.query("select retention_approve($1,$2,$3) result", [
+        c.policy,
+        c.reason,
+        owner,
+      ])
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionHold") {
+    return (
+      await db.query(
+        "select retention_hold($1::uuid,$2::text,$3,$4,$5,$6) result",
+        [
+          c.tenant ?? null,
+          c.dataClass ?? null,
+          c.reason,
+          c.authority ?? "",
+          c.reference ?? "",
+          owner,
+        ],
+      )
+    ).rows[0].result;
+  }
+  if (c.kind === "retentionRelease") {
+    const result = (
+      await db.query("select retention_release($1,$2,$3) result", [
+        c.id,
+        c.reason,
+        owner,
+      ])
+    ).rows[0].result;
+    requireThat(result, 409, "Bloqueio indisponível ou já liberado.");
+    return result;
+  }
+  if (c.kind === "retentionRun") {
+    return (
+      await db.query("select retention_run_internal($1,$2,$3) result", [
+        c.mode,
+        c.policy,
+        owner,
+      ])
+    ).rows[0].result;
+  }
   if (c.kind === "plan") {
     await db.query("select pg_advisory_xact_lock(hashtextextended($1,52))", [
       c.name,
@@ -197,11 +249,6 @@ async function execute(db: Db, c: z.infer<typeof control>) {
       tenant,
       active,
     ]);
-    if (!active)
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.tenant=$1",
-        [tenant],
-      );
     return { tenant, previous: c.revision === 0 ? null : prev };
   }
   if (c.kind === "diagnosis") {
@@ -276,11 +323,6 @@ async function execute(db: Db, c: z.infer<typeof control>) {
       branch,
       c.active,
     ]);
-    if (!c.active)
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.branch=$1",
-        [branch],
-      );
     return { tenant, branch };
   }
   if (c.kind === "cancel") {
@@ -336,6 +378,37 @@ async function execute(db: Db, c: z.infer<typeof control>) {
 const dummy = hashPassword(secret());
 @Controller("platform")
 export class Platform {
+  @Post("demonstrations")
+  async requestDemo(@Req() req: Request, @Body() raw: unknown) {
+    await rate("demo/ip/" + req.ip, 12);
+    const v = demoRequest.parse(raw);
+    await rate("demo/email/" + v.email, 5);
+    const fingerprint = digest(JSON.stringify([new Date().toISOString().slice(0,10),
+      v.email, v.company.toLowerCase(), v.subject]));
+    await pool.query(
+      `insert into demo_requests(fingerprint,contact,company,email,fleet,subject,consent_version)
+       values ($1,$2,$3,$4,$5,$6,'site-1') on conflict do nothing`,
+      [fingerprint,v.contact,v.company,v.email,v.fleet,v.subject],
+    );
+    return { received: true };
+  }
+
+  @Get("demonstrations")
+  requests(@Req() req: Request, @Query("page") raw?: string) {
+    const page = z.coerce.number().int().min(0).max(10000).parse(raw ?? 0);
+    return internal(req,async (db,owner)=>{
+      const rows = (await db.query(
+        "select id,contact,company,email,fleet,subject,received_at from demo_requests order by received_at desc,id desc limit 21 offset $1",
+        [page*20],
+      )).rows;
+      await db.query(
+        "insert into platform_events(id,owner_id,kind,detail,fingerprint,result) values(gen_random_uuid(),$1,'demoRead',$2,$3,'{}')",
+        [owner,{page},digest(secret())],
+      );
+      return {rows:rows.slice(0,20), more:rows.length>20};
+    });
+  }
+
   @Post("login") async login(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -345,8 +418,8 @@ export class Platform {
     await rate("staff/ip/" + req.ip, 25);
     await rate("staff/" + v.email, 10);
     const u = (
-      await pool.query(
-        "select id,password from platform_users where email=$1 and active",
+      await identity.query(
+        "select id,password from console_login_record($1)",
         [v.email],
       )
     ).rows[0];
@@ -356,20 +429,12 @@ export class Platform {
       "Credenciais inválidas.",
     );
     const rawToken = secret();
-    await transaction(async (db) => {
+    await identityTransaction(async (db) => {
       const code = await db.query(
-        "update platform_codes set used_at=clock_timestamp() where owner_id=$1 and digest=$2 and used_at is null",
-        [u.id, digest(v.code)],
+        "select console_start($1,$2,$3,$4,$5) started",
+        [u.id, u.password, digest(v.code), key(req), digest(rawToken)],
       );
-      requireThat(code.rowCount, 401, "Credenciais inválidas.");
-      await db.query(
-        "delete from platform_sessions where owner_id=$1 and (digest=$2 or expires_at<=now())",
-        [u.id, key(req)],
-      );
-      await db.query(
-        "insert into platform_sessions(owner_id,digest,expires_at) values($1,$2,now()+interval '30 minutes')",
-        [u.id, digest(rawToken)],
-      );
+      requireThat(code.rows[0].started, 401, "Credenciais inválidas.");
     });
     res.cookie(cookie, rawToken, { ...settings(), maxAge: 1800000 });
     return { ok: true };
@@ -378,25 +443,56 @@ export class Platform {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("delete from platform_sessions where digest=$1", [
+    await identity.query("select console_end($1)", [
       key(req),
     ]);
     res.clearCookie(cookie, settings());
     return { ok: true };
   }
-  @Get() board(@Req() req: Request, @Query("page") raw?: string) {
+  @Get() board(@Req() req: Request, @Query("page") raw?: string, @Query("releases") releases?: string) {
+    const releasePage = z.coerce.number().int().min(0).max(100000).parse(releases ?? 0);
     const page = z.coerce
       .number()
       .int()
       .min(0)
       .max(10000)
       .parse(raw ?? 0);
-    return internal(req, async (db) => ({
-      plans: (
-        await db.query(
-          "select * from platform_plans order by name,version desc",
+    return internal(req, async (db) => {
+      // A página do histórico nunca limita os bloqueios ainda vigentes.
+      const {rows:holds} = await db.query(`
+        with visible as (
+          select * from retention_holds where released_at is null
+          union all
+          (select * from retention_holds where released_at is not null
+           order by released_at desc,created_at desc,id desc limit 51 offset $1)
         )
-      ).rows,
+        select h.id,h.tenant,o.name tenant_name,h.data_class,d.label data_label,
+          h.reason,h.authority,h.reference,h.created_at,h.released_at,h.release_reason,
+          cr.email created_email,ru.email released_email
+        from visible h left join organizations o on o.id=h.tenant
+        left join platform_users cr on cr.id=h.created_by
+        left join platform_users ru on ru.id=h.released_by
+        left join retention_class_definitions d on d.data_class=h.data_class
+        order by h.released_at desc nulls first,h.created_at desc,h.id desc`, [releasePage*50]);
+      const moreReleases = holds.filter(h=>h.released_at).length > 50;
+      const retentionItems = (
+        await db.query(
+          "select i.policy,i.data_class,i.retention_days,i.notes,d.action,d.label,d.description from retention_policy_items i join retention_class_definitions d using(data_class) order by d.label",
+        )
+      ).rows;
+      const policies = (
+        await db.query(
+          "select p.id,p.version,p.state,p.notes,p.created_at,p.updated_at,p.approved_at,p.approval_reason,cr.email created_email,ap.email approved_email from retention_policies p left join platform_users cr on cr.id=p.created_by left join platform_users ap on ap.id=p.approved_by order by p.version desc",
+        )
+      ).rows;
+      return {
+        operations: (await db.query("select operation_status($1) as report",
+          [process.env.VERCEL==="1"?"cron":"worker"])).rows[0].report,
+        plans: (
+          await db.query(
+            "select * from platform_plans order by name,version desc",
+          )
+        ).rows,
       clients: (
         await db.query(
           `select o.id,o.name,o.slug,o.active,s.plan,s.status,s.trial_end,s.revision,coalesce(f.total,0) used,eligible(o.id) eligible from organizations o left join subscriptions s on s.tenant=o.id left join fleet_usage f on f.id=o.id where o.segment='transportadora' order by o.name,o.id`,
@@ -430,7 +526,26 @@ export class Platform {
           [page * 25],
         )
       ).rows,
-    }));
+      retention: {
+        definitions: (
+          await db.query(
+            "select data_class,action,label,description from retention_class_definitions order by label",
+          )
+        ).rows,
+        policies: policies.map((p) => ({
+          ...p,
+          items: retentionItems.filter((i) => i.policy === p.id),
+        })),
+        holds: moreReleases ? holds.slice(0,-1) : holds,
+        moreReleases, releasePage,
+        runs: (
+          await db.query(
+            "select r.id,r.mode,r.policy,r.policy_version,r.policy_state,r.state,r.started_at,r.finished_at,r.error_code,u.email actor_email,coalesce((select jsonb_agg(jsonb_build_object('data_class',i.data_class,'action',i.action,'retention_days',i.retention_days,'candidates',i.candidates,'affected',i.affected,'held',i.held,'status',i.status,'detail',i.detail) order by i.data_class) from retention_run_items i where i.run_id=r.id),'[]'::jsonb) items from retention_runs r left join platform_users u on u.id=r.actor order by r.started_at desc,r.id desc limit 15",
+          )
+        ).rows,
+      },
+    };
+    });
   }
   @Get("invitations/:tenant/:branch") invites(
     @Req() req: Request,
@@ -472,7 +587,7 @@ export class Platform {
         );
         return old.result;
       }
-      const result = await execute(db, c);
+      const result = await execute(db, c, owner);
       const safe = { ...result };
       delete safe.token;
       delete safe.counts;
@@ -500,7 +615,7 @@ function administrator(a: Actor) {
 @Controller("activation")
 export class Activation {
   @Get("devices") devices(@Req() req: Request) {
-    return scoped(
+    return scopedIdentity(
       req,
       async (db, a) =>
         (
@@ -582,7 +697,7 @@ export class Activation {
   }
   @Post("revoke") revoke(@Req() req: Request, @Body() raw: unknown) {
     const { id } = z.strictObject({ id: z.uuid() }).parse(raw);
-    return scoped(req, async (db, a) => {
+    return scopedIdentity(req, async (db, a) => {
       const r = await db.query(
         "delete from sessions s using memberships m where s.member=m.id and m.actor=$1 and s.id=$2 and s.token<>$3",
         [a.actor, id, sessionHash(req)],
@@ -597,22 +712,18 @@ export class Activation {
       .strictObject({ password: z.string().min(1).max(100) })
       .parse(raw);
     await rate("backup/" + req.ip, 10);
-    return scoped(req, async (db, a) => {
+    return scopedIdentity(req, async (db, a) => {
       const user = (
-        await db.query("select password from accounts where id=$1 for share", [
-          a.actor,
-        ])
+        await db.query("select password from web_actor_record()")
       ).rows[0];
       requireThat(
-        await verifyPassword(password, user.password),
+        user && await verifyPassword(password, user.password),
         403,
         "Confirme sua senha.",
       );
       const token = secret();
-      await db.query(
-        "insert into recovery_keys(actor,digest,expires_at) values($1,$2,now()+interval '90 days') on conflict(actor) do update set digest=excluded.digest,expires_at=excluded.expires_at",
-        [a.actor, digest(token)],
-      );
+      const issued = await db.query("select web_issue_key($1,$2) ok",[user.password,digest(token)]);
+      requireThat(issued.rows[0].ok,403,"Confirme sua senha.");
       await audit(db, a, "conta.chave", a.actor);
       return { token };
     });
@@ -620,28 +731,24 @@ export class Activation {
   @Post("recover") async reset(@Req() req: Request, @Body() raw: unknown) {
     const c = recovery.parse(raw);
     await rate("recover/" + req.ip, 10);
-    return transaction(async (db) => {
-      const r = (
-        await db.query(
-          "delete from recovery_keys where digest=$1 and expires_at>clock_timestamp() returning actor",
-          [digest(c.token)],
-        )
-      ).rows[0];
-      requireThat(r, 403, "Chave inválida ou expirada.");
-      await db.query("update accounts set password=$1 where id=$2", [
-        await hashPassword(c.password),
-        r.actor,
-      ]);
-      await db.query(
-        "delete from sessions using memberships m where member=m.id and m.actor=$1",
-        [r.actor],
+    return identityTransaction(async (db) => {
+      // Mesmo sentido de bloqueio da emissão: conta antes de chave. A
+      // segunda utilização volta a conferir o digest depois de obter o lock.
+      const hash = digest(c.token);
+      const invalid = "Chave inválida ou expirada.";
+      const r = (await db.query(
+        "select actor from web_recovery_actor($1)", [hash],
+      )).rows[0];
+      requireThat(r, 403, invalid);
+      const m = (await db.query(
+        "select tenant,branch from identity_member($1)", [r.actor],
+      )).rows[0];
+      requireThat(m, 403, invalid);
+      const consumed = await db.query(
+        "select web_recover($1,$2,$3) ok",
+        [r.actor, hash, await hashPassword(c.password)],
       );
-      const m = (
-        await db.query(
-          "select tenant,branch from memberships where actor=$1 order by id limit 1",
-          [r.actor],
-        )
-      ).rows[0];
+      requireThat(consumed.rows[0].ok, 403, invalid);
       await setScope(db, m);
       await db.query(
         "insert into audit(actor,action,correlation) values($1,'conta.recuperada',gen_random_uuid())",

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Browser } from "@playwright/test";
+import { readFixture } from "./reconcile";
 
 async function signIn(browser: Browser, role: string) {
   const page = await browser.newPage({ baseURL: process.env.APP_ORIGIN });
@@ -174,6 +175,42 @@ test("F1.2 · cadastro, mapa, CPK, decisões, fila e conflito entre perfis", asy
   await decide(finance, "PIL-B", "Conserto", "aprovado");
   await tire(finance, "PIL-B");
   await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1500");
+  await nav(manager,"Custos");
+  await manager.getByText(/Correções de hodômetro e custos/).click();
+  const option=manager.locator("option").filter({hasText:/PIL-B.*200,00/});
+  await expect(option).toHaveCount(1);
+  await manager.getByLabel("Registro original").selectOption(await option.getAttribute("value") as string);
+  await manager.getByLabel("Valor corrigido").fill("240");
+  await manager.getByLabel("Motivo da proposta").fill("Diferença na nota do conserto");
+  await click(manager,"Simular impacto");
+  await expect(manager.getByText(/CPK .*0,1500.*0,1550/)).toBeVisible();
+  await click(manager,"Enviar para conferência");
+  await expect(manager.getByText("Correção registrada na auditoria.")).toBeVisible();
+  await nav(finance,"Custos");
+  await finance.getByText(/Correções de hodômetro e custos/).click();
+  const review=finance.locator("article").filter({hasText:"Diferença na nota do conserto"});
+  await review.getByLabel("Decisão").selectOption("yes");
+  await review.getByLabel("Justificativa").fill("Valor conferido na nota");
+  await review.getByRole("button",{name:"Confirmar decisão"}).click();
+  await expect(finance.getByText("Correção registrada na auditoria.")).toBeVisible();
+  await finance.getByText(/Fechamento mensal da filial/).click();
+  await expect(finance.getByText(/Compensações:.*40,00/)).toBeVisible();
+  await click(finance,"Ver histórico");
+  await expect(finance.getByText(/Compensações vigentes:.*40,00/)).toBeVisible();
+  await expect(finance.getByText(/Original:.*200,00.*Compensação:.*40,00/)).toBeVisible();
+  await tire(finance,"PIL-B");
+  await expect(finance.getByText(/Aprovado ·/)).toContainText("0,1550");
+  await finance.getByText(/Histórico de CPK por vida/).click();
+  await expect(finance.getByText(/CPK .*0,1500.*0,1550/)).toBeVisible();
+  const history = await readFixture(
+    `select h.cost_before, h.cost_after, h.km_after, p.cents, m.cost_cents
+     from fleet_cpk_history h join fleet_postings p on p.id=h.event
+     join tire_movements m on m.id=p.movement
+     where h.tire=$1 and h.kind='compensacao'`, new URL(finance.url()).hash.split("/")[2]);
+  expect(history).toHaveLength(1);
+  expect(history[0]).toMatchObject({cents:4000,cost_cents:20000});
+  expect(history[0].cost_after-history[0].cost_before).toBe(4000);
+  expect(history[0].cost_after/100/history[0].km_after).toBeCloseTo(0.155,4);
   await tire(manager, "PIL-A");
   await expect(manager.getByText(/Aprovado ·/)).toContainText("0,2000");
   await manager.setViewportSize({ width: 390, height: 844 });
@@ -261,6 +298,25 @@ test("F1.2 · recapagem durante coleta offline, descarte da leitura e custo reje
   ).toHaveCount(0);
   const finance = await signIn(browser, "financeiro");
   await nav(finance, "Custos");
+  await decide(finance, "TX-0202", "Retorno da recapagem", "rejeitado");
+  await click(finance, "Ver histórico");
+  const rejectedCard = finance
+    .locator("article")
+    .filter({ hasText: "TX-0202" })
+    .filter({ hasText: "Conferido em teste" });
+  await expect(rejectedCard).toContainText("rejeitado");
+  await rejectedCard
+    .getByLabel("Motivo do estorno")
+    .fill("Reavaliar após conferência");
+  await rejectedCard
+    .getByRole("button", { name: "Estornar decisão" })
+    .click();
+  await expect(rejectedCard).toContainText(
+    "Estorno: Reavaliar após conferência",
+  );
+  await expect(rejectedCard).toContainText("Decisão anterior: rejeitado");
+  await expect(rejectedCard).toContainText("pendente");
+  await click(finance, "Ver pendentes");
   await decide(finance, "TX-0202", "Retorno da recapagem", "rejeitado");
   await finance.close();
   await manager.reload();

@@ -1,10 +1,12 @@
 "use client";
+import {live,liveEmail} from "../lib/live";
 import { chassis, tread, paints, arrange } from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
+import { startAuthentication, browserSupportsWebAuthn, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
 import { Brand } from "../../../packages/ui";
-import { api, message } from "../lib/model";
+import { api, message, ApiError } from "../lib/model";
 export default function Login({
   done,
   notice,
@@ -15,7 +17,8 @@ export default function Login({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [recover, recovery] = useState(false),
-    [show, setShow] = useState(false);
+    [show, setShow] = useState(false),
+    [factorRequired, setFactorRequired] = useState(false);
   const { spots } = arrange("cavalo_6x4", positionsOf("cavalo_6x4", 0));
   const invite =
     typeof location !== "undefined" && location.hash.startsWith("#/convite?")
@@ -41,9 +44,10 @@ export default function Login({
               ? "Use a chave pessoal gerada em Minha segurança. A alteração encerra todas as sessões."
               : invite
                 ? "Crie sua senha ou confirme a senha da conta existente."
-                : "Acesse sua oficina ou transportadora."}
+                : "Use o e-mail cadastrado pela sua organização."}
           </p>
           <form
+            key={recover ? "recover" : invite ? "invite" : "login"}
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -56,6 +60,7 @@ export default function Login({
                     password: f.get("password"),
                   });
                   if (e.target instanceof HTMLFormElement) e.target.reset();
+                  setShow(false);
                   recovery(false);
                   setError("Senha atualizada. Entre novamente.");
                 } else if (invite) {
@@ -66,16 +71,19 @@ export default function Login({
                     name: f.get("name"),
                     password: f.get("password"),
                   });
+                  setShow(false);
                   location.hash = "";
                   setError("Convite aceito. Entre com seu e-mail.");
                 } else {
                   await api("login", "POST", {
-                    email: f.get("email"),
+                    email: liveEmail(String(f.get("email"))),
                     password: f.get("password"),
+                    ...(factorRequired ? {factor:String(f.get("factor")||"").trim().toLowerCase()} : {}),
                   });
                   done();
                 }
               } catch (e) {
+                if(e instanceof ApiError && ["MFA_REQUIRED","MFA_INVALID"].includes(e.code)) setFactorRequired(true);
                 setError(message(e));
               } finally {
                 setBusy(false);
@@ -99,12 +107,13 @@ export default function Login({
               </label>
             ) : (
               <label>
-                E-mail
+                {live ? "Usuário ou e-mail · Live" : "E-mail"}
                 <input
                   name="email"
-                  type="email"
+                  onChange={()=>setFactorRequired(false)}
+                  type={live ? "text" : "email"}
                   autoComplete="username"
-                  placeholder="nome@empresa.com.br"
+                  placeholder={live ? "teste" : "nome@empresa.com.br"}
                   required
                 />
               </label>
@@ -131,6 +140,30 @@ export default function Login({
                 </button>
               </div>
             </label>
+            {!recover && !invite && factorRequired && (
+              <label>
+                Código do autenticador ou de recuperação
+                <input name="factor" required autoComplete="one-time-code"
+                  autoCapitalize="none" spellCheck={false} maxLength={32}
+                  placeholder="Código de 6 dígitos ou recuperação" />
+              </label>
+            )}
+            {!recover && !invite && factorRequired && (
+              <button type="button" disabled={busy} onClick={async e=>{
+                const form=e.currentTarget.form;
+                if(!form||busy)return;
+                const f=new FormData(form);
+                setError("");setBusy(true);
+                try{
+                  if(!browserSupportsWebAuthn())throw Error("Este navegador não suporta chaves de acesso.");
+                  const {id,options}=await api<{id:string;options:PublicKeyCredentialRequestOptionsJSON}>("identity/passkeys/login/options","POST",
+                    {email:liveEmail(String(f.get("email"))),password:f.get("password")});
+                  const response=await startAuthentication({optionsJSON:options});
+                  await api("identity/passkeys/login/verify","POST",{id,response});
+                  done();
+                }catch(err){setError(message(err))}finally{setBusy(false)}
+              }}>Entrar com chave de acesso</button>
+            )}
             {(error || notice) && (
               <p role="alert" className="alert">
                 {error || notice}
@@ -149,11 +182,13 @@ export default function Login({
           </form>
           {!invite && (
             <button
+              disabled={busy}
               type="button"
               onClick={() => {
                 recovery(!recover);
                 setError("");
                 setShow(false);
+                setFactorRequired(false);
               }}
             >
               {recover ? "Voltar ao login" : "Recuperar acesso"}
@@ -161,7 +196,7 @@ export default function Login({
           )}
         </div>
         <small className="loginFoot">
-          <LockKeyhole size={14} /> Acesso restrito à organização
+          <LockKeyhole size={14} /> Acesso restrito à organização · <a href="/site">Conheça o Syswork</a>
         </small>
       </section>
       <section className="loginArt">
@@ -177,16 +212,16 @@ export default function Login({
           ))}
         </svg>
         <div className="artTop">
-          <Wrench size={17} /> GESTÃO OPERACIONAL
+          <Wrench size={17} /> SYSWORK / FROTAS
         </div>
         <div>
           <span className="rule" />
           <h2>
-            Central de
+            Da aferição
             <br />
-            operações<span>.</span>
+            à decisão<span>.</span>
           </h2>
-          <p>Frota, pneus e ordens de serviço.</p>
+          <p>Pneus, custos e manutenção da frota no mesmo lugar.</p>
         </div>
       </section>
     </main>

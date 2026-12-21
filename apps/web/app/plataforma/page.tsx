@@ -1,4 +1,5 @@
 "use client";
+import {live,liveEmail} from "../../lib/live";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Building2,
@@ -10,7 +11,11 @@ import {
   ArrowUpRight,
   SunMoon,
   ShieldCheck,
+  Activity,
 } from "lucide-react";
+import { Requests } from "./requests";
+import { Retention, type RetentionBoard } from "./retention";
+import { Inbox } from "lucide-react";
 import { Brand } from "../../../../packages/ui";
 import { api, message, ApiError } from "../../lib/model";
 import "./control.css";
@@ -59,14 +64,48 @@ type Board = {
     detail: Record<string, string>;
     result: { previous?: { status: string; plan: string } };
   })[];
+  retention: RetentionBoard;
+  operations: {
+    source:"worker"|"cron"; checked:string; success:string|null; failures:number; late:boolean;
+    outboxFailed:number; outboxLate:number; alertsFailed:number; alertsLate:number; retention:string;
+  };
 };
+function Operations({report:r,refresh}:{report:Board["operations"];refresh:()=>void}){
+  const stamp=(date:string)=>new Date(date).toLocaleString("pt-BR");
+  const problems=[
+    r.late && (r.success?"Processamento atrasado.":"Nenhum ciclo concluído registrado."),
+    r.failures>0 && `${r.failures} ciclo(s) consecutivo(s) com falha.`,
+    (r.outboxFailed+r.outboxLate)>0 && "Confira a fila de integração antes de reenviar.",
+    (r.alertsFailed+r.alertsLate)>0 && "Verifique o processamento dos alertas.",
+    ["falha","atrasada"].includes(r.retention) && "Confira a última execução na aba Retenção.",
+  ].filter(Boolean);
+  return <section className="panel formPanel">
+    <div className="biSplit">
+      <h2>Saúde da operação</h2>
+      <button type="button" onClick={refresh}>Atualizar indicadores</button>
+    </div>
+    <p>{r.source==="cron"?"Cron diário · tolerância de 26 h":"Worker local · tolerância de 5 min"} · Consulta: {stamp(r.checked)}</p>
+    <p>Último ciclo concluído: {r.success?stamp(r.success):"sem registro"}</p>
+    <div className="meter">
+      {Object.entries({"Integrações com falha":r.outboxFailed,"Integrações atrasadas":r.outboxLate,
+        "Alertas com falha":r.alertsFailed,"Alertas atrasados":r.alertsLate}).map(([name,n])=>
+        <div key={name}><small>{name}</small><strong>{n}</strong></div>)}
+    </div>
+    <p>Retenção: {r.retention==="rascunho"?"sem política aprovada · expurgo inativo":r.retention}</p>
+    {problems.length?<ul role="alert">{problems.map(p=><li key={String(p)}>{p}</li>)}</ul>:<p role="status">Nenhum alerta operacional nesta consulta.</p>}
+  </section>;
+}
 const tabs = [
   ["Transportadoras", Building2],
   ["Planos", Layers3],
   ["Catálogo", BookOpenCheck],
   ["Auditoria", History],
+  ["Comercial", Inbox],
+  ["Retenção", ShieldCheck],
+  ["Operação", Activity],
 ] as const;
 const labels: Record<string, string> = {
+  demoRead: "Consulta comercial",
   avaliacao: "Avaliação",
   ativa: "Ativa",
   suspensa: "Suspensa",
@@ -85,6 +124,12 @@ const labels: Record<string, string> = {
   moderate: "Moderação",
   publish: "Publicação",
   plan: "Versão de plano",
+  retentionNewDraft: "Rascunho de retenção",
+  retentionSaveDraft: "Rascunho de retenção atualizado",
+  retentionApprove: "Política de retenção aprovada",
+  retentionHold: "Bloqueio de retenção",
+  retentionRelease: "Bloqueio de retenção liberado",
+  retentionRun: "Execução de retenção",
 };
 const date = (v: string) =>
   new Date(v).toLocaleString("pt-BR", {
@@ -127,6 +172,7 @@ export default function Control() {
     [tab, choose] = useState(0),
     [selected, pick] = useState(""),
     [search, query] = useState(""),
+    [catalogSearch, searchCatalog] = useState(""),
     [filter, change] = useState(""),
     [order, sort] = useState(false),
     [page, go] = useState(0),
@@ -142,12 +188,15 @@ export default function Control() {
   function denied(e: unknown) {
     if (e instanceof ApiError && e.status === 401) {
       set(undefined);
+      query("");
+      searchCatalog("");
+      change("");
       reset();
     }
     fail(message(e));
   }
-  async function read(n = 0) {
-    const b = await api<Board>("platform?page=" + n);
+  async function read(n = 0, releases = 0) {
+    const b = await api<Board>(`platform?page=${n}&releases=${releases}`);
     set(b);
     go(n);
   }
@@ -173,6 +222,9 @@ export default function Control() {
           : data,
       );
       if (path.endsWith("logout")) {
+        query("");
+        searchCatalog("");
+        change("");
         set(undefined);
         pick("");
         choose(0);
@@ -231,13 +283,17 @@ export default function Control() {
         <section className="panel">
           <Brand />
           <div className="eyebrow">Administração interna</div>
-          <h1>Console Syswork</h1>
+          <h1>Console Syswork{live && " · Dados sintéticos"}</h1>
           {ready ? (
-            <form onSubmit={(e) => void command(fields(e), "platform/login")}>
+            <form onSubmit={(e) => {
+              const credentials = fields(e);
+              credentials.email = liveEmail(credentials.email, true);
+              void command(credentials, "platform/login");
+            }}>
               <label>
-                E-mail interno
+                {live ? "Usuário ou e-mail · Live" : "E-mail interno"}
                 <input
-                  type="email"
+                  type={live ? "text" : "email"}
                   name="email"
                   autoComplete="username"
                   required
@@ -406,7 +462,6 @@ export default function Control() {
               onClick={() => {
                 reset();
                 choose(i);
-                query("");
               }}
             >
               <Icon size={16} />
@@ -422,6 +477,20 @@ export default function Control() {
         </div>
         {alerts}
         <fieldset disabled={busy} key={tab}>
+          {tab === 4 && <Requests />}
+          {tab === 6 && <Operations report={board.operations} refresh={()=>read(page).catch(denied)} />}
+          {tab === 5 && (
+            <Retention
+              data={board.retention}
+              releases={(index) => {
+                wait(true);
+                void read(page,index).catch(denied).finally(()=>wait(false));
+              }}
+              tenants={clients}
+              busy={busy}
+              command={(data) => command(data)}
+            />
+          )}
           {tab === 0 && (
             <>
               <div className="meter">
@@ -460,6 +529,19 @@ export default function Control() {
                       ))}
                     </select>
                   </div>
+                  <p className="consoleCount" role="status">
+                    {shown.length} de {clients.length} transportadoras
+                    {(search || filter) && (
+                      <button
+                        onClick={() => {
+                          query("");
+                          change("");
+                        }}
+                      >
+                        Limpar filtros
+                      </button>
+                    )}
+                  </p>
                   <div className="scroll">
                     <table>
                       <thead>
@@ -772,14 +854,14 @@ export default function Control() {
                   <input
                     placeholder="Buscar marca ou modelo"
                     aria-label="Buscar marca ou modelo"
-                    value={search}
-                    onChange={(e) => query(e.target.value)}
+                    value={catalogSearch}
+                    onChange={(e) => searchCatalog(e.target.value)}
                   />
                   {board.models
                     .filter((m) =>
                       m.name
                         .toLowerCase()
-                        .includes(search.trim().toLowerCase()),
+                        .includes(catalogSearch.trim().toLowerCase()),
                     )
                     .map((m) => (
                       <p key={m.id}>{m.name}</p>

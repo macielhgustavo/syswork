@@ -1,5 +1,7 @@
 "use client";
-import {TireLabel} from "./tire-label";
+import { TreadSection } from "./fleet-truck";
+import { Journey } from "./signature-panels";
+import { TireLabel } from "./tire-label";
 import { useState } from "react";
 import { brl, can } from "../../../packages/domain";
 import {
@@ -11,6 +13,7 @@ import {
 } from "../../../packages/domain/frota";
 import { Busy, Empty } from "../../../packages/ui";
 import { useRead, useWork } from "../lib/context";
+import { api, message } from "../lib/model";
 import {
   Action,
   Amount,
@@ -29,6 +32,26 @@ import {
 } from "./fleet-shared";
 
 export type Detail = {
+  nextMovement?: string | null;
+  nextInspection?: string | null;
+  cpkHistory?: Array<{
+    id:string; at:string; actor:string; life:number;
+    kind:"leitura"|"aprovacao"|"estorno"|"compensacao"|"correcao_km";
+    before:number|null; after:number|null;
+    cost_before:number; cost_after:number; km_before:number; km_after:number;
+    reason:string|null; review:string|null;
+  }>;
+  endpoints?: Array<{
+    id: string;
+    life: number;
+    boundary: "first" | "last";
+    at: string;
+    observed_at: string | null;
+    groove_ext: number;
+    groove_center: number;
+    groove_int: number;
+    pressure_psi: number;
+  }>;
   tire: Tire;
   lives: {
     life: number;
@@ -53,6 +76,16 @@ export type Detail = {
     reason: string;
     cost_cents?: number;
     cost_state?: string;
+    reversals?: {
+      id: string;
+      decision: string;
+      note: string;
+      reviewer: string;
+      decided_at: string;
+      reason: string;
+      actor: string;
+      at: string;
+    }[];
   }[];
   inspections: {
     id: string;
@@ -68,17 +101,62 @@ export type Detail = {
     odometer_km: number | null;
   }[];
 };
-export default function TireDetail({ id }: { id: string }) {
+export default function TireDetail({
+  id,
+  inspect,
+}: {
+  id: string;
+  inspect?: boolean;
+}) {
   const { data, error } = useRead<Detail>("frota/tires/" + id);
   if (!data) return error ? <Empty>{error}</Empty> : <Busy />;
-  return <TireProfile key={data.tire.version} data={data} />;
+  return <TireProfile key={id+":"+data.tire.version} data={data} inspect={inspect} />;
 }
 
-function TireProfile({ data }: { data: Detail }) {
+function useHistory<T>(id: string, kind: "movements"|"inspections", initial: T[], cursor?: string|null) {
+  const { me, online } = useWork();
+  const [rows, setRows] = useState(initial);
+  const [next, setNext] = useState(cursor);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    if (!next || busy || !online) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{rows:T[];next:string|null}>(
+        `frota/tires/${id}/history?kind=${kind}&before=${next}`, "GET", undefined, me.member,
+      );
+      setRows(previous=>previous.concat(result.rows));
+      setNext(result.next);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return {rows, next, footer: next && <>
+    <button type="button" disabled={busy || !online} onClick={load}>
+      {busy ? "Carregando…" : kind==="movements" ? "Carregar movimentações anteriores" : "Carregar aferições anteriores"}
+    </button>
+    {!online && <p>Conecte-se para consultar os registros anteriores.</p>}
+    {error && <p role="alert">{error}</p>}
+  </>};
+}
+
+function TireProfile({ data, inspect }: { data: Detail; inspect?: boolean }) {
   const { me, online, reload } = useWork();
-  const [operation, choose] = useState<MovementType | "afericao" | "">("");
-  const { tire: t, lives, movements, inspections } = data;
+  const [operation, choose] = useState<MovementType | "afericao" | "">(
+    inspect && can(me.role, "inspect") && data.tire.status !== "descartado"
+      ? "afericao"
+      : "",
+  );
+  const { tire: t, lives } = data;
+  const moves = useHistory(t.id,"movements",data.movements,data.nextMovement);
+  const readings = useHistory(t.id,"inspections",data.inspections,data.nextInspection);
+  const movements = moves.rows, inspections = readings.rows;
   const financial = can(me.role, "fleet_cost_view") && t.cost !== undefined;
+  const run = lives.reduce((total, l) => total + l.km, 0);
   const types = (Object.keys(movementTypes) as MovementType[]).filter(
     (type) => {
       try {
@@ -104,13 +182,13 @@ function TireProfile({ data }: { data: Detail }) {
           <p>
             {t.brand} {t.model} · {t.size}{" "}
             {t.vehicle && (
-              <a href={"#/painel/" + t.vehicle}>
+              <a href={"#/painel/" + t.vehicle + "/" + t.id}>
                 {t.plate} · {t.position}
               </a>
             )}
           </p>
         </div>
-        <TireLabel id={t.id} fire={t.fire_number}/>
+        <TireLabel id={t.id} fire={t.fire_number} />
         <button
           disabled={!online}
           onClick={() => {
@@ -121,40 +199,116 @@ function TireProfile({ data }: { data: Detail }) {
           Atualizar mapa
         </button>
       </div>
-      <div className="fleetSplit">
+      <div className="passport">
+        <div className={"sectionCut " + (t.level ?? "none")}>
+          <TreadSection data={data} t={t} />
+        </div>
+        <section className="assetLine" aria-label="Condição e uso">
+          <div>
+            <small>Sulco mínimo</small>
+            <strong>
+              {t.min_groove == null
+                ? "—"
+                : (t.min_groove / 10).toFixed(1).replace(".", ",") + " mm"}
+            </strong>
+          </div>
+          <div>
+            <small>Pressão</small>
+            <strong>
+              {t.pressure_psi == null ? "—" : t.pressure_psi + " psi"}
+            </strong>
+          </div>
+          <div>
+            <small>Rodagem {t.km_incomplete ? "parcial" : "acumulada"}</small>
+            <strong>{distance(t.km)}</strong>
+          </div>
+          {financial && (
+            <div>
+              <small>Investimento aprovado</small>
+              <strong>{t.cost ? brl(t.cost) : "Sem custo aprovado"}</strong>
+            </div>
+          )}
+        </section>
+      </div>
+      <div className="odEvidence" aria-label="Qualidade dos registros">
+        <strong>
+          {t.min_groove == null
+            ? "Sem aferição nesta vida"
+            : !t.inspected_at
+              ? "Data ausente"
+              : t.vehicle &&
+                  (t.inspected_vehicle !== t.vehicle ||
+                    t.inspected_position !== t.position)
+                ? "Leitura de outra montagem"
+                : "Última aferição"}
+        </strong>
+        {t.inspected_at && (
+          <span>
+            {dateTime(t.inspected_at, me.timezone)} ·{" "}
+            {t.inspected_position ?? "Sem posição"}
+          </span>
+        )}
+        {t.km_incomplete && <span>Quilometragem parcial</span>}
+        {financial && (
+          <a href={"#/custos/" + t.id}>
+            {t.unverified
+              ? "Revisar origem dos custos"
+              : !t.cost
+                ? "Conferir lançamentos"
+                : "Ver base financeira"}{" "}
+            ↗
+          </a>
+        )}
+      </div>
+      <div className="fleetSplit assetWork">
         <section className="panel formPanel">
           <h2>Carcaça</h2>
-          <strong className="fleetNumber">
-            {t.km_incomplete ? "KM incompleto" : distance(t.km)}
-          </strong>
-          <p>
-            {t.min_groove === null
-              ? "Sem aferição nesta vida"
-              : "Menor sulco " +
-                t.min_groove / 10 +
-                " mm · " +
-                t.pressure_psi +
-                " psi"}
-          </p>
+          {run > 0 && (
+            <div
+              className="runShare"
+              role="img"
+              aria-label="Participação de cada vida na rodagem registrada"
+            >
+              {lives
+                .filter((l) => l.km > 0)
+                .map((l) => (
+                  <i
+                    key={l.life}
+                    style={{ flex: l.km }}
+                    title={"Vida " + l.life + " · " + distance(l.km)}
+                  />
+                ))}
+            </div>
+          )}
+          {t.km_incomplete && <p>KM incompleto</p>}
+          {t.min_groove == null && <p>Sem aferição nesta vida</p>}
           {financial && (
             <>
               <b>
                 Aprovado · {brl(t.cost!)} · <Cpk tire={t} />
               </b>
-              <a href="#/custos">Consultar decisões</a>
+              <a href={"#/custos/" + t.id}>Consultar decisões</a>
             </>
           )}
           {lives.map((l) => (
             <div className="fleetLine" key={l.life}>
               <b>
                 Vida {l.life} · {distance(l.km)}
+                {run > 0 && lives.length > 1 && (
+                  <small>
+                    {" "}
+                    · {Math.round((100 * l.km) / run)}% da rodagem registrada
+                  </small>
+                )}
               </b>
               {financial && (
                 <p>
                   {brl(l.costCents!)} ·{" "}
                   {l.unverified
                     ? "Histórico sem comprovação · " + brl(l.legacy ?? 0)
-                    : formatCpk(l.cpk ?? null)}
+                    : l.costCents === 0
+                      ? "Sem custo aprovado"
+                      : formatCpk(l.cpk ?? null)}
                 </p>
               )}
             </div>
@@ -195,6 +349,20 @@ function TireProfile({ data }: { data: Detail }) {
           </section>
         )}
       </div>
+      <Journey data={{...data,movements,inspections,nextMovement:moves.next,nextInspection:readings.next}} financial={financial} />
+      {financial && data.cpkHistory && (
+        <details className="panel formPanel">
+          <summary>Histórico de CPK por vida · {data.cpkHistory.length} registros</summary>
+          <p>Desde a implantação do histórico. Sem rodagem, o CPK ainda não é calculado.</p>
+          {data.cpkHistory.map(h=><article key={h.id} className="fleetLine">
+            <b>Vida {h.life} · {({leitura:"Leitura",aprovacao:"Aprovação",estorno:"Estorno",compensacao:"Compensação",correcao_km:"Correção de km"})[h.kind]}</b>
+            <p>CPK {formatCpk(h.before)} → {formatCpk(h.after)}</p>
+            <p>{brl(h.cost_before)} → {brl(h.cost_after)} · {distance(h.km_before)} → {distance(h.km_after)}</p>
+            <small>{dateTime(h.at,me.timezone)} · {h.actor}</small>
+            {h.reason && <p>{h.reason}{h.review && ` · Conferência: ${h.review}`}</p>}
+          </article>)}
+        </details>
+      )}
       <div className="fleetSplit">
         <section className="panel formPanel">
           <h2>Histórico de movimentações</h2>
@@ -222,12 +390,22 @@ function TireProfile({ data }: { data: Detail }) {
                     : m.cost_state}
                 </p>
               )}
+              {financial &&
+                m.reversals?.map((r) => (
+                  <p key={r.id}>
+                    Estorno: {r.reason} · {r.actor} ·{" "}
+                    {dateTime(r.at, me.timezone)} · Decisão anterior:{" "}
+                    {r.decision} por {r.reviewer} em{" "}
+                    {dateTime(r.decided_at, me.timezone)} · {r.note}
+                  </p>
+                ))}
               {m.reason && <p>{m.reason}</p>}
               <small>
                 {dateTime(m.at, me.timezone)} · {m.actor}
               </small>
             </article>
           ))}
+          {moves.footer}
         </section>
         <section className="panel formPanel">
           <h2>Aferições</h2>
@@ -249,6 +427,7 @@ function TireProfile({ data }: { data: Detail }) {
               </small>
             </article>
           ))}
+          {readings.footer}
         </section>
       </div>
     </>

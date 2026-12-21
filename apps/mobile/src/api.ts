@@ -38,7 +38,7 @@ export async function forget() {
   await SecureStore.deleteItemAsync(TOKEN_KEY);
   await SecureStore.deleteItemAsync("syswork.sessionCookie");
 }
-export async function verify(offline = false) {
+export async function verify(offline = false, exchanged = false) {
   const member = memberId;
   try {
     const me = await api.me();
@@ -49,7 +49,9 @@ export async function verify(offline = false) {
       origin: API_URL,
       checked: Date.now(),
       rotated:
-        grant?.me.member === me.member && grant.me.expires_at === me.expires_at
+        !exchanged &&
+        grant?.me.member === me.member &&
+        grant.me.expires_at === me.expires_at
           ? (grant.rotated ?? grant.checked)
           : Date.now(),
     };
@@ -240,7 +242,7 @@ async function exchange(
     );
   token = result.accessToken;
   memberId = body.member ?? null;
-  const me = await verify();
+  const me = await verify(false, true);
   await SecureStore.setItemAsync(
     TOKEN_KEY,
     JSON.stringify({ token, origin: API_URL, member: me.member }),

@@ -1,10 +1,24 @@
 import { test, expect } from "@playwright/test";
+import { checkViewports } from "./viewport";
 import AxeBuilder from "@axe-core/playwright";
 
 test("Console · cadastrar faixa, convidar e importar em uma nova transportadora", async ({
   page,
   browser,
 }) => {
+  const lead = await page.request.post("/api/v1/platform/demonstrations", {
+    headers: { "x-syswork-request": "1" },
+    data: {
+      subject: "Contato comercial",
+      contact: "Operação",
+      company: "Validação Comercial",
+      email: "piloto@test.example",
+      fleet: "1–10",
+      website: "",
+      consent: true,
+    },
+  });
+  expect(lead.status()).toBe(201);
   await page.goto("/plataforma");
   await page.getByLabel("E-mail interno").fill("owner@test.example");
   await page
@@ -14,6 +28,13 @@ test("Console · cadastrar faixa, convidar e importar em uma nova transportadora
     .getByLabel("Código de uso único")
     .fill(process.env.TEST_OPERATOR_CODE!);
   await page.getByRole("button", { name: "Acessar console" }).click();
+  await page.getByRole("button",{name:"Operação",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Saúde da operação"})).toBeVisible();
+  await expect(page.getByText(/sem política aprovada · expurgo inativo/)).toBeVisible();
+  await page.getByRole("button", { name: "Comercial", exact: true }).click();
+  await expect(
+    page.getByRole("cell", { name: "Validação Comercial" }),
+  ).toBeVisible();
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Planos" })
@@ -42,6 +63,7 @@ test("Console · cadastrar faixa, convidar e importar em uma nova transportadora
       });
   };
   await capture("console");
+  await checkViewports(page, "console");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(

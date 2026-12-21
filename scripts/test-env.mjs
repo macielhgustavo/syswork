@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
 import { existsSync } from "node:fs";
@@ -33,8 +33,13 @@ const env = {
   ...process.env,
   DATABASE_ADMIN_URL: address(process.env.DATABASE_ADMIN_URL),
   DATABASE_URL: address(process.env.DATABASE_URL),
+  IDENTITY_DATABASE_URL: address(process.env.IDENTITY_DATABASE_URL),
   APP_MODE: "demo",
   DEMO_PASSWORD: randomUUID(),
+  SYSWORK_WEBAUTHN_ORIGIN: "http://localhost:"+webPort,
+  SYSWORK_WEBAUTHN_RP_ID: "localhost",
+  SYSWORK_REQUIRE_PRIVILEGED_MFA: "0",
+  SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
   API_PORT: String(apiPort),
@@ -51,10 +56,10 @@ function binOf(pkg, name) {
   return join(dirname(manifest), typeof bin === "string" ? bin : bin[name]);
 }
 const children = [];
-function start(bin, args) {
+function start(bin, args, childEnv = env) {
   const child = spawn(process.execPath, [bin, ...args], {
     stdio: "inherit",
-    env,
+    env: childEnv,
   });
   children.push(child);
   return child;
@@ -77,8 +82,9 @@ let created = false;
 try {
   await admin.query("create database " + name);
   created = true;
-  await run(binOf("tsx", "tsx"), ["packages/db/migrate.ts"]);
-  await run(binOf("tsx", "tsx"), ["packages/db/seed.ts"]);
+  await run("--import", ["tsx","packages/db/migrate.ts"]);
+  await run("--import", ["tsx","packages/db/seed.ts"]);
+  if (mode === "integration") await run("scripts/security-db-negative.mjs", []);
   const fixtures=new pg.Client({connectionString:env.DATABASE_ADMIN_URL});
   await fixtures.connect()
   try{
@@ -94,8 +100,14 @@ try {
   } else {
     start("--import", ["tsx", "apps/api/src/main.ts"]);
     await healthy(env.API_URL + "health");
+    if(mode==="integration"){
+      const policyPort=await freePort();
+      start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(policyPort),SYSWORK_REQUIRE_PRIVILEGED_MFA:"1"});
+      env.POLICY_API_URL="http://127.0.0.1:"+policyPort+"/api/v1/";
+      await healthy(env.POLICY_API_URL+"health");
+    }
   }
-  if (mode === "e2e" || mode === "vercel") {
+  if (["e2e","vercel","audit"].includes(mode)) {
     start(binOf("next", "next"), [
       "start",
       "apps/web",
@@ -107,6 +119,23 @@ try {
     await healthy(env.APP_ORIGIN);
     if (mode === "vercel") {
       await healthy(env.API_URL + "health");
+      // Uma prévia mal configurada deve ser diagnosticável sem divulgar a causa ao visitante.
+      const port = String(await freePort());
+      const isolated = start(binOf("next", "next"),
+        ["start", "apps/web", "-p", port, "-H", "127.0.0.1"],
+        { ...env, PORT: port, IDENTITY_DATABASE_URL: "" });
+      const origin = "http://127.0.0.1:" + port;
+      await healthy(origin);
+      const failure = await fetch(origin + "/api/v1/health");
+      assert.equal(failure.status, 503);
+      assert.match(failure.headers.get("cache-control") || "", /no-store/);
+      const correlationId = failure.headers.get("x-request-id");
+      assert.match(correlationId || "", /^[a-f0-9-]{36}$/);
+      assert.deepEqual(await failure.json(), {
+        code: "INDISPONIVEL", message: "API temporariamente indisponível.", correlationId,
+      });
+      isolated.kill("SIGTERM");
+      await once(isolated, "exit");
       const spec = await (await fetch(env.API_URL + "openapi.json")).json();
       assert.ok(spec.paths["/frota/vehicles/{id}/tire-swaps"].post);
       const denied = await fetch(env.API_URL + "login", {
@@ -120,17 +149,30 @@ try {
         headers: { authorization: "Bearer " + env.CRON_SECRET },
       });
       assert.equal(run.status, 200);
+      assert.match(run.headers.get("x-request-id") || "", /^[a-f0-9-]{36}$/);
+      assert.match(run.headers.get("cache-control") || "", /no-store/);
       assert.ok((await run.json()).processed > 0);
+      const pulse = new pg.Client({ connectionString: env.DATABASE_ADMIN_URL });
+      await pulse.connect();
+      try {
+        const status = await pulse.query("select failures,last_success is not null as success from operation_pulse where id='cron'");
+        assert.deepEqual(status.rows,[{failures:0,success:true}]);
+      } finally {
+        await pulse.end();
+      }
     }
+    env.SYSWORK_WEB_AUDIT = mode === "audit" ? "1" : "0";
     await run(binOf("@playwright/test", "playwright"), ["test"]);
   } else
-    await run(binOf("tsx", "tsx"), [
+    await run("--import", ["tsx",
       "--test",
       "tests/domain.test.ts",
       "tests/connection.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
       "tests/mobile.test.ts",
+      "tests/mfa.test.ts",
+      "tests/passkeys.test.ts",
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);

@@ -1,0 +1,200 @@
+.sigLegend {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 10px 14px;
+  text-align: center;
+  line-height: 1.45;
+}
+.sigFlex,
+.sigTrend,
+.sigList a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sigFlex h2 {
+  margin: 0;
+  flex: auto;
+}
+.sigNote,
+.sigTrend {
+  background: var(--bg);
+  border-inline-start: 3px solid var(--primary);
+  padding: 12px 14px;
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sigNote p {
+  margin: 5px 0;
+  color: var(--text);
+}
+.sigCompare table {
+  table-layout: fixed;
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sigCompare :is(th, td) {
+  padding: 11px 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.sigCompare td {
+  text-align: left;
+}
+.sigCompare thead a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.sigBasis,
+.sigJourney {
+  margin-block: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sigJourney select {
+  max-width: 100%;
+}
+.sigJourney summary {
+  cursor: pointer;
+  color: var(--primary);
+  padding-block: 12px;
+  font-weight: 600;
+}
+.sigJourney ol {
+  padding-left: 12px;
+  max-height: 380px;
+  overflow: auto;
+}
+.sigJourney li {
+  border-left: 1px solid var(--line);
+  padding: 0 0 18px 18px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sigJourney li:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin: 6px 0 0 -23px;
+}
+.sigJourney time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sigTrend meter {
+  display: block;
+  width: 100%;
+}
+.sigList {
+  margin-block: 16px;
+}
+.sigList a {
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+  color: var(--text);
+}
+.sigList a:hover,
+.sigList a:focus-visible {
+  background: var(--soft);
+}
+.sigList b,
+.sigBasis a:not(.sigList a) {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.central .strip .sigLink {
+  display: inline-flex;
+  justify-content: flex-start;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 13px;
+  min-height: 28px;
+}
+.sigFlex button,
+.sigJourney summary,
+.sigLink {
+  touch-action: manipulation;
+}
+@media (max-width: 640px) {
+  .sigFlex button,
+  .central .strip .sigLink {
+    min-height: 44px;
+  }
+  .sigList a {
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+  }
+}
+
+.sigReason summary {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 550;
+  padding-block: 8px;
+  cursor: pointer;
+}
+.sigReason p {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.instrument .tireGroup.pinned .halo {
+  stroke-dasharray: 5 3;
+}
+
+.shell .panel.sigJourney {
+  padding: clamp(14px, 2vw, 24px);
+}
+.shell .sigList {
+  max-height: 26rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.shell .sigList a {
+  text-decoration: none;
+  display: grid;
+  grid-template-columns: minmax(76px, 1fr) 3fr 2fr;
+  font-variant-numeric: tabular-nums;
+}
+.shell .sigList a span:last-child {
+  text-align: right;
+}
+.sigBasis select {
+  max-width: 100%;
+}
+.sigLegend {
+  text-wrap: balance;
+}
+@media (max-width: 720px) {
+  .shell .sigList a {
+    grid-template-columns: 1fr;
+  }
+  .shell .sigList a span:last-child {
+    text-align: left;
+  }
+}
+.sigAction {display:block;width:fit-content;padding:10px 0 2px;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.sigCompare time {
+  display: block;
+  overflow-wrap: normal;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

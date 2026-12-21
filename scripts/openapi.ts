@@ -1,4 +1,5 @@
-import {staffLogin,control,setup,recovery} from "../packages/contracts/platform";
+import {passkeyRegistrationStart,passkeyRegistrationFinish,passkeyLoginStart,passkeyLoginFinish,passkeyRevoke} from "../apps/api/src/passkeys";
+import {demoRequest,staffLogin,control,setup,recovery} from "../packages/contracts/platform";
 import {notify,reversal} from "../packages/intelligence/contracts";
 import {supply} from "../packages/contracts/supplies";
 import {command} from "../packages/contracts/operations";
@@ -70,9 +71,13 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
     parameters.push({
       name,
       in: "query",
-      required: ["until", "sig"].includes(name) || (path.startsWith("/frota/intelligence") && ["from","to","report"].includes(name)),
+      required: ["until", "sig"].includes(name) || path === "/frota/tires/{id}/history" || (path.startsWith("/frota/intelligence") && ["from","to","report"].includes(name)),
       schema:
-        name === "days"
+        name === "before" ? {type:"string",format:"uuid"}
+          : path === "/frota/tires/{id}/history" ? {type:"string",enum:["movements","inspections"]}
+          : name === "releases" ? {type:"integer",minimum:0,maximum:100000}
+          : path === "/frota/tires" && name === "page" ? {type:"integer",minimum:1,maximum:100000}
+          : name === "days"
           ? { type: "integer", enum: [7, 30, 90] }
           : name === "until" || name === "cursor"
             ? { type: "integer" }
@@ -97,10 +102,11 @@ function endpoint(method: string, path: string, summary: string, o: Spec = {}) {
       description: "Membership esperada. Obrigatório para o cliente de sync.",
       schema: { type: "string", format: "uuid" },
     });
+  if(path==="/login")parameters.push({name:"X-Syswork-Native",in:"header",required:false,description:"Valor 1 solicita sessão Bearer em vez de cookie.",schema:{type:"string",enum:["1"]}});
   const entry: any = {
     summary,
     operationId: method + "_" + path.replace(/[^a-z0-9]+/gi, "_"),
-    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] }],
+    security: o.public ? [] : path.startsWith("/platform")?[{controlSession:[]}]:[{ session: [] },{ nativeSession: [] }],
     parameters,
     responses: {
       [method === "post" ? "201" : "200"]: {
@@ -148,16 +154,27 @@ endpoint("get", "/health", "Verificar conexão com PostgreSQL", {
   response: obj({ status: s }),
 });
 endpoint("get", "/openapi.json", "Ler contrato da API", { public: true });
-endpoint("post", "/login", "Abrir sessão de oito horas", {
+const sessionResult=obj({ok:flag,accessToken:z.string().regex(/^[0-9a-f]{64}$/).optional()});
+endpoint("post", "/login", "Abrir sessão web de 8h ou nativa de até 5h", {
   public: true,
   request: "Login",
-  response: ack,
+  response: sessionResult,
 });
+const passkeyOptions=obj({id,options:z.looseObject({})});
+endpoint("get","/identity/passkeys","Consultar chaves de acesso",{response:obj({configured:flag,credentials:z.array(obj({credential_id:s,label:s,created_at:s,last_used_at:s.nullable(),backed_up:flag}))})});
+endpoint("post","/identity/passkeys/register/options","Iniciar cadastro WebAuthn com senha e MFA",{request:passkeyRegistrationStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/register/verify","Verificar cadastro WebAuthn",{request:passkeyRegistrationFinish,response:ack});
+endpoint("post","/identity/passkeys/login/options","Iniciar autenticação WebAuthn após senha",{public:true,request:passkeyLoginStart,response:passkeyOptions});
+endpoint("post","/identity/passkeys/login/verify","Autenticar chave de acesso e emitir sessão web",{public:true,request:passkeyLoginFinish,response:sessionResult});
+endpoint("post","/identity/passkeys/revoke","Revogar chave de acesso e todas as sessões",{request:passkeyRevoke,response:ack});
+endpoint("get","/identity/mfa","Consultar configuração de segundo fator",{response:obj({enabled:flag,configured:flag})});
+endpoint("post","/identity/mfa/enroll","Iniciar cadastro de autenticador e emitir códigos de recuperação; expira em 10 min",{request:obj({password:z.string().min(1).max(100)}),response:obj({version:id,secret:s,recoveryCodes:z.array(s).length(8),expiresInSeconds:z.literal(600)})});
+endpoint("post","/identity/mfa/confirm","Confirmar autenticador e revogar sessões",{request:obj({version:id,code:z.string().regex(/^\d{6}$/)}),response:ack});
 endpoint("get", "/me", "Identidade, unidade e memberships ativas");
 endpoint("post", "/logout", "Encerrar sessão", { response: ack });
 endpoint("post", "/switch", "Trocar unidade e rotacionar sessão", {
   request: obj({ member: id }),
-  response: ack,
+  response: sessionResult,
 });
 endpoint("post", "/invitations", "Gerar convite de uso único por 24 horas", {
   request: "Invitation",
@@ -338,6 +355,12 @@ endpoint(
   "Pendências operacionais ativas sem duplicação por entidade",
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
+endpoint("get","/frota/adjustments","Correções e fechamento mensal de pneus da filial em demonstração",{response:z.looseObject({
+  enabled:z.boolean(),periods:z.array(z.object({period:s,open:z.boolean(),approved:int,adjustments:int,reversals:int,total:int})).optional()
+})});
+endpoint("post","/frota/adjustments/preview","Simular impacto na vida do pneu",{request:fr.adjustment,response:z.looseObject({})});
+endpoint("post","/frota/adjustments","Propor correção com prévia conferida",{request:fr.adjustmentSubmit,response:obj({id})});
+endpoint("post","/frota/adjustments/{id}/review","Decidir correção como segundo operador",{request:fr.adjustmentReview,response:obj({id})});
 const fleetKinds = { kind: [...fr.catalogKinds] };
 endpoint("post", "/frota/readings", "Sincronizar aferição ou hodômetro com o identificador original", {
   request: fr.reading, response: obj({ id, state: z.enum(["registrada","conflito"]) }),
@@ -349,6 +372,9 @@ endpoint("post", "/frota/conflicts/{id}/resolve", "Resolver leitura da filial co
 endpoint("get", "/frota/costs", "Custos da filial, situação e histórico de decisão (admin, gestor e financeiro)", { response: fleetRows });
 endpoint("post", "/frota/costs/{id}/decision", "Aprovar ou rejeitar custo do movimento (gestor ou financeiro)", {
   request: fr.costDecision, response: obj({ id, decision: z.enum(["aprovado","rejeitado"]) }),
+});
+endpoint("post", "/frota/costs/{id}/reversal", "Estornar decisão ativa de custo com motivo, preservando histórico e auditoria", {
+  request: fr.costReversal, response: obj({ id, movement: id }),
 });
 endpoint("get", "/frota/catalog", "Catálogo comum de marcas, modelos, medidas e recapadoras", {
   response: z.object({
@@ -367,9 +393,11 @@ const biQuery=["from","to","report","unit","vehicle","category","group","page"];
 endpoint("get","/frota/intelligence","Inteligência da frota por período e filial",{query:biQuery,response:z.looseObject({columns:z.array(s),rows:z.array(z.array(z.union([s,z.number(),z.null()]))),total:int})});
 endpoint("get","/frota/intelligence/{format}","Exportar PDF ou XLSX",{params:{format:["pdf","xlsx"]},query:biQuery,binary:"application/octet-stream"});
 endpoint("get","/frota/signals","Avisos pessoais",{query:["page","history"],response:z.looseObject({unread:int})});
+endpoint("post","/platform/demonstrations","Solicitar contato comercial",{public:true,request:demoRequest,response:z.object({received:z.literal(true)})});
+endpoint("get","/platform/demonstrations","Consultar solicitações comerciais",{query:["page"],response:z.looseObject({})});
 endpoint("post","/platform/login","Acesso da equipe interna",{public:true,request:staffLogin,response:z.looseObject({})});
-endpoint("get","/platform","Contratos e fila de moderação",{query:["page"],response:z.looseObject({})});
-endpoint("post","/platform","Comando administrativo auditado",{request:control,response:z.looseObject({})});
+endpoint("get","/platform","Contratos, catálogo, bloqueios ativos e liberações em páginas de 50 a partir de zero",{query:["page","releases"],response:z.looseObject({})});
+endpoint("post","/platform","Comando administrativo auditado, incluindo rascunho, aprovação, bloqueios e execução de retenção",{request:control,response:z.looseObject({})});
 endpoint("post","/platform/logout","Encerrar sessão interna",{response:z.looseObject({})});
 endpoint("get","/platform/invitations/{tenant}/{branch}","Convites iniciais",{response:z.array(z.looseObject({}))});
 endpoint("get","/activation","Implantação da filial",{response:z.looseObject({})});
@@ -387,6 +415,10 @@ endpoint("get","/frota/supplies/proof/{id}","Comprovante privado",{response:obj(
 endpoint("get","/frota/operations","Painel operacional autorizado por função e filial",{response:z.looseObject({today:s,orders:z.array(z.looseObject({id}))})});
 endpoint("post","/frota/operations","Comando idempotente de escala, inspeção ou manutenção",{request:command,response:z.looseObject({id})});
 endpoint("get","/frota/operations/photo/{id}","Evidência privada da inspeção",{response:obj({data:s})});
+endpoint("get", "/frota/cpk-basis", "Memória do CPK acumulado da filial, 20 pneus por página", {
+  query: ["page","group"], response: z.object({updated:s, matches:int, total:int, pending:int, eligible:int, unpaid:int, amount:int, distance:int, cpk:int.nullable(),
+    rows:z.array(z.object({id:s,fire_number:s,brand:s,model:s,size:s,life:int,cost:int,km:int,basis:z.enum(["incluido","parcial","distancia","evidencia"])}))})
+});
 endpoint("get", "/frota/summary", "Indicadores da filial conforme permissões do vínculo", { response: fr.summary });
 endpoint("get", "/frota/vehicles", "Listar veículos da frota própria", { response: fleetRows });
 endpoint("post", "/frota/vehicles", "Cadastrar veículo da frota própria", {
@@ -408,8 +440,8 @@ endpoint("post", "/frota/vehicles/{id}/tire-swaps", "Trocar dois pneus montados 
   response: fr.tireSwapResult,
 });
 endpoint("get", "/frota/tires", "Listar pneus com CPK", {
-  query: ["status", "q"],
-  response: fleetRows,
+  query: ["status", "q","risk","sort","direction","page"],
+  response: fleetRows.extend({total:int,page:int,pageSize:int}),
 });
 endpoint("post", "/frota/tires", "Cadastrar pneu e sua primeira vida", {
   request: fr.tireCreate,
@@ -419,9 +451,16 @@ endpoint("get", "/frota/tires/{id}", "Detalhe do pneu: vidas, movimentações e 
   response: z.object({
     tire: z.looseObject({ id }),
     lives: z.array(z.looseObject({ life: int })),
+    cpkHistory:z.array(z.looseObject({id,life:int,kind:s,at:s,actor:s,before:int.nullable(),after:int.nullable(),
+      km_before:int,km_after:int,cost_before:int,cost_after:int})).optional(),
     movements: z.array(z.looseObject({ id })),
     inspections: z.array(z.looseObject({ id })),
+    nextMovement: id.nullable(),
+    nextInspection: id.nullable(),
   }),
+});
+endpoint("get","/frota/tires/{id}/history","Histórico anterior ao evento informado, em ordem decrescente",{
+  query:["kind","before"],response:fleetRows.extend({next:id.nullable()}),
 });
 endpoint("post", "/frota/tires/{id}/movements", "Montar, rodiziar, retirar, recapar, consertar ou descartar", {
   request: fr.tireMovement,
@@ -434,7 +473,7 @@ endpoint("post", "/frota/tires/{id}/inspections", "Registrar aferição de sulco
 const doc = {
   openapi: "3.1.0",
   info: {
-    title: "Syswork · API da oficina",
+    title: "Syswork · API de oficina, frota e plataforma",
     version: "0.1.0",
     description:
       "BRL em centavos, quantidade em milésimos, datas ISO 8601. Erros de domínio 422, conflito 409, sessão 401, permissão 403, recurso fora do escopo 404 e taxa 429.",
@@ -443,6 +482,7 @@ const doc = {
   components: {
     securitySchemes: {
       controlSession:{type:"apiKey",in:"cookie",name:"sw_control"},
+      nativeSession: { type:"http",scheme:"bearer",bearerFormat:"opaque" },
       session: { type: "apiKey", in: "cookie", name: "sw_session" },
     },
     schemas: components,
