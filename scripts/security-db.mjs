@@ -178,10 +178,10 @@ try {
       where n.nspname=$2 and c.relkind in ('r','p','v','m')`,[rotator,schema]);
     for(const a of access)check(!a.other&&!a.owns,"mfa_rotator_table",a.tbl);
     for(const name of Object.keys(expected)){
-      const policies=await rows(`select policyname,cmd,qual,with_check,roles from pg_policies where schemaname=$1
+      const policies=await rows(`select policyname,cmd,qual,with_check,roles=array[$3::name] only_rotator from pg_policies where schemaname=$1
         and tablename=$2 and $3::name=any(roles)`,[schema,name,rotator]);
-      check(policies.length===2&&policies.some(p=>p.cmd==="SELECT")&&policies.some(p=>p.cmd==="UPDATE"&&
-        p.with_check?.includes("v2")&&p.with_check?.includes("vault")&&p.roles.length===1),"mfa_rotator_policy",name);
+      check(policies.length===2&&policies.every(p=>p.only_rotator)&&policies.some(p=>p.cmd==="SELECT")&&policies.some(p=>p.cmd==="UPDATE"&&
+        p.with_check?.includes("v2")&&p.with_check?.includes("vault")&&!/\bor\b/i.test(p.with_check)),"mfa_rotator_policy",name);
     }
   }
   const scoped=await rows(`select tablename name,permissive,roles=array['syswork_operation']::name[] only_operation,qual,with_check from pg_policies where schemaname=$1 and policyname='service_session_scope'`,[schema]);

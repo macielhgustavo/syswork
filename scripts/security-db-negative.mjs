@@ -48,6 +48,7 @@ try {
     ["grant update(last_step) on account_mfa to syswork_mfa_rotator","revoke update(last_step) on account_mfa from syswork_mfa_rotator","mfa_rotator_column"],
     ["grant delete on account_mfa to syswork_mfa_rotator","revoke delete on account_mfa from syswork_mfa_rotator","mfa_rotator_table"],
     ["grant execute on function web_mfa_record(uuid,text) to syswork_mfa_rotator","revoke execute on function web_mfa_record(uuid,text) from syswork_mfa_rotator","unsafe_mfa_rotator"],
+    ["alter policy mfa_rotation_write on account_mfa with check(true)", "alter policy mfa_rotation_write on account_mfa with check(secret_box ~ '^v2\\.vault:v[1-9][0-9]{0,8}:[A-Za-z0-9+/]{80}$')","mfa_rotator_policy"],
   ];
   for(const [weaken,restore,expected] of scenarios) {
     await db.query(weaken);
