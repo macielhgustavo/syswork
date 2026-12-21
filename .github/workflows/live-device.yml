@@ -1,0 +1,76 @@
+name: Instalação Live em Android 14
+on:
+  push:
+    branches: [integration/live]
+    paths: [".github/workflows/live-device.yml", "scripts/live-device.py"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Escolher compilação aprovada da mesma origem e fontes
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=integration/live&event=push&status=success&per_page=60" --jq '.workflow_runs[] | select(.path==".github/workflows/live-android.yml" and .head_repository.full_name==.repository.full_name) | [.id,.head_sha] | @tsv' > /tmp/releases
+          while read -r run sha; do
+            git merge-base --is-ancestor "$sha" HEAD || continue
+            git diff --quiet "$sha" HEAD -- apps/mobile packages/domain packages/contracts package.json package-lock.json .github/workflows/live-android.yml || continue
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            exit 0
+          done < /tmp/releases
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.apk.outputs.run }}
+          name: syswork-live-https
+          path: external
+      - name: Conferir revisão e iniciar aplicativo sem conta ou segredo
+        env:
+          REV: ${{ steps.apk.outputs.sha }}
+        run: |
+          (cd external && test "$(cat commit.txt)" = "$REV" && sha256sum -c SHA256SUMS)
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$image" "emulator" >/dev/null
+          echo no | avdmanager create avd -n campo -k "$image" -d pixel_5
+          if [ ! -f "$ANDROID_AVD_HOME/campo.ini" ]; then
+            file=$(find "$HOME" "$RUNNER_TEMP" -name campo.ini -print -quit)
+            test -n "$file"
+            export ANDROID_AVD_HOME="$(dirname "$file")"
+          fi
+          config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/campo.ini")/config.ini
+          sed -i '/^hw.keyboard *[=]/d' "$config"
+          echo "hw.keyboard=yes" >>"$config"
+          emulator -list-avds | grep -x campo
+          adb start-server
+          emulator -accel-check
+          emulator -avd campo -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back emulated -camera-front none -memory 2048 -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          for i in {1..100}; do
+            kill -0 "$emu" || { tail -30 /tmp/emulator.log; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell wm density 350
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          adb shell settings put secure autofill_service null
+          adb shell settings put global animator_duration_scale 0
+          adb install external/Syswork-Live.apk
+          adb shell am start -W -n br.com.syswork.live/.MainActivity
+          python3 scripts/live-device.py
