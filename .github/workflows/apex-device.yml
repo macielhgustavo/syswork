@@ -1,0 +1,145 @@
+name: Android · jornada e atualização
+on:
+  push:
+    branches: [integration/mobile-apex]
+    paths: ['apps/mobile/**', 'scripts/apex*.py', '.github/workflows/apex-device.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  jornada:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [live, galeria, continuidade]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Localizar APK da mesma árvore Android
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          name=bancada
+          if [[ "$SUITE" == live ]]; then name=syswork-apex-https; fi
+          for attempt in {1..65}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=integration/mobile-apex&event=push&per_page=60" --jq '.workflow_runs[] | select(.path==".github/workflows/apex.yml" and .head_repository.full_name==.repository.full_name) | [.id,.head_sha] | @tsv' > /tmp/builds
+            while read -r run sha; do
+              git merge-base --is-ancestor "$sha" HEAD || continue
+              git diff --quiet "$sha" HEAD -- apps/mobile packages package.json package-lock.json tsconfig.json .github/workflows/apex.yml || continue
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired==false) | .name' | grep -Fx "$name"; then
+                echo "run=$run" >> "$GITHUB_OUTPUT"
+                echo "name=$name" >> "$GITHUB_OUTPUT"
+                echo "sha=$sha" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done < /tmp/builds
+            sleep 20
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.name }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.build.outputs.run }}
+          path: atual
+      - uses: actions/download-artifact@v4
+        if: matrix.suite != 'galeria'
+        with:
+          name: ${{ matrix.suite == 'live' && 'syswork-live-https' || 'bancada' }}
+          path: anterior
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.suite == 'live' && '50728505664' || '50732993148' }}
+      - name: Inicializar Android e PostgreSQL descartáveis
+        run: |
+          set -eu
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$image" "emulator" >/dev/null
+          echo no | avdmanager create avd -n campo -k "$image" -d pixel_5
+          if [ ! -f "$ANDROID_AVD_HOME/campo.ini" ]; then
+            file=$(find "$HOME" "$RUNNER_TEMP" -name campo.ini -print -quit)
+            test -n "$file"
+            export ANDROID_AVD_HOME="$(dirname "$file")"
+          fi
+          config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/campo.ini")/config.ini
+          sed -i '/^hw.keyboard *[=]/d' "$config"
+          echo "hw.keyboard=yes" >>"$config"
+          emulator -list-avds | grep -x campo
+          adb start-server
+          emulator -accel-check
+          emulator -avd campo -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back emulated -camera-front none -memory 2048 -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          if [[ "$SUITE" != live ]]; then
+            npm ci
+            npm run env:init
+            docker compose up -d --wait
+            npm run db:generate && npm run db:migrate && npm run db:seed
+            node --env-file=.env --import tsx apps/api/src/main.ts >/tmp/api.log 2>&1 &
+          fi
+          for i in {1..100}; do
+            kill -0 "$emu" || { tail -60 /tmp/emulator.log; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 /tmp/emulator.log; exit 1; }
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell wm density 380
+          adb shell input keyevent 82
+          adb shell settings put secure autofill_service null
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell settings put global animator_duration_scale 1
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+          mkdir -p captures
+          echo "${{ steps.build.outputs.sha }}" >captures/commit.txt
+          if [[ "$SUITE" == live ]]; then
+            for dir in anterior atual; do
+              (cd "$dir" && sha256sum -c SHA256SUMS)
+              sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+              "$sdk" verify --print-certs "$dir/Syswork-Live.apk" > "captures/$dir.txt"
+              "$(dirname "$sdk")/aapt" dump badging "$dir/Syswork-Live.apk" | head -1 >>"captures/$dir.txt"
+            done
+            diff <(grep 'certificate SHA-256' captures/anterior.txt) <(grep 'certificate SHA-256' captures/atual.txt)
+            cmp atual/commit.txt captures/commit.txt
+            adb install anterior/Syswork-Live.apk
+            adb shell am start -W -n br.com.syswork.live/.MainActivity | tee captures/antes.txt
+            sleep 7
+            adb exec-out screencap -p > captures/antes.png
+            adb install -r atual/Syswork-Live.apk
+            adb shell am start -W -n br.com.syswork.live/.MainActivity | tee captures/depois.txt
+            cd captures
+            python3 ../scripts/live-device.py
+            adb shell wm size 720x1520
+            adb shell wm density 320
+            adb shell settings put system font_scale 1.3
+            sleep 5
+            adb exec-out screencap -p > compacta.png
+          else
+            adb reverse tcp:3000 tcp:3101
+            file=atual/app-release.apk
+            if [[ "$SUITE" == continuidade ]]; then file=anterior/app-release.apk; fi
+            adb install "$file"
+            adb shell am start -W -n br.com.syswork.homolog/.MainActivity | tee captures/start.txt
+            python3 -u scripts/apex.py "$SUITE"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.suite }}
+          path: captures/
+          if-no-files-found: error

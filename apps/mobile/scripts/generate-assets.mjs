@@ -26,8 +26,14 @@ const mark = await sharp(src)
   .png()
   .toBuffer();
 await mkdir(path.join(root, "assets"), { recursive: true });
+// Preserve a matriz de pontos oficial em uma única tinta de alto contraste.
+const { data, info } = await sharp(mark).extractChannel("green").linear(2.8, -15).raw().toBuffer({resolveWithObject:true});
+const glyph = await sharp({create:{width:info.width,height:info.height,channels:3,background:"#ffffff"}})
+  .joinChannel(data,{raw:{width:info.width,height:info.height,channels:1}}).png().toBuffer();
+await sharp(glyph).trim().resize({height:240}).toFile(path.join(root,"assets/mark.png"));
+await sharp(path.resolve(root,"../web/public/site/cabine.webp")).resize(1080).jpeg({quality:85}).toFile(path.join(root,"assets/cabine.jpg"));
 for (const name of ["icon", "adaptive-icon", "splash"]) {
-  const image = await sharp(mark)
+  const image = await sharp(glyph)
     .resize({ height: name === "icon" ? 750 : 595 })
     .png()
     .toBuffer();
@@ -39,8 +45,8 @@ for (const name of ["icon", "adaptive-icon", "splash"]) {
       background: "#0B1C31",
     },
   })
-    // Mesma composição da marca usada em finish.css no web.
-    .composite([{ input: image, gravity: "centre", blend: "screen" }])
+
+    .composite([{ input: image, gravity: "centre" }])
     .png()
     .toBuffer();
   await writeFile(path.join(root, "assets", name + ".png"), png);

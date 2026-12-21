@@ -6,7 +6,13 @@ export type Step = {
   baseVersion: number;
   code: string;
 };
-export type Round = { plate: string; index: number; steps: Step[] };
+// Resumo transitório para conferência. O envio continua exclusivamente na fila.
+export type Round = {
+  plate: string;
+  index: number;
+  steps: Step[];
+  saved?: string[];
+};
 
 // Preserve a ordem do mapa e nunca infira uma versão para dados antigos do cache.
 export function roundSteps(

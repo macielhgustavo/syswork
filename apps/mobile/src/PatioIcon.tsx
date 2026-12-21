@@ -2,6 +2,19 @@ import React from "react";
 import Svg, { Path } from "react-native-svg";
 
 const paths = {
+  search: "M18 10a7.5 7.5 0 1 0-15 0 7.5 7.5 0 0 0 15 0Zm-2 5 5 6",
+  qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 4h3m4 0v-1",
+  chevron: "M9 5l7 7-7 7",
+  plus: "M4 12h16M12 4v16",
+  minus: "M4 12h16",
+  close: "M5 5l14 14M19 5 5 19",
+  expand: "M3 10V3h7m4 0h7v7m0 4v7h-7m-4 0H3v-7",
+  check: "M4 12l5 5L20 6",
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0",
+  hide: "M3 3l18 18M6 6q-2 2-4 6 6 9 14 6M10 5q7-1 12 7l-3 4M10 10a3 3 0 0 0 4 4",
+  gauge: "M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6M5 11l2 1M12 5v2",
+  alert: "M12 3 2 21h20L12 3ZM12 10v4m0 3v.5",
+
   moon: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z",
   sun: "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5",
   home: "M3 12l9-8 9 8M5.5 10v10h13V10M10 20v-6h4v6",
@@ -15,14 +28,30 @@ const paths = {
 
 export type PatioGlyph = keyof typeof paths;
 
-export function PatioIcon({ name, color, size = 22 }: {
+export function PatioIcon({
+  name,
+  color,
+  size = 22,
+}: {
   name: PatioGlyph;
   color: string;
   size?: number;
 }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false}>
-      <Path d={paths[name]} stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      accessible={false}
+    >
+      <Path
+        d={paths[name]}
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }

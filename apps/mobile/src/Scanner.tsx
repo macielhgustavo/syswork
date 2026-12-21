@@ -1,3 +1,4 @@
+import { Motion } from "./craft";
 import { StatusBar } from "expo-status-bar";
 import React, { useRef, useState } from "react";
 import { Modal, View } from "react-native";
@@ -12,6 +13,7 @@ export function Scanner({
 }: {
   open: (id: string, fire: string) => void;
 }) {
+  const motion = React.useContext(Motion);
   const { colors, dark } = useTheme();
   const [permission, ask] = useCameraPermissions();
   const [show, set] = useState(false),
@@ -62,6 +64,8 @@ export function Scanner({
     <>
       <Button
         label="Ler QR do pneu"
+        variant="ghost"
+        icon="qr"
         onPress={async () => {
           try {
             if (permission?.granted || (await ask()).granted) start();
@@ -72,7 +76,11 @@ export function Scanner({
         }}
       />
       {!show && !!error && <Muted>{error}</Muted>}
-      <Modal visible={show} animationType="slide" onRequestClose={close}>
+      <Modal
+        visible={show}
+        animationType={motion ? "slide" : "none"}
+        onRequestClose={close}
+      >
         <SafeAreaView
           style={{ backgroundColor: colors.bg, flex: 1, padding: 20, gap: 18 }}
         >

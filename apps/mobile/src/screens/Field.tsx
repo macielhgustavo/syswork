@@ -1,5 +1,8 @@
+import { useFocusEffect } from "@react-navigation/native";
+import { LinkRow, Kicker } from "../craft";
 import React, { useRef, useState } from "react";
 import {
+  BackHandler,
   Alert,
   ScrollView,
   RefreshControl,
@@ -117,7 +120,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
       await syncNow();
       Alert.alert(
         "Inspeção salva no aparelho",
-        "Confira a aba Sincronizar para verificar pendências.",
+        "Confira em Envios para verificar pendências.",
       );
       done();
     } catch {
@@ -132,6 +135,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
   }
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
         padding: 18,
         gap: 16,
@@ -152,7 +156,7 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
             {i + 1}. {q.label}
           </Text>
           {q.type === "sim" ? (
-            <View style={{ flexDirection: "row", gap: 12 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {[true, false].map((value) => (
                 <Chip
                   key={String(value)}
@@ -180,7 +184,13 @@ function Capture({ s, t, done }: { s: Shift; t: Template; done: () => void }) {
         onChangeText={setIssue}
       />
       {!!issue.trim() && (
-        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 6,
+          }}
+        >
           {(["baixa", "media", "critica"] as const).map((level, i) => (
             <Chip
               key={level}
@@ -289,7 +299,7 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
     void refreshQueue()
       .then(() => syncNow())
       .catch(() => Alert.alert("Registro salvo. Sincronize quando possível."));
-    Alert.alert("Abastecimento na fila", "Confira a aba Sincronizar.");
+    Alert.alert("Abastecimento na fila", "Confira em Envios.");
     done();
   }
   return (
@@ -358,15 +368,30 @@ function FuelCapture({ s, done }: { s: Shift; done: () => void }) {
     </ScrollView>
   );
 }
-export function FieldScreen() {
+export function FieldScreen({
+  navigation,
+}: {
+  navigation: { navigate: (screen: string) => void };
+}) {
   const { colors } = useTheme();
   const [trip, setTrip] = useState<Shift>();
 
-  const { me, queue } = useAuth();
+  const { me, queue, queueError } = useAuth();
   const [selected, select] = useState<{ s: Shift; t: Template }>();
   const { data, error, loading, reload } = useLoad(api.operations, [
     queue.length,
   ]);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!trip && !selected) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        setTrip(undefined);
+        select(undefined);
+        return true;
+      });
+      return () => sub.remove();
+    }, [trip, selected]),
+  );
   if (trip) return <FuelCapture s={trip} done={() => setTrip(undefined)} />;
   if (selected)
     return (
@@ -401,10 +426,32 @@ export function FieldScreen() {
         <RefreshControl refreshing={loading} onRefresh={() => void reload()} />
       }
     >
-      <View style={{gap: 6}}>
-        <Text style={{fontFamily: font.bold, color: colors.emeraldDark, fontSize: 13}}>{me?.unit} · {me?.name}</Text>
-        <Title>{data && !error ? tasks.length === 1 ? "1 inspeção pendente" : tasks.length + " inspeções pendentes" : "Operação em campo"}</Title>
-        <Muted>{queue.length} na fila de envio</Muted>
+      <View style={{ gap: 6 }}>
+        <Text
+          style={{
+            fontFamily: font.bold,
+            color: colors.emeraldDark,
+            fontSize: 13,
+          }}
+        >
+          {me?.unit} · {me?.name}
+        </Text>
+        <Title>
+          {data && !error
+            ? tasks.length === 1
+              ? "1 inspeção pendente"
+              : tasks.length + " inspeções pendentes"
+            : "Operação em campo"}
+        </Title>
+        <LinkRow
+          title={
+            queueError
+              ? "Fila indisponível"
+              : queue.length + " na fila de envio"
+          }
+          icon="sync"
+          onPress={() => navigation.navigate("Sincronizar")}
+        />
       </View>
       {error && <ErrorBox message={error} onRetry={() => void reload()} />}
       {data && (
@@ -423,18 +470,22 @@ export function FieldScreen() {
               Nenhuma escala. Solicite o vínculo ao gestor da filial.
             </Muted>
           )}
-          <Title>Inspeções pendentes</Title>
+          <Kicker>Inspeções pendentes</Kicker>
           {!tasks.length && (
             <Muted>Nenhum modelo pendente nesta consulta.</Muted>
           )}
           {tasks.map(({ s, t }) => (
-            <Card key={s.id + t.id}>
+            <View key={s.id + t.id}>
               <Muted>
                 {s.plate} · {t.phase === "pre" ? "Pré-viagem" : "Pós-viagem"} ·
                 v{t.version}
               </Muted>
-              <Button label={t.name} onPress={() => select({ s, t })} />
-            </Card>
+              <LinkRow
+                title={t.name}
+                icon="inspection"
+                onPress={() => select({ s, t })}
+              />
+            </View>
           ))}
           <Title>Ocorrências</Title>
           {data.offline ? (

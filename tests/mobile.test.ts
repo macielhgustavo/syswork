@@ -296,8 +296,12 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
  });
  stub("@react-navigation/native",{DefaultTheme:{colors:{}},DarkTheme:{colors:{}}});
  for(const name of ["expo-status-bar","react-native","react-native-safe-area-context","../apps/mobile/src/components",...["Field","Home","Login","Settings","Sync","Tires","Vehicles"].map(x=>"../apps/mobile/src/screens/"+x)])stub(name,{});
+ stub("react-native",{useWindowDimensions:()=>({width:390,fontScale:1})});
+ stub("react-native-safe-area-context",{useSafeAreaInsets:()=>({bottom:28})});
+ stub("../apps/mobile/src/craft",{Motion:{Provider:"motion"},useMotionPreference:()=>true});
+ stub("react",{...React,useContext:()=>true});
  const app=require("../apps/mobile/App").default;
- const root=app().props.children.props.children[1].props.children.type;
+ const root=app().props.children.props.children[1].props.children.props.children.type;
  const names=(elements:unknown):string[]=>React.Children.toArray(elements).flatMap((child:any)=>{
    assert.ok(React.isValidElement(child));
    if(child.type===React.Fragment)return names(child.props.children);
@@ -306,16 +310,26 @@ test("Navegação nativa: telas permitidas, aba inicial válida e ausência de t
  });
  for(const [profile,expected] of Object.entries({
    motorista:["Campo","Sincronizar","Ajustes"],
-   gestor_frota:["Inicio","Veiculos","Pneus","Campo","Sincronizar","Ajustes"],
-   borracheiro:["Inicio","Veiculos","Pneus","Sincronizar","Ajustes"],
+   gestor_frota:["Inicio","Veiculos","Pneus","Campo","Ajustes"],
+   borracheiro:["Inicio","Veiculos","Pneus","Ajustes"],
    financeiro:["Inicio","Veiculos","Pneus","Ajustes"]
  })){
    role=profile;
    palette.dark = true;
-   const nightProps=root().props.children.props;
+   const tabProps=()=>{
+     const stack=root().props.children.props;
+     const routes=names(stack.children);
+     const collect=profile==="gestor_frota"||profile==="borracheiro";
+     assert.equal(routes.includes("Sincronizar"),collect);
+     assert.equal(routes.includes("Inspection"),collect);
+     for(const detail of ["TireDetail","VehicleDetail"])assert.equal(routes.includes(detail), profile!=="motorista");
+     assert.equal(routes[0],"Patio");
+     return stack.children[0].props.component().props;
+   };
+   const nightProps=tabProps();
    assert.deepEqual(names(nightProps.children),expected);
    palette.dark = false;
-   const props=root().props.children.props;
+   const props=tabProps();
    assert.deepEqual(names(props.children),expected);
    assert.equal(props.initialRouteName,profile==="motorista"?"Campo":"Inicio");
  }
@@ -440,4 +454,41 @@ test("ronda mantém versão e ordem sem repetir pendências, estepes ou posiçõ
     {...slot("2D"),code:"2E"},{code:"3D"},slot("3E")],
     [{target:"1E",kind:"afericao"},{target:"3E",kind:"km"}]);
   assert.deepEqual(steps.map(x=>[x.code,x.baseVersion]),[["1D",3],["3E",3]]);
+});
+
+import { measureErrors, parseGroove } from "../apps/mobile/src/measurement";
+import { inspection } from "../packages/domain/frota";
+
+test("ronda: vírgula decimal, limite legal e extremos sem arredondar entrada inválida", () => {
+  assert.equal(parseGroove("1,6"),16);
+  assert.equal(parseGroove("1.5"),15);
+  assert.equal(parseGroove("0"),0);
+  assert.equal(parseGroove("30,0"),300);
+  for(const v of [" ",".5","1,55","16,","-1","30.1","1e1","12 mm"]) assert.equal(parseGroove(v),null);
+  assert.equal(inspection([16,16,20],0).belowLegal,false);
+  assert.equal(inspection([16,15,20],200).belowLegal,true);
+  const valid={ext:"1,6",center:"1.5",int:"30",pressure:"0",odometer:""};
+  assert.deepEqual(measureErrors(valid),{});
+  assert.deepEqual(Object.keys(measureErrors({...valid,ext:"",pressure:"200.1",odometer:"-1"})),["ext","pressure","odometer"]);
+});
+test("recibo em tela: distingue as mutações da mesma placa e não confirma resposta inválida", async () => {
+  const {store}=fixture();
+  const receipts:string[][]=[];
+  const q=createOutbox(store,randomUUID,async(_,item)=>item.km===1?ack():item.km===2?{id:randomUUID(),state:"conflito"}:{id:"?",state:"registrada"},
+    (...args)=>receipts.push(args));
+  for(const value of [1,2,3])await q.enqueue("a",{...km,km:value});
+  const [a,b,c]=await q.loadQueue("a");
+  const result=await q.flushQueue("a");
+  assert.deepEqual(receipts,[["a",a.mutationId,"registrada"],["a",b.mutationId,"conflito"]]);
+  assert.equal(result.remaining[0].mutationId,c.mutationId);
+});
+test("recibo em tela: uma falha ao gravar a baixa não emite confirmação",async()=>{
+  const {store}=fixture();
+  let received=false;
+  const q=createOutbox(store,randomUUID,ack,()=>{received=true});
+  await q.enqueue("a",km);
+  store.setItem=async()=>{throw Error("quota")};
+  await assert.rejects(q.flushQueue("a"),/quota/);
+  assert.equal(received,false);
+  assert.equal((await q.loadQueue("a")).length,1);
 });
