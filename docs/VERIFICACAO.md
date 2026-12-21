@@ -1,5 +1,9 @@
 # Registro de verificação
 
+## Fechamento mensal de pneus · 20/12/2026
+
+`feat/p1-web-operacao`, código `b9729c4`, dados sintéticos. Migration 032 local `032_fechamento_filial.sql`. Lint, build, TypeScript e contrato (93 operações) aprovados; 39/39 unitários, 114/114 na suíte de integração e 24/24 no navegador com API separada. Inclui diferença positiva e negativa sem alteração do mês original, isolamento, replay, histórico do CPK e concorrência entre leitura e rodízio. Auditoria de dependências de produção sem vulnerabilidades reportadas. Ensaio de restauração e conferência: 1.367 ms, 80 tabelas, 32 migrations, compensação entre meses conciliada.
+
 ## Operação P1 web · 20/12/2026
 
 `feat/p1-web-operacao` até `87919c1`, sobre a composição `65d025c`. Validação local com dados sintéticos e PostgreSQL 17, usando o adaptador de PDF descrito abaixo.

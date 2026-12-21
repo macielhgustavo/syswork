@@ -4,7 +4,7 @@ Base `feat/retencao-lgpd` (`788ef81`, PR 17) e alterações web e de servidor se
 
 | Frente | Evidência técnica | Condição de aceite restante |
 |---|---|---|
-| Hodômetro e compensação | Migration 027 e [ADR 012](../adr/012-correcao-web.md) | Aprovar fechamento e reconciliação histórica com financeiro |
+| Hodômetro e compensação | Migrations 027 e 032: fechamento mensal automático, diferença no mês aberto e [histórico de CPK](../adr/012-correcao-web.md) | Homologar conciliação por filial com o financeiro |
 | Identidade | 028–030: conexões de negócio e identidade distintas, revogação transacional e validação de privilégios na inicialização | Revisão independente e provisionamento de ambos os papéis no ambiente isolado |
 | Operação | 031: [painel interno e procedimento](../runbooks/operacao-web.md) para worker, cron, filas e retenção | Validar alertas externos, escalonamento e plantão |
 | LGPD | Minuta v1, bloqueios, simulação e evidências. Falha SQL retornada pelo motor causa erro no worker/cron. Prazo de consulta de 20 s; cancelamento externo pode reverter a evidência | Revisão jurídica, responsáveis e política aprovada; provar alarmes, retenção de logs externos e reaplicação de restrições após restore |

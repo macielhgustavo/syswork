@@ -1,19 +1,19 @@
 # Aceites P1 web · pendentes
 
-Referência técnica: `feat/p1-web-operacao`, código `87919c1`, migrations 001–031. [Evidências locais](../VERIFICACAO.md). O parecer deve identificar a versão efetivamente examinada. Guardar assinaturas e documentos em repositório restrito; registrar aqui apenas referências sem dados pessoais.
+Referência técnica: `feat/p1-web-operacao`, migrations 001–032. [Evidências locais](../VERIFICACAO.md). O parecer deve identificar a versão efetivamente examinada. Guardar assinaturas e documentos em repositório restrito; registrar aqui apenas referências sem dados pessoais.
 
 | Decisão | Responsável pela decisão | Resultado | Data / versão / referência |
 |---|---|---|---|
-| F — fechamento e correções | Financeiro e contabilidade da transportadora | Pendente | — |
+| F — fechamento e correções | Financeiro e contabilidade da transportadora | Regra escolhida para demonstração; aceite operacional pendente | [ADR 012](../adr/012-correcao-web.md) |
 | J — retenção e privacidade | Jurídico e responsável pelo tratamento | Pendente | — |
 | S — controles de segurança | Revisor independente da implementação | Pendente | — |
 
 ## F · Qual regra deve valer fora da demonstração?
 
-1. Definir calendário, fuso, instante de corte e tratamento de leituras offline recebidas após o fechamento. A [demo](../adr/012-correcao-web.md) aceita apenas o mês corrente da filial e vidas abertas. Não existe calendário contábil homologado.
+1. Homologar a virada automática do mês no fuso da filial e definir tratamento de leituras offline recebidas após o fechamento.
 2. Confirmar a preservação da origem e conferência por pessoa distinta: gestor para km, financeiro para valores. Definir substituto quando não houver conferente e se haverá mais de uma compensação por decisão. Hoje o envio sem conferente é bloqueado.
-3. Para erro de período fechado, decidir entre manter bloqueio, lançar diferença em período aberto ou reabrir mediante autorização. Definir quem autoriza, como versionar relatórios e quando recalcular segmentos e rateios. Manter o bloqueio até implementação e novo aceite.
-4. Conciliar a data de competência: hoje vale a decisão original, e a conferência tem data própria. Confirmar com o jurídico o marco de guarda de documentos e correções.
+3. Para erro financeiro de mês fechado, validar o bloqueio do estorno e a compensação no mês aberto, sem reabrir o período nem recalcular segmentos encerrados.
+4. Conciliar o valor original no mês da aprovação e a diferença no mês da conferência. Confirmar com o jurídico o marco de guarda de documentos, correções e histórico de CPK.
 
 **Ensaio sintético:** conferir conserto de R$ 200 para R$ 240, diferença de R$ 40 e CPK de R$ 0,1500 para R$ 0,1550/km no cenário do navegador. Estornar a decisão: o custo volta à pendência e a compensação deixa de valer. Nova aprovação deve usar o valor original. Em km, conferir que marca intermediária não altera o hodômetro atual e que o mês anterior é recusado. Anexar conciliação e divergências.
 
