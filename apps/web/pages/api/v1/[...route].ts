@@ -29,6 +29,7 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
     "content-type",
     "x-syswork-request",
     "x-syswork-member",
+    "x-syswork-approval",
   ]) {
     const value = req.headers[key];
     if (typeof value === "string") headers[key] = value;

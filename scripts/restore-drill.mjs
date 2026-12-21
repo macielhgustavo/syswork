@@ -70,6 +70,7 @@ async function fingerprint(db) {
     "receipts",
     "outbox",
     "audit",
+    "audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants",
     "tire_brands",
     "tire_models",
     "tire_sizes",
@@ -92,7 +93,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
+      table === "audit_heads" ? "tenant,branch" : table === "audit_seals" ? "tenant,branch,seq" : table === "security_recovery_grants" ? "actor" : table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"
@@ -335,6 +336,20 @@ try {
       [credential,mfaActor,randomBytes(64)]);
     await source.query("insert into passkey_challenges(id,actor,purpose,challenge,origin,rp_id,label,password_version,expires_at) values(gen_random_uuid(),$1,'login',$2,'https://restore.example.invalid','restore.example.invalid','login',$3,now()-interval '1 minute')",
       [mfaActor,randomBytes(32).toString("base64url"),createHash("sha256").update("disabled").digest("hex")]);
+    // Expired synthetic approval, grant and signal must survive dump/restore,
+    // without granting access: all identities are fictitious, target disabled.
+    const approval=randomUUID(),requester=randomUUID(),reviewer=randomUUID();
+    await source.query(`insert into security_approvals(id,tenant,branch,action,resource,payload,snapshot,
+      requested_by,requested_member,request_token,expires_at,reviewed_by,reviewed_member,reviewed_at,approved,consumed_at)
+      values($1,$2,$3,'mfa.recover',$4,'{}','{}',$5,$6,$7,now()-interval '1 minute',$8,$9,
+      now()-interval '3 minutes',true,now()-interval '2 minutes')`,
+      [approval,o.tenant,o.branch,randomUUID(),requester,randomUUID(),randomBytes(32).toString("hex"),reviewer,randomUUID()]);
+    await source.query(`insert into security_recovery_grants(actor,approval,digest,password_version,old_factor,expires_at)
+      values($1,$2,$3,$4,$5,now()-interval '1 minute')`,
+      [mfaActor,approval,randomBytes(32).toString("hex"),createHash("sha256").update("disabled").digest("hex"),mfaVersion]);
+    await source.query("insert into security_signals(tenant,branch,actor,kind) values($1,$2,$3,'recovery.issued')",[o.tenant,o.branch,requester]);
+    const seals=await source.query("select * from security_audit_verify()");
+    if(!seals.rowCount||seals.rows.some(r=>Number(r.issues)!==0))throw Error("Selos inválidos antes do dump.");
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -354,6 +369,8 @@ try {
     const actual = await fingerprint(restored);
     if (JSON.stringify(original) !== JSON.stringify(actual))
       throw Error("Reconciliação divergente.");
+    const seals=await restored.query("select * from security_audit_verify()");
+    if(!seals.rowCount||seals.rows.some(r=>Number(r.issues)!==0))throw Error("Selos inválidos após restauração.");
     const factor=(await restored.query("select version,secret_box,last_step,recovery_digests from account_mfa where actor=$1",[mfaActor])).rows[0];
     if(!factor||factor.version!==mfaVersion||Number(factor.last_step)!==mfaStep||
        factor.recovery_digests.length!==7||factor.recovery_digests.includes(mfaCodes[0]))
@@ -416,6 +433,7 @@ try {
           result: "restaurado",
           mfaEnvelopeAndReplayStateVerified: true,
           passkeyCounterAndChallengeVerified: true,
+          auditChainVerified:true,
           legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(

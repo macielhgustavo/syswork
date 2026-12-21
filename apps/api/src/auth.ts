@@ -1,4 +1,5 @@
 import { disposableLogin } from "./local-demo";
+import { requireCriticalApproval } from "./critical-controls";
 import openapi from "../../../docs/openapi.json";
 import { Controller, Get, Post, Body, Req, Res, Param } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -33,7 +34,7 @@ export async function openAccountSession(db:Db,req:Request,res:Response,actor:st
         )
       ).rows[0];
       requireThat(member, 403, "Nenhuma unidade disponível.");
-      await db.query("delete from sessions where token=$1", [sessionHash(req)]);
+      await db.query("select security_session_end($1)", [sessionHash(req)]);
       await setScope(db, member);
       await db.query(
         "insert into audit(actor,action,resource,correlation,detail) values($1,'sessao.aberta',$2,$3,$4)",
@@ -156,7 +157,7 @@ export class Auth {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await pool.query("delete from sessions where token=$1", [sessionHash(req)]);
+    await pool.query("select security_session_end($1)", [sessionHash(req)]);
     if(!nativeToken(req)) clearCookie(res);
     return { ok: true };
   }
@@ -186,6 +187,7 @@ export class Auth {
         422,
         "Perfil indisponível para este tipo de empresa.",
       );
+      await requireCriticalApproval(req,db,a,"team.invite",a.branch,v);
       const token = randomBytes(32).toString("hex");
       await db.query(
         "insert into invitations(email,role,token_hash,expires_at) values($1,$2,$3,now()+interval '24 hours')",
@@ -261,12 +263,13 @@ export class Auth {
         422,
         "Use outra conta administradora para revogar seu acesso.",
       );
+      await requireCriticalApproval(req,db,a,"team.revoke",id.toLowerCase(),{});
       const m = await db.query(
         "update memberships set active=false where tenant=$1 and branch=$2 and id=$3 returning id",
         [a.tenant, a.branch, id],
       );
       requireThat(m.rowCount, 404, "Pessoa não encontrada.");
-      await db.query("delete from sessions where member=$1", [id]);
+      requireThat((await db.query("select security_session_revoke_member($1,$2) ok",[sessionHash(req),id])).rows[0]?.ok,409,"Revogação indisponível.");
       await audit(db, a, "acesso.revogado", id);
       return { ok: true };
     });

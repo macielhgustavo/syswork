@@ -2,6 +2,7 @@
 import { chassis, tread, paints, arrange } from "./materials";
 import { positionsOf } from "../../../packages/domain/frota";
 import { useState } from "react";
+import { AssistedRecoveryForm } from "./critical-security";
 import { startAuthentication, browserSupportsWebAuthn, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Wrench } from "lucide-react";
 import { Brand } from "../../../packages/ui";
@@ -13,6 +14,7 @@ export default function Login({
   done: () => void;
   notice: string;
 }) {
+  const [assisted,setAssisted]=useState(false);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [recover, recovery] = useState(false),
@@ -31,6 +33,7 @@ export default function Login({
           <div className="eyebrow">
             <i /> ACESSO À PLATAFORMA
           </div>
+          {assisted?<AssistedRecoveryForm back={()=>{setAssisted(false);setFactorRequired(false);setError("")}}/>:<>
           <h1>
             {recover
               ? "Recuperar acesso"
@@ -179,6 +182,7 @@ export default function Login({
               <ArrowRight size={16} />
             </button>
           </form>
+          {!invite&&!recover&&factorRequired&&<button type="button" disabled={busy} onClick={()=>setAssisted(true)}>Perdi meu autenticador</button>}
           {!invite && (
             <button
               disabled={busy}
@@ -192,7 +196,7 @@ export default function Login({
             >
               {recover ? "Voltar ao login" : "Recuperar acesso"}
             </button>
-          )}
+          )}</>}
         </div>
         <small className="loginFoot">
           <LockKeyhole size={14} /> Acesso restrito à organização · <a href="/site">Conheça o Syswork</a>

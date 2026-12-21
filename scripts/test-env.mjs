@@ -38,6 +38,8 @@ const env = {
   SYSWORK_WEBAUTHN_ORIGIN: "http://localhost:"+webPort,
   SYSWORK_WEBAUTHN_RP_ID: "localhost",
   SYSWORK_REQUIRE_PRIVILEGED_MFA: "0",
+  SYSWORK_REQUIRE_CRITICAL_APPROVAL: "0",
+  SYSWORK_ASSISTED_MFA_RECOVERY:"0",
   SYSWORK_MFA_KEY: randomBytes(32).toString("hex"),
   TEST_OPERATOR_CODE: randomUUID().replaceAll("-",""),
   ATTACHMENT_LINK_TTL_SECONDS: "1",
@@ -63,8 +65,8 @@ function start(bin, args, childEnv = env) {
   children.push(child);
   return child;
 }
-async function run(bin, args) {
-  const [code] = await once(start(bin, args), "exit");
+async function run(bin,args,childEnv=env) {
+  const [code] = await once(start(bin,args,childEnv), "exit");
   if (code !== 0) throw Error("Falhou: " + bin + " " + args.join(" "));
 }
 async function healthy(url) {
@@ -104,6 +106,10 @@ try {
       start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(policyPort),SYSWORK_REQUIRE_PRIVILEGED_MFA:"1"});
       env.POLICY_API_URL="http://127.0.0.1:"+policyPort+"/api/v1/";
       await healthy(env.POLICY_API_URL+"health");
+      const criticalPort=await freePort();
+      start("--import",["tsx","apps/api/src/main.ts"],{...env,API_PORT:String(criticalPort),SYSWORK_REQUIRE_CRITICAL_APPROVAL:"1",SYSWORK_ASSISTED_MFA_RECOVERY:"1"});
+      env.CRITICAL_API_URL="http://127.0.0.1:"+criticalPort+"/api/v1/";
+      await healthy(env.CRITICAL_API_URL+"health");
     }
   }
   if (mode === "e2e" || mode === "vercel") {
@@ -153,6 +159,20 @@ try {
       assert.ok((await run.json()).processed > 0);
     }
     await run(binOf("@playwright/test", "playwright"), ["test"]);
+    // Separate policy-enabled UI, same disposable synthetic DB. Its actors
+    // and branch are newly created, never shared with pilot accounts.
+    const criticalWeb=await freePort(),criticalApi=await freePort();
+    const criticalEnv={...env,PORT:String(criticalWeb),API_PORT:String(criticalApi),
+      APP_ORIGIN:"http://127.0.0.1:"+criticalWeb,SYSWORK_WEBAUTHN_ORIGIN:"http://localhost:"+criticalWeb,
+      SYSWORK_REQUIRE_CRITICAL_APPROVAL:"1",SYSWORK_ASSISTED_MFA_RECOVERY:"1",
+      API_URL:mode==="vercel"?"http://127.0.0.1:"+criticalWeb+"/api/v1/":"http://127.0.0.1:"+criticalApi+"/api/v1/"};
+    if(mode!=="vercel"){
+      start("--import",["tsx","apps/api/src/main.ts"],criticalEnv);
+      await healthy(criticalEnv.API_URL+"health");
+    }
+    start(binOf("next","next"),["start","apps/web","-p",String(criticalWeb),"-H","127.0.0.1"],criticalEnv);
+    await healthy(criticalEnv.APP_ORIGIN);
+    await run(binOf("@playwright/test","playwright"),["test","--config=playwright.critical.config.ts"],criticalEnv);
   } else
     await run("--import", ["tsx",
       "--test",
@@ -163,6 +183,7 @@ try {
       "tests/mobile.test.ts",
       "tests/mfa.test.ts",
       "tests/passkeys.test.ts",
+      "tests/critical-security.test.ts",
       "tests/api.test.ts",
       "tests/frota-api.test.ts",
     ]);

@@ -17,3 +17,5 @@ As cinco funções de web e as cinco de console (incluindo internal_session) man
 O gate verifica que tabelas operacionais com tenant + branch usam RLS forçada, exceto memberships (fronteira de identidade já registrada). Rejeita tabelas novas sem RLS forçada fora da lista revisada. Não comprova semanticamente a correção de cada política: testes API/SQL e pentest continuam necessários. A próxima fase deve remover as exceções de identidade desnecessárias e testar falha fechada em caso de identidade de conexão incorreta.
 
 Atualização Fase 2B: migration 032 acrescenta duas tabelas de passkeys/desafios com FORCE RLS, sem grants diretos de runtime, e dez funções privilegiadas verificadas no gate. A separação de roles de identidade/operação permanece pendente. Ver [Fase 2B](PHASE-2B-PASSKEYS.md).
+
+Fase 2C: ver [fronteira de sessões, autorização crítica e selos](PHASE-2C-CRITICAL-CONTROLS.md). Migration 033 revoga DML direto sobre sessions. Migrations 034–036 adicionam cinco tabelas protegidas e role independente de leitura de selos; risco de runtime confiável para verificação de credenciais permanece.

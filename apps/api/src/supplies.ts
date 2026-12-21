@@ -1,3 +1,4 @@
+import { requireCriticalApproval } from "./critical-controls";
 import { reversal } from "../../../packages/intelligence/contracts";
 import { Controller, Get, Post, Body, Req, Param, Query } from "@nestjs/common";
 import type { Request } from "express";
@@ -261,6 +262,7 @@ export class SuppliesController {
             "select * from fuel_logs where id=$1 for update",
             [c.entry],
           );
+          await requireCriticalApproval(req,db,a,"supply.reverse",c.entry.toLowerCase(),c);
           requireThat(
             f.state === "conciliado",
             409,
@@ -289,6 +291,7 @@ export class SuppliesController {
         const e = await one(db, "select * from stock_entries where id=$1", [
           c.entry,
         ]);
+        await requireCriticalApproval(req,db,a,"supply.reverse",c.entry.toLowerCase(),c);
         requireThat(
           ["in", "out", "consume", "receive"].includes(e.kind) && e.cents,
           409,
