@@ -1,0 +1,145 @@
+name: Android · bancada do pátio
+on:
+  push:
+    branches: [integration/mobile-apex]
+    paths: ['apps/mobile/**', 'scripts/apex*.py', '.github/workflows/apex.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bancada:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: "true"
+      EXPO_PUBLIC_API_URL: http://127.0.0.1:3000/api/v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+      - run: npm ci
+      - run: npm run assets --workspace @syswork/mobile
+      - run: npx expo prebuild --platform android --no-install
+        working-directory: apps/mobile
+      - name: Fix Expo template for mandatory React Native Fabric architecture
+        working-directory: apps/mobile/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("app/src/main/java").rglob("MainActivity.kt"):
+              original = p.read_text()
+              patched = re.sub(r"(?m)^import [^\n]*\bfabricEnabled\s*\n", "", original)
+              patched = re.sub(r"\bfabricEnabled\b", "true", patched)
+              if patched != original:
+                  p.write_text(patched)
+                  print("Patched", p)
+          PY
+      - name: Use current React Native JNI signature for SVG
+        run: node apps/mobile/svg-jni.mjs
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: |
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          sed -i '/^networkTimeout=/d' "$wrapper"
+          printf '\nnetworkTimeout=120000\n' >> "$wrapper"
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        working-directory: apps/mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bancada
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+  jornada:
+    needs: bancada
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: bancada
+      - uses: actions/download-artifact@v4
+        with:
+          name: syswork-live-https
+          path: external
+          github-token: ${{ github.token }}
+          run-id: 50728505664
+      - name: Inicializar Android e PostgreSQL descartáveis
+        run: |
+          set -eu
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$image" "emulator" >/dev/null
+          echo no | avdmanager create avd -n campo -k "$image" -d pixel_5
+          if [ ! -f "$ANDROID_AVD_HOME/campo.ini" ]; then
+            file=$(find "$HOME" "$RUNNER_TEMP" -name campo.ini -print -quit)
+            test -n "$file"
+            export ANDROID_AVD_HOME="$(dirname "$file")"
+          fi
+          config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/campo.ini")/config.ini
+          sed -i '/^hw.keyboard *[=]/d' "$config"
+          echo "hw.keyboard=yes" >>"$config"
+          emulator -list-avds | grep -x campo
+          adb start-server
+          emulator -accel-check
+          emulator -avd campo -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back emulated -camera-front none -memory 2048 -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          npm ci
+          npm run env:init
+          docker compose up -d --wait
+          npm run db:generate && npm run db:migrate && npm run db:seed
+          node --env-file=.env --import tsx apps/api/src/main.ts >/tmp/api.log 2>&1 &
+          for i in {1..100}; do
+            kill -0 "$emu" || { tail -60 /tmp/emulator.log; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 /tmp/emulator.log; exit 1; }
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell wm density 380
+          adb shell input keyevent 82
+          adb shell settings put secure autofill_service null
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+          (cd external && sha256sum -c SHA256SUMS)
+          mkdir -p captures/live
+          adb install external/Syswork-Live.apk
+          adb shell am start -W -n br.com.syswork.live/.MainActivity | tee captures/live/start.txt
+          python3 scripts/live-device.py
+          mv *.png captures/live/
+          adb reverse tcp:3000 tcp:3101
+          adb install app-release.apk
+          adb shell am start -W -n br.com.syswork.homolog/.MainActivity | tee captures/start.txt
+          python3 scripts/apex.py referencia
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: galeria
+          path: captures/
+          if-no-files-found: error
