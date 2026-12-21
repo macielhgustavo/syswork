@@ -162,7 +162,6 @@ export function ErrorBox({
   onRetry?: () => void;
 }) {
   const { colors } = useTheme();
-  const styles = sheet(colors);
   return (
     <View accessibilityRole="alert" style={{padding: 14, borderRadius: 12, gap: 10, backgroundColor: colors.dangerBg}}>
       <Text style={{ color: colors.danger, fontFamily: font.medium }}>

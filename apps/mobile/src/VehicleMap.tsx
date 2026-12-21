@@ -67,7 +67,7 @@ function Choice({
   onPress: () => void;
 }) {
   const { colors } = useTheme();
-  const styles = sheet(colors);
+  const styles = mapStyles(colors);
   return (
     <Pressable
       accessibilityRole="button"
@@ -101,7 +101,7 @@ export function VehicleMap({
   open: (id: string, fire: string) => void;
 }) {
   const { colors } = useTheme();
-  const styles = sheet(colors);
+  const styles = mapStyles(colors);
   const layout = String(data.vehicle.axle_layout);
   const geometryLayout = Object.hasOwn(axleLayouts, layout)
     ? axleLayouts[layout]
@@ -477,7 +477,7 @@ export function VehicleMap({
   );
 }
 
-const sheet = themed(colors => StyleSheet.create({
+const mapStyles = themed(colors => StyleSheet.create({
   header: { gap: 4 },
   eyebrow: {
     color: colors.emeraldDark,

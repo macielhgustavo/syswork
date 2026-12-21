@@ -306,8 +306,6 @@ type InspectionProps = {
   route: { params: { id: string; fireNumber: string; baseVersion?: number; round?: Round } };
 };
 export function InspectionScreen(props: InspectionProps) {
-  const { colors } = useTheme();
-  const styles = sheet(colors);
   const {id,baseVersion,round}=props.route.params;
   // A aba pode continuar montada ao iniciar a sequência de outro veículo.
   return <InspectionForm key={[id,baseVersion,round?.index,round?.plate].join("/")} {...props} />;
