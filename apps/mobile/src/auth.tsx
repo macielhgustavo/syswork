@@ -106,7 +106,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (current !== meRef.current) return;
       if (res.sent || res.conflicts)
         setLastSyncNote(
-          res.sent + " sincronizada(s) · " + res.conflicts + " em conflito",
+          "Último envio · " +
+            res.sent +
+            " confirmado(s) · " +
+            res.conflicts +
+            " em conflito",
         );
     } catch {
       if (current === meRef.current)
