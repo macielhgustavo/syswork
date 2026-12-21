@@ -1,10 +1,11 @@
 import pg from "pg";
 import { execFileSync } from "node:child_process";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from "node:crypto";
 import { mkdtempSync, openSync, closeSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
+import { Secret, TOTP } from "otpauth";
 process.loadEnvFile(".env");
 if (process.env.APP_MODE !== "demo")
   throw Error("Ensaio exclusivo para o Compose demonstrativo.");
@@ -43,6 +44,9 @@ async function fingerprint(db) {
     "organizations",
     "branches",
     "accounts",
+    "account_mfa",
+    "account_passkeys",
+    "passkey_challenges",
     "memberships",
     "sessions",
     "invitations",
@@ -90,7 +94,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "bi_rules" ? "tenant,branch,actor" : table === "sessions"
+      table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"
@@ -165,6 +169,17 @@ try {
   restore(src);
   const source = await connect(src);
   let original, sample;
+  // A one-time synthetic recovery key never enters the dump or logs. Check
+  // a real authenticated-encryption envelope and consumed-code state.
+  const mfaActor=randomUUID(),mfaVersion=randomUUID(),mfaKey=randomBytes(32),
+    mfaSecret=new Secret({size:20}).base32,mfaIv=randomBytes(12),
+    mfaAad=Buffer.from("syswork:mfa:v1:"+mfaActor+":"+mfaVersion),
+    mfaStep=Math.floor(Date.now()/30000),
+    mfaCodes=Array.from({length:8},()=>createHash("sha256").update(randomBytes(16)).digest("hex"));
+  const cipher=createCipheriv("aes-256-gcm",mfaKey,mfaIv);
+  cipher.setAAD(mfaAad);
+  const mfaBody=Buffer.concat([cipher.update(mfaSecret,"utf8"),cipher.final()]);
+  const mfaBox=["v1",mfaIv.toString("base64url"),cipher.getAuthTag().toString("base64url"),mfaBody.toString("base64url")].join(".");
   try {
     const o = (
       await source.query(
@@ -317,6 +332,16 @@ try {
       [retentionRun],
     );
     await source.query("select record_operation('worker',true)");
+    // Fixture is deliberately disabled, has no memberships, and cannot log in.
+    await source.query("insert into accounts(id,email,name,password,active) values($1,$2,'Teste MFA restore','disabled',false)",
+      [mfaActor,"restore-mfa-"+suffix+"@example.invalid"]);
+    await source.query("insert into account_mfa(actor,version,secret_box,enabled_at,last_step,recovery_digests) values($1,$2,$3,clock_timestamp(),$4,$5)",
+      [mfaActor,mfaVersion,mfaBox,mfaStep,mfaCodes.slice(1)]);
+    const credential= randomBytes(32).toString("base64url");
+    await source.query("insert into account_passkeys(credential_id,actor,public_key,counter,label) values($1,$2,$3,7,'Synthetic restore')",
+      [credential,mfaActor,randomBytes(64)]);
+    await source.query("insert into passkey_challenges(id,actor,purpose,challenge,origin,rp_id,label,password_version,expires_at) values(gen_random_uuid(),$1,'login',$2,'https://restore.example.invalid','restore.example.invalid','login',$3,now()-interval '1 minute')",
+      [mfaActor,randomBytes(32).toString("base64url"),createHash("sha256").update("disabled").digest("hex")]);
     original = await fingerprint(source);
   } finally {
     await source.end();
@@ -359,6 +384,24 @@ try {
     } finally {
       await restored.query("rollback");
     }
+    const factor=(await restored.query("select version,secret_box,last_step,recovery_digests from account_mfa where actor=$1",[mfaActor])).rows[0];
+    if(!factor||factor.version!==mfaVersion||Number(factor.last_step)!==mfaStep||
+       factor.recovery_digests.length!==7||factor.recovery_digests.includes(mfaCodes[0]))
+      throw Error("Estado MFA divergente após a restauração.");
+    const [format,iv,tag,encrypted]=factor.secret_box.split(".");
+    if(format!=="v1")throw Error("Envelope MFA incompatível.");
+    const decipher=createDecipheriv("aes-256-gcm",mfaKey,Buffer.from(iv,"base64url"));
+    decipher.setAAD(mfaAad);decipher.setAuthTag(Buffer.from(tag,"base64url"));
+    const clear=Buffer.concat([decipher.update(Buffer.from(encrypted,"base64url")),decipher.final()]).toString("utf8");
+    if(clear!==mfaSecret)throw Error("Segredo MFA restaurado não confere.");
+    const stamp=(mfaStep+1)*30000;
+    const expectedToken=new TOTP({secret:mfaSecret}).generate({timestamp:stamp});
+    if(new TOTP({secret:clear}).validate({token:expectedToken,timestamp:stamp,window:0})!==0)
+      throw Error("Autenticador restaurado não confere.");
+    const pk=await restored.query("select counter from account_passkeys where actor=$1",[mfaActor]);
+    if(pk.rowCount!==1||Number(pk.rows[0].counter)!==7)throw Error("Contador WebAuthn divergente no restore.");
+    const staleChallenge=await restored.query("select id from passkey_challenges where actor=$1 and expires_at<=now()",[mfaActor]);
+    if(staleChallenge.rowCount!==1)throw Error("Desafio expirado não reconciliado.");
     // As migrations 007/008 protegem novas escritas mas preservam dados legados.
     // Validar também as linhas anteriores no clone, sem mudar o estado das constraints.
     const pending = await restored.query(`
@@ -413,6 +456,8 @@ try {
       JSON.stringify(
         {
           result: "restaurado",
+          mfaEnvelopeAndReplayStateVerified: true,
+          passkeyCounterAndChallengeVerified: true,
           legacyConstraintsChecked: pending.rowCount,
           restoreAndVerifyMs: Date.now() - began,
           tables: Object.fromEntries(

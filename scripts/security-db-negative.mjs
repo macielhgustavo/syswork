@@ -1,0 +1,46 @@
+// Negative control: create/revoke deliberately weak permissions only inside the
+// random disposable database created by scripts/test-env.mjs. Never run on a
+// persistent or remote database. All data in this database is synthetic.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import pg from "pg";
+const admin = new URL(process.env.DATABASE_ADMIN_URL || "");
+const runtime = new URL(process.env.DATABASE_URL || "");
+const disposable = /^\/sw_test_[a-f0-9]{32}$/;
+assert.ok(["127.0.0.1","localhost","[::1]"].includes(admin.hostname));
+assert.equal(admin.host,runtime.host);
+assert.ok(disposable.test(admin.pathname));
+assert.equal(admin.pathname,runtime.pathname);
+const db = new pg.Client({ connectionString: admin.href });
+function audit(expected) {
+  const child = spawnSync(process.execPath, ["scripts/security-db.mjs"], {
+    env: process.env, encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(child.status, expected ? 1 : 0, "unexpected audit exit");
+  const result = JSON.parse(child.stdout);
+  if (expected) assert.ok(result.violations.some(v => v.code === expected));
+  else assert.deepEqual(result.violations, []);
+}
+await db.connect();
+try {
+  audit();
+  // These are regression checks, not permissions that are ever allowed in release.
+  const scenarios = [
+    ["grant select on account_passkeys to syswork_runtime","revoke select on account_passkeys from syswork_runtime","sensitive_table_access"],
+    ["grant select on passkey_challenges to syswork_runtime","revoke select on passkey_challenges from syswork_runtime","sensitive_table_access"],
+    ["grant select on account_mfa to syswork_runtime","revoke select on account_mfa from syswork_runtime","sensitive_table_access"],
+    ["grant update on audit to syswork_runtime","revoke update on audit from syswork_runtime","mutable_history"],
+    ["alter table audit no force row level security","alter table audit force row level security","missing_force_rls"],
+    ["grant execute on function console_end(text) to public","revoke execute on function console_end(text) from public","public_definer_execute"],
+    ["alter function console_end(text) set search_path to public","alter function console_end(text) set search_path to pg_catalog,public,pg_temp","unsafe_definer_path"],
+  ];
+  for(const [weaken,restore,expected] of scenarios) {
+    await db.query(weaken);
+    try { audit(expected); }
+    finally { await db.query(restore); }
+  }
+  audit();
+  console.log("Gate de privilégios: 7 regressões detectadas, estado final validado.");
+} finally {
+  await db.end();
+}
