@@ -143,6 +143,9 @@ async function setOdometer(
   observedAt?: string,
 ) {
   rule(() => checkOdometer(vehicle.odometer_km, next));
+  // Estabiliza a base do histórico de CPK também contra decisões financeiras.
+  await db.query(`select l.tire from tire_lives l join tires t on t.id=l.tire and t.life=l.life
+    where t.vehicle=$1 order by l.tire for update of l`,[vehicle.id]);
   // O veículo serializa todos os inícios/fins de período. Não bloquear pneus
   // aqui: a leitura manual começa no veículo e nunca inverte a ordem de locks.
   const invalid = await db.query(
@@ -575,8 +578,8 @@ export class Frota {
           case when $6 then (select json_build_object(
             'approved',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado'),0),
             'pending',count(*) filter(where m.submitted_at is not null and d.id is null),
-            'current',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '30 days'),0),
-            'previous',coalesce(sum(coalesce(d.adjusted,m.cost_cents)) filter(where d.decision='aprovado' and d.at>=now()-interval '60 days' and d.at<now()-interval '30 days'),0)
+            'current',(select coalesce(sum(cents),0) from fleet_postings where at>=now()-interval '30 days'),
+            'previous',(select coalesce(sum(cents),0) from fleet_postings where at>=now()-interval '60 days' and at<now()-interval '30 days')
           ) from tire_movements m left join tire_cost_current d on d.movement=m.id where m.cost_cents>0)
           end finance,
           case when $6 then (select json_build_object('eligible',count(*),
@@ -723,12 +726,14 @@ export class Frota {
       rows: (await db.query(
         `select m.id,m.tire,m.life,t.fire_number,m.type,coalesce(d.adjusted,m.cost_cents) cost_cents,
         m.cost_cents original_cents,m.at,u.name author,${costState} state,d.at decided_at,d.note,r.name reviewer,
+        origin.period,origin.period<>fleet_month(m.tenant,m.branch,now()) closed,
         ${costReversals} reversals,
         (m.actor<>$1 or not exists (select 1 from memberships o where o.tenant=m.tenant
           and o.branch=m.branch and o.active and o.role in ('gestor_frota','financeiro')
           and o.actor<>m.actor)) decidable
         from tire_movements m join tires t on t.id=m.tire join accounts u on u.id=m.actor
         left join tire_cost_current d on d.movement=m.id left join accounts r on r.id=d.actor
+        left join tire_cost_decisions origin on origin.id=d.id
         where m.cost_cents>0 order by (m.submitted_at is not null and d.id is null) desc,m.at desc`,
         [a.actor],
       )).rows,
@@ -791,9 +796,11 @@ export class Frota {
         )).rows[0];
         requireThat(m, 404, "Custo não encontrado.");
         const active = (await db.query(
-          "select id,decision,note,actor,at from tire_cost_current where movement=$1", [id],
+          `select d.id,d.decision,d.note,d.actor,d.at,o.period=fleet_month(d.tenant,d.branch,now()) as open
+           from tire_cost_current d join tire_cost_decisions o on o.id=d.id where d.movement=$1`, [id],
         )).rows[0];
         requireThat(active, 409, "Este custo não tem decisão ativa.", "CONFLITO");
+        requireThat(active.open,409,"Mês encerrado. Solicite uma compensação no mês aberto.");
         if (m.actor === a.actor) {
           const other = (await db.query(
             `select 1 from memberships o where o.tenant=$1 and o.branch=$2 and o.active
@@ -975,6 +982,17 @@ export class Frota {
       );
       return {
         tire: fleetTire(tire, await warningGroove(db), showCosts),
+        ...(showCosts ? {cpkHistory:(await db.query(`
+          select h.id,h.life,h.at,h.kind,h.km_before,h.km_after,h.cost_before,h.cost_after,u.name actor,
+            coalesce(d.note,x.reason,p.reason) reason,r.reason review
+          from fleet_cpk_history h join accounts u on u.id=h.actor
+          left join tire_cost_decisions d on d.id=h.event
+          left join tire_cost_reversals x on x.id=h.event
+          left join fleet_adjustment_reviews r on r.id=h.event
+          left join fleet_adjustments p on p.id=r.adjustment
+          where h.tire=$1 order by h.at desc,h.id desc`,[id])).rows.map(h=>({
+            ...h,before:cpk(h.cost_before,h.km_before),after:cpk(h.cost_after,h.km_after)
+          }))} : {}),
         lives: result.byLife.map((l, i) => {
           if (!showCosts) return { life: l.life, km: l.km };
           const { unverified, legacy } = lives[i];

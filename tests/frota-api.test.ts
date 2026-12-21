@@ -1001,6 +1001,12 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   assert.equal((await ok(manager,path)).rows.find((x:any)=>x.impact.label==="AJUSTE-09").reversed,true);
   await ok(finance,`frota/costs/${m.id}/decision`,"POST",{mutationId:id(),decision:"aprovado",note:"Conferido valor original"});
   assert.equal((await current()).cost_cents,10000);
+  const history=(await detail(t.id)).cpkHistory;
+  assert.deepEqual(history.slice(0,5).map((e:any)=>[e.kind,e.before,e.after]),[
+    ["aprovacao",0,20000],["estorno",24000,0],["compensacao",20000,24000],
+    ["correcao_km",20000,20000],["correcao_km",10000,20000],
+  ]);
+  assert.equal((await ok(tireman,"frota/tires/"+t.id)).cpkHistory,undefined);
   const fresh=await ok(manager,"frota/vehicles","POST",newVehicle("AJU1B10"));
   const target=(await ok(manager,path)).options.find((x:any)=>x.label==="AJU1B10").target;
   const input={kind:"km",target,proposed:100100,reason:"Correção na leitura inicial"};
@@ -1015,6 +1021,39 @@ test("Correções web: prévia, segunda pessoa, isolamento e reflexo no CPK", as
   const closed=(await admin.query(`insert into odometer_readings(tenant,branch,vehicle,km,source,actor,at)
     select tenant,branch,vehicle,99000,'manual',actor,now()-interval '2 months' from odometer_readings where id=$1 returning id`,[target])).rows[0];
   await fail(owner,path+"/preview",409,"POST",{...input,target:closed.id,proposed:99500});
+});
+
+test("Fechamento mensal: só a diferença entra na filial e no mês da conferência",async()=>{
+  const path="frota/adjustments";
+  const otherBefore=(await ok(otherFinance,path)).periods;
+  const actor=(await ok(finance,"me")).actor;
+  for(const proposed of [24000,16500]){
+    const tire=await ok(manager,"frota/tires","POST",newTire(`MES-${proposed}`,20000));
+    const movement=(await detail(tire.id)).movements[0];
+    const origin=(await admin.query(`insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note,at)
+      select tenant,branch,id,$2,'aprovado','Documento do mês fechado',now()-interval '3 months'
+      from tire_movements where id=$1 returning id,period`,[movement.id,actor])).rows[0];
+    const before=await ok(manager,path);
+    const closed=before.periods.find((p:any)=>p.period===origin.period);
+    assert.equal(closed.open,false);
+    const open=before.periods.find((p:any)=>p.open);
+    await fail(finance,`frota/costs/${movement.id}/reversal`,409,"POST",{mutationId:id(),reason:"Não reabrir o mês"});
+    const input={target:origin.id,kind:"custo",proposed,reason:"Acerto de competência anterior"};
+    const sim=await ok(manager,path+"/preview","POST",input);
+    assert.deepEqual([sim.impact.origin,sim.impact.period],[closed.period,open.period]);
+    const proposal=await ok(manager,path,"POST",{...input,preview:sim.preview,mutationId:id()});
+    assert.deepEqual((await ok(manager,path)).periods,before.periods);
+    const decision={mutationId:id(),accepted:true,reason:"Conferido com documento original"};
+    for(let n=0;n<2;n++) await ok(finance,`${path}/${proposal.id}/review`,"POST",decision);
+    const after=(await ok(manager,path)).periods;
+    assert.deepEqual(after.find((p:any)=>p.period===closed.period),closed);
+    const posted=after.find((p:any)=>p.open);
+    assert.equal(posted.total-open.total,proposed-20000);
+    assert.equal(posted.adjustments-open.adjustments,proposed-20000);
+    assert.equal((await detail(tire.id)).lives[0].costCents,proposed);
+    assert.equal((await admin.query("select cost_cents from tire_movements where id=$1",[movement.id])).rows[0].cost_cents,20000);
+  }
+  assert.deepEqual((await ok(otherFinance,path)).periods,otherBefore);
 });
 
 test("F1.2: estorno de decisão devolve o custo à pendência e preserva o histórico", async () => {

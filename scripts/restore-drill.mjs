@@ -78,6 +78,7 @@ async function fingerprint(db) {
     "fleet_adjustments",
     "fleet_adjustment_reviews",
     "operation_pulse",
+    "fleet_cpk_history",
     "fleet_conflicts",
     "fleet_drivers","fleet_shifts","check_templates","fleet_checks",
     "maintenance_services","maintenance_plans","maintenance_orders",
@@ -189,7 +190,7 @@ try {
     );
     // Uma demo migrada pode ainda não ter decisões e conflitos na F1.2.
     sample = (await source.query(
-      `select t.tenant,t.branch,t.id tire,t.life,l.approved,m.actor,v.id vehicle
+      `select t.tenant,t.branch,t.id tire,t.life,l.approved,l.km,m.actor,v.id vehicle
        from tires t join fleet_life_totals l on l.tire=t.id and l.life=t.life
        join memberships m on m.tenant=t.tenant and m.branch=t.branch
        join vehicles v on v.tenant=t.tenant and v.branch=t.branch
@@ -203,17 +204,21 @@ try {
          insert into tire_movements(tenant,branch,tire,life,actor,type,cost_cents)
          values($1,$2,$3,$4,$5,'conserto',1400) returning *
        ), decision as (
-         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note)
-         select tenant,branch,id,actor,'aprovado','Ensaio sintético' from movement returning *
+         insert into tire_cost_decisions(tenant,branch,movement,actor,decision,note,at)
+         select tenant,branch,id,actor,'aprovado','Ensaio sintético',now()-interval '2 months' from movement returning *
        ), proposal as (
          insert into fleet_adjustments(tenant,branch,actor,decision,original,proposed,reason,impact)
-         select tenant,branch,actor,id,1400,1500,'Correção do ensaio','{"synthetic":true}' from decision returning *
+         select tenant,branch,actor,id,1400,1500,'Correção do ensaio',
+           jsonb_build_object('synthetic',true,'origin',period,'period',fleet_month(tenant,branch,now()),
+             'effects',jsonb_build_array(jsonb_build_object('tire',$3::uuid,'life',$4::smallint,
+               'distance',$6::int,'nextKm',$6::int,'cost',$7::int+1400,'nextCost',$7::int+1500)))
+         from decision returning *
        )
        insert into fleet_adjustment_reviews(tenant,branch,actor,adjustment,target,accepted,reason)
        select p.tenant,p.branch,m.actor,p.id,p.target,true,'Conferência sintética' from proposal p
        join memberships m on m.tenant=p.tenant and m.branch=p.branch
        where m.role='financeiro' and m.active and m.actor<>p.actor limit 1`,
-      [tenant, branch, tire, life, actor],
+      [tenant, branch, tire, life, actor,sample.km,sample.approved],
     );
     await source.query(
       `with movement as (
@@ -392,6 +397,18 @@ try {
     );
     if (totals.rows[0]?.approved !== sample.approved + 1500)
       throw Error("Saldo aprovado divergente após a restauração.");
+    const postings=await restored.query(
+      `select coalesce(sum(p.cents),0)::int total from fleet_postings p
+       join tire_movements m on m.id=p.movement where m.tire=$1 and m.life=$2`,
+      [sample.tire,sample.life],
+    );
+    if(postings.rows[0].total!==totals.rows[0].approved)
+      throw Error("A soma das competências difere do total efetivo da vida.");
+    const trail=await restored.query(`select h.id from fleet_cpk_history h
+      join fleet_postings p on p.id=h.event join tire_cost_decisions d on d.id=p.decision
+      where h.tire=$1 and h.life=$2 and h.kind='compensacao' and h.cost_after-h.cost_before=100
+        and p.cents=100 and p.period>d.period`,[sample.tire,sample.life]);
+    if(!trail.rowCount) throw Error("Compensação entre meses sem histórico de CPK.");
     console.log(
       JSON.stringify(
         {

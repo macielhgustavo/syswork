@@ -340,7 +340,9 @@ endpoint(
   "Pendências operacionais ativas sem duplicação por entidade",
 );
 const fleetRows = z.object({ rows: z.array(z.looseObject({ id })) });
-endpoint("get","/frota/adjustments","Correções da filial em demonstração",{response:z.looseObject({})});
+endpoint("get","/frota/adjustments","Correções e fechamento mensal de pneus da filial em demonstração",{response:z.looseObject({
+  enabled:z.boolean(),periods:z.array(z.object({period:s,open:z.boolean(),approved:int,adjustments:int,reversals:int,total:int})).optional()
+})});
 endpoint("post","/frota/adjustments/preview","Simular impacto na vida do pneu",{request:fr.adjustment,response:z.looseObject({})});
 endpoint("post","/frota/adjustments","Propor correção com prévia conferida",{request:fr.adjustmentSubmit,response:obj({id})});
 endpoint("post","/frota/adjustments/{id}/review","Decidir correção como segundo operador",{request:fr.adjustmentReview,response:obj({id})});
@@ -434,6 +436,8 @@ endpoint("get", "/frota/tires/{id}", "Detalhe do pneu: vidas, movimentações e 
   response: z.object({
     tire: z.looseObject({ id }),
     lives: z.array(z.looseObject({ life: int })),
+    cpkHistory:z.array(z.looseObject({id,life:int,kind:s,at:s,actor:s,before:int.nullable(),after:int.nullable(),
+      km_before:int,km_after:int,cost_before:int,cost_after:int})).optional(),
     movements: z.array(z.looseObject({ id })),
     inspections: z.array(z.looseObject({ id })),
   }),
