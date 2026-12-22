@@ -1,3 +1,4 @@
+import { perimeterNetwork } from "./perimeter";
 import { disposableLogin } from "./local-demo";
 import { requireCriticalApproval } from "./critical-controls";
 import openapi from "../../../docs/openapi.json";
@@ -56,7 +57,7 @@ export class Auth {
     @Res({ passthrough: true }) res: Response,
   ) {
     const input = c.login.parse(raw);
-    await rate("ip/" + req.ip, 90);
+    await rate("ip/" + perimeterNetwork(req), 90);
     await rate("email/" + input.email, 30);
     const user=(await servicePool("identity").query<{id:string;password:string;active:boolean}>("select * from web_login_record($1)",[input.email])).rows[0];
     const valid = await verifyPassword(
@@ -101,7 +102,7 @@ export class Auth {
   @Post("identity/mfa/enroll") async mfaEnroll(@Req() req:Request,@Body() raw:unknown) {
     const {password}=z.strictObject({password:z.string().min(1).max(100)}).parse(raw);
     const token=sessionHash(req);
-    await rate("mfa/enroll/ip/"+req.ip,20);
+    await rate("mfa/enroll/ip/"+perimeterNetwork(req),20);
     await rate("mfa/enroll/session/"+token,5);
     return scoped(req,async(db,a)=>{
       const user=(await db.query("select password from web_actor_record()")).rows[0];
@@ -119,7 +120,7 @@ export class Auth {
   ) {
     const {version,code}=z.strictObject({version:c.uuid,code:z.string().regex(/^\d{6}$/)}).parse(raw);
     const token=sessionHash(req);
-    await rate("mfa/confirm/ip/"+req.ip,30);
+    await rate("mfa/confirm/ip/"+perimeterNetwork(req),30);
     await rate("mfa/confirm/session/"+token,10);
     const result=await scoped(req,async(db,a)=>{
       const pending=(await db.query<{version:string;secret_box:string}>("select * from web_mfa_pending($1)",[token])).rows[0];
@@ -199,7 +200,7 @@ export class Auth {
     @Body() raw: unknown,
   ) {
     const v = c.redeem.parse(raw);
-    await rate("invite/" + req.ip, 60);
+    await rate("invite/" + perimeterNetwork(req), 60);
     return transaction(async (db) => {
       await setScope(db, v);
       requireThat((await db.query("select 1 where service_identity_branch($1,$2)",[v.tenant,v.branch])).rowCount,403,"Convite indisponível.");

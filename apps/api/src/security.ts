@@ -1,3 +1,4 @@
+import { authorizePerimeter } from "./perimeter";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { compare, hash } from "bcryptjs";
@@ -106,6 +107,7 @@ export async function scoped<T>(
         "CONTEXTO",
       );
     a.correlation = String(req.res?.getHeader("x-request-id") || randomUUID());
+    await authorizePerimeter(req,a.actor,a.tenant);
     await setScope(db, a);
     await db.query("select set_config('app.actor',$1,true),set_config('app.session',$2,true)", [a.actor,sessionHash(req)]);
     const local = (await db.query("select timezone from policies")).rows[0];

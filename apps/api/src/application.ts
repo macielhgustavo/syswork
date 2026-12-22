@@ -12,7 +12,8 @@ import {
   HttpException,
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { json } from "express";
+import { createPerimeter,respondPerimeter } from "./perimeter";
+import { PerimeterFault } from "../../../packages/security/perimeter-policy";
 import type { Request, Response, NextFunction } from "express";
 import { randomUUID } from "node:crypto";
 import { ZodError } from "zod";
@@ -61,6 +62,7 @@ class Errors implements ExceptionFilter {
       code = "INTERNO",
       message = "Falha interna. Consulte o identificador da solicitação.",
       detail;
+    if (e instanceof PerimeterFault) return respondPerimeter(res,e);
     if (e instanceof Fault) {
       ({ status, code, message, detail } = e);
     } else if (e instanceof ZodError) {
@@ -95,6 +97,7 @@ class Errors implements ExceptionFilter {
       code = "REFERENCIA";
       message = "Referência inválida ou indisponível.";
     }
+    if (status === 429) res.setHeader("Retry-After","600");
     if (status === 500)
       console.error(
         JSON.stringify({
@@ -130,8 +133,9 @@ export async function createApi() {
     abortOnError: false,
     logger: ["error", "warn"],
   });
-  // Em modo local, Next substitui o cabeçalho pelo endereço do socket.
-  app.getHttpAdapter().getInstance().set("trust proxy", process.env.VERCEL === "1" ? 1 : "loopback");
+  const perimeter=await createPerimeter();
+  app.getHttpAdapter().getInstance().disable("x-powered-by");
+  app.getHttpAdapter().getInstance().set("trust proxy",perimeter.trustProxy);
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new Errors());
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -152,9 +156,6 @@ export async function createApi() {
     }
     next();
   });
-  app.use("/api/v1/platform/demonstrations", json({ limit: "4kb" }));
-  app.use("/api/v1/identity/passkeys",json({limit:"128kb"}));
-  app.use("/api/v1/identity/security",json({limit:"32kb"}));
-  app.use(json({ limit: "6mb" }));
+  app.use(perimeter.middleware);
   return app;
 }

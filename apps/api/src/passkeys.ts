@@ -1,3 +1,4 @@
+import { perimeterNetwork } from "./perimeter";
 import { Controller, Get, Post, Req, Res, Body } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
@@ -81,7 +82,7 @@ export class Passkeys {
     const config=configFor(req);
     const v=passkeyRegistrationStart.parse(raw);
     const token=sessionHash(req);
-    await rate("passkey/register/ip/"+req.ip,20);
+    await rate("passkey/register/ip/"+perimeterNetwork(req),20);
     await rate("passkey/register/session/"+token,8);
     return scoped(req,async(db,a)=>{
       const password=await verifyCurrentFactor(db,a.actor,v.password,v.factor);
@@ -106,7 +107,7 @@ export class Passkeys {
     const config=configFor(req);
     const v=passkeyRegistrationFinish.parse(raw);
     const token=sessionHash(req);
-    await rate("passkey/register/verify/ip/"+req.ip,30);
+    await rate("passkey/register/verify/ip/"+perimeterNetwork(req),30);
     await rate("passkey/register/verify/session/"+token,10);
     return scoped(req,async(db,a)=>{
       const r=(await db.query<Pending>("select * from web_passkey_registration_pending($1,$2)",[token,v.id])).rows[0];
@@ -130,7 +131,7 @@ export class Passkeys {
     const config=configFor(req);
     const v=passkeyLoginStart.parse(raw);
     // Share the password rate limit with the conventional login path.
-    await rate("ip/"+req.ip,90);await rate("email/"+v.email,30);
+    await rate("ip/"+perimeterNetwork(req),90);await rate("email/"+v.email,30);
     const user=(await servicePool("identity").query<{id:string;password:string;active:boolean}>("select * from web_login_record($1)",[v.email])).rows[0];
     const valid=await verifyPassword(v.password,user?.password||await dummy);
     requireThat(valid&&user?.active&&(v.password.length>=12||disposableLogin(process.env,req.get("origin"))),401,"E-mail ou senha inválidos.");
@@ -153,7 +154,7 @@ export class Passkeys {
   @Post("login/verify") async loginVerify(@Req() req:Request,@Body() raw:unknown,@Res({passthrough:true}) res:Response) {
     const config=configFor(req);
     const v=passkeyLoginFinish.parse(raw);
-    await rate("passkey/login/verify/ip/"+req.ip,30);
+    await rate("passkey/login/verify/ip/"+perimeterNetwork(req),30);
     await rate("passkey/login/verify/challenge/"+v.id,5);
     return transaction(async db=>{
       const r=(await db.query<Credential>("select * from web_passkey_login_record($1,$2)",[v.id,v.response.id])).rows[0];
@@ -176,7 +177,7 @@ export class Passkeys {
   @Post("revoke") async revoke(@Req() req:Request,@Body() raw:unknown,@Res({passthrough:true}) res:Response) {
     configFor(req);
     const v=passkeyRevoke.parse(raw),token=sessionHash(req);
-    await rate("passkey/revoke/ip/"+req.ip,20);await rate("passkey/revoke/session/"+token,8);
+    await rate("passkey/revoke/ip/"+perimeterNetwork(req),20);await rate("passkey/revoke/session/"+token,8);
     const result=await scoped(req,async(db,a)=>{
       await verifyCurrentFactor(db,a.actor,v.password,v.factor);
       const r=await db.query("select web_passkey_revoke($1,$2) ok",[token,v.id]);

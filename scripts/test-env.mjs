@@ -42,6 +42,7 @@ const env = {
   SYSWORK_WEBAUTHN_ORIGIN: "http://localhost:"+webPort,
   SYSWORK_WEBAUTHN_RP_ID: "localhost",
   SYSWORK_DB_ISOLATION: "0",
+  SYSWORK_PERIMETER_MODE:"off",
   SYSWORK_REQUIRE_PRIVILEGED_MFA: "0",
   SYSWORK_REQUIRE_CRITICAL_APPROVAL: "0",
   SYSWORK_ASSISTED_MFA_RECOVERY:"0",
@@ -98,7 +99,7 @@ await admin.connect();
 let created = false;
 const provisioned=[];
 let serviceEnv,rotationUrl,cnhRotationUrl;
-let documentMount;
+let documentMount,perimeterMount,perimeterUrl,monitorUrl;
 try {
   await admin.query("create database " + name);
   created = true;
@@ -108,7 +109,7 @@ try {
   // Cluster-local synthetic service credentials, never persisted to .env. The
   // migration itself creates NOLOGIN roles; this grants temporary logins only.
   const credentials={};
-  for(const key of ["operation","identity","console","worker","lead",...(mode==="integration"?["mfa_rotator","cnh_rotator"]:[])]){
+  for(const key of ["operation","identity","console","worker","lead","perimeter",...(mode==="integration"?["mfa_rotator","cnh_rotator","perimeter_monitor"]:[])]){
     const role="syswork_"+key,pw=randomBytes(32).toString("hex");
     const current=(await admin.query("select rolcanlogin from pg_roles where rolname=$1",[role])).rows[0];
     // Never overwrite credentials for an existing enabled role.
@@ -118,6 +119,8 @@ try {
     const u=new URL(env.DATABASE_URL);u.username=role;u.password=pw;
     if(key==="mfa_rotator")rotationUrl=u.href;
     else if(key==="cnh_rotator")cnhRotationUrl=u.href;
+    else if(key==="perimeter")perimeterUrl=u.href;
+    else if(key==="perimeter_monitor")monitorUrl=u.href;
     else credentials["SYSWORK_"+key.toUpperCase()+"_DB_URL"]=u.href;
   }
   Object.assign(env,credentials,{SYSWORK_DB_NAME:name,SYSWORK_DB_SCHEMA:"public"});
@@ -136,6 +139,27 @@ try {
       env["SYSWORK_"+purpose+"_KEYS_FILE"]=file;
     }
     Object.assign(env,{SYSWORK_DOCUMENT_CRYPTO_MODE:"strict",SYSWORK_DOCUMENT_DEPLOYMENT_ID:"browser-synthetic",PHOTO_SIGNING_KEY:""});
+  }
+  {
+    perimeterMount=mkdtempSync(join(tmpdir(),"syswork-perimeter-"));
+    const file=join(perimeterMount,"key");
+    writeFileSync(file,randomBytes(32).toString("hex"),{mode:0o600});
+    const config={SYSWORK_PERIMETER_MODE:"enforce",SYSWORK_PERIMETER_PROXY:"direct",SYSWORK_PERIMETER_DEPLOYMENT_ID:"synthetic",
+      SYSWORK_PERIMETER_KEY_FILE:file,SYSWORK_PERIMETER_DB_URL:perimeterUrl};
+    if(mode!=="integration")Object.assign(env,{...config,SYSWORK_PERIMETER_MODE:"observe"});
+    else{
+      const p1=await freePort(),p2=await freePort(),p3=await freePort();
+      const api1="http://127.0.0.1:"+p1+"/api/v1/",api2="http://127.0.0.1:"+p2+"/api/v1/",api3="http://127.0.0.1:"+p3+"/api/v1/";
+      const replica1=start("--import",["tsx","apps/api/src/main.ts"],serviceEnv({...config,API_PORT:String(p1)}));
+      const replica2=start("--import",["tsx","apps/api/src/main.ts"],serviceEnv({...config,API_PORT:String(p2)}));
+      const replica3=start("--import",["tsx","apps/api/src/main.ts"],serviceEnv({...config,SYSWORK_PERIMETER_MODE:"observe",API_PORT:String(p3)}));
+      try{
+        await healthy(api1+"health");await healthy(api2+"health");await healthy(api3+"health");
+        await run("--import",["tsx","--test","tests/perimeter.test.ts"],{...env,...config,SYSWORK_PERIMETER_MONITOR_DB_URL:monitorUrl,PERIMETER_API1:api1,PERIMETER_API2:api2,PERIMETER_API_OBSERVE:api3});
+      }finally{
+        await Promise.all([replica1,replica2,replica3].filter(c=>c.exitCode===null&&c.signalCode===null).map(c=>{const exit=once(c,"exit");c.kill("SIGTERM");return exit}));
+      }
+    }
   }
   if (mode === "vercel") {
     Object.assign(env, {
@@ -232,6 +256,7 @@ try {
       "tests/document-crypto.test.ts",
       "tests/audit-chain.test.ts",
       "tests/plist-compat.test.ts",
+      "tests/perimeter-policy.test.ts",
       "tests/service-boundaries.test.ts",
       "tests/frota-domain.test.ts",
       "tests/truck-geometry.test.ts",
@@ -260,4 +285,5 @@ try {
   for(const role of provisioned)await admin.query("alter role "+role+" nologin password null");
   await admin.end();
   if(documentMount)rmSync(documentMount,{recursive:true,force:true});
+  if(perimeterMount)rmSync(perimeterMount,{recursive:true,force:true});
 }

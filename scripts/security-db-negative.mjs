@@ -26,6 +26,11 @@ try {
   audit();
   // These are regression checks, not permissions that are ever allowed in release.
   const scenarios = [
+    ["grant select on perimeter_slots to syswork_runtime","revoke select on perimeter_slots from syswork_runtime","sensitive_table_access"],
+    ["grant select on accounts to syswork_perimeter","revoke select on accounts from syswork_perimeter","perimeter_role_table"],
+    ["grant execute on function perimeter_take(text,int) to syswork_perimeter","revoke execute on function perimeter_take(text,int) from syswork_perimeter","perimeter_role_function"],
+    ["grant execute on function perimeter_admit(text,text,int,int) to syswork_perimeter_monitor","revoke execute on function perimeter_admit(text,text,int,int) from syswork_perimeter_monitor","perimeter_role_function"],
+    ["grant execute on function perimeter_snapshot() to syswork_operation","revoke execute on function perimeter_snapshot() from syswork_operation","unexpected_service_definer"],
     ["grant select on account_passkeys to syswork_runtime","revoke select on account_passkeys from syswork_runtime","sensitive_table_access"],
     ["grant select on passkey_challenges to syswork_runtime","revoke select on passkey_challenges from syswork_runtime","sensitive_table_access"],
     ["grant select on account_mfa to syswork_runtime","revoke select on account_mfa from syswork_runtime","sensitive_table_access"],

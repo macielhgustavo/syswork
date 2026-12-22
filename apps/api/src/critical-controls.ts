@@ -1,3 +1,4 @@
+import { perimeterNetwork } from "./perimeter";
 import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -87,7 +88,7 @@ async function signal(db:Db,token:string,kind:string){
 }
 async function stepUp(req:Request,credentials:{password:string;code:string},fn:(db:Db,a:Actor,token:string)=>Promise<any>){
  const token=sessionHash(req);
- await rate("stepup/ip/"+req.ip,50);
+ await rate("stepup/ip/"+perimeterNetwork(req),50);
  await rate("stepup/session/"+token,12);
  try{
   return await scoped(req,async(db,a)=>{
@@ -125,7 +126,7 @@ export async function requireCriticalApproval(req:Request,db:Db,a:Actor,action:E
 }
 async function targetProof(value:{email:string;password:string;token:string},req:Request){
  requireThat(assistedRecoveryEnabled(),503,"Recuperação assistida indisponível.","RECOVERY_CONFIG");
- await rate("assisted-recovery/ip/"+req.ip,25);
+ await rate("assisted-recovery/ip/"+perimeterNetwork(req),25);
  await rate("assisted-recovery/token/"+digest(value.token),8);
  const u=(await servicePool("identity").query("select * from web_login_record($1)",[value.email])).rows[0];
  const valid=await verifyPassword(value.password,u?.password||await dummy);

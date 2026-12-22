@@ -24,7 +24,7 @@
     "test": "node scripts/test-env.mjs integration",
     "test:e2e": "node scripts/test-env.mjs e2e",
     "test:vercel": "node scripts/test-env.mjs vercel",
-    "test:unit": "node --import tsx --test tests/domain.test.ts tests/frota-domain.test.ts tests/connection.test.ts tests/truck-geometry.test.ts tests/mobile.test.ts tests/audit-checkpoint.test.ts tests/mfa-crypto.test.ts tests/document-crypto.test.ts tests/audit-chain.test.ts tests/plist-compat.test.ts",
+    "test:unit": "node --import tsx --test tests/domain.test.ts tests/frota-domain.test.ts tests/connection.test.ts tests/truck-geometry.test.ts tests/mobile.test.ts tests/audit-checkpoint.test.ts tests/mfa-crypto.test.ts tests/document-crypto.test.ts tests/audit-chain.test.ts tests/plist-compat.test.ts tests/perimeter-policy.test.ts",
     "db:restore-drill": "node scripts/restore-drill.mjs",
     "db:backup": "bash scripts/backup.sh",
     "security:db": "node scripts/security-db.mjs",
@@ -35,7 +35,8 @@
     "security:checkpoint-verify": "node --import tsx scripts/security-checkpoint-verify.ts",
     "security:mfa-rotate": "node --import tsx scripts/security-mfa-rotate.ts",
     "security:audit-archive": "node --import tsx scripts/security-audit-archive.ts",
-    "security:cnh-rotate": "node --import tsx scripts/security-cnh-rotate.ts"
+    "security:cnh-rotate": "node --import tsx scripts/security-cnh-rotate.ts",
+    "security:perimeter-monitor": "node --import tsx scripts/security-perimeter-monitor.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
