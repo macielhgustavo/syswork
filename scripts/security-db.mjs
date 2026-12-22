@@ -59,7 +59,7 @@ try {
     const t=byName.get(name);
     check(t && !t.can_update && !t.can_delete, "mutable_history", name);
   }
-  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
+  for(const name of ["schema_versions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","perimeter_slots","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
     const t=byName.get(name);
     check(t && !t.can_read && !t.can_insert && !t.can_update && !t.can_delete,"sensitive_table_access",name);
   }
@@ -124,7 +124,7 @@ try {
     const called=await rows(`select p.proname name from pg_proc p join pg_namespace n on n.oid=p.pronamespace
       where n.nspname=$1 and p.prosecdef and has_function_privilege($2,p.oid,'EXECUTE')`,[schema,serviceRole]);
     for(const fn of called)check(permitted.includes(fn.name),"unexpected_service_definer",serviceRole+":"+fn.name);
-    for(const name of ["sessions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
+    for(const name of ["sessions","platform_sessions","platform_codes","recovery_keys","account_mfa","account_passkeys","passkey_challenges","perimeter_slots","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants"]){
       const [priv]=await rows(`select has_any_column_privilege($1,format('%I.%I',$2::text,$3::text),'SELECT,INSERT,UPDATE,REFERENCES') col,
         has_table_privilege($1,format('%I.%I',$2::text,$3::text),'DELETE,TRUNCATE') tbl`,[serviceRole,schema,name]);
       check(!priv.col&&!priv.tbl,"service_sensitive_table_access",serviceRole+":"+name);
@@ -148,6 +148,26 @@ try {
       check(!priv.truncate&&!priv.owns,"service_table_control",serviceRole+":"+t.name);
     }
   }
+  // Independent perimeter roles have no business tables or counter storage access.
+  for(const [principal,entry] of [["syswork_perimeter","perimeter_admit"],["syswork_perimeter_monitor","perimeter_snapshot"]]){
+    const [props]=await rows(`select rolcanlogin,rolinherit,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole,rolreplication,
+      has_schema_privilege($1,$2,'CREATE') creates,
+      exists(select from pg_roles where rolname<>$1 and pg_has_role($1,oid,'MEMBER')) inherits
+      from pg_roles where rolname=$1`,[principal,schema]);
+    check(props&&!Object.values(props).some(Boolean),"unsafe_perimeter_role",principal);
+    if(!props)continue;
+    const access=await rows(`select c.relname name from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$2 and c.relkind in ('r','p','v','m','f')
+      and (pg_has_role($1,c.relowner,'MEMBER') or has_any_column_privilege($1,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or
+      has_table_privilege($1,c.oid,'DELETE,TRUNCATE,TRIGGER'))`,[principal,schema]);
+    check(access.length===0,"perimeter_role_table",principal);
+    const calls=await rows(`select p.proname name from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname=$2 and (p.prosecdef or p.proname='perimeter_take') and has_function_privilege($1,p.oid,'EXECUTE')`,[principal,schema]);
+    check(calls.length===1&&calls[0].name===entry,"perimeter_role_function",principal);
+  }
+  const leaked=await rows(`select p.proname name from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+     where n.nspname=$1 and p.proname in ('perimeter_admit','perimeter_take','perimeter_snapshot') and
+     (has_function_privilege(current_user,p.oid,'EXECUTE') or exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE'))`,[schema]);
+  check(leaked.length===0,"perimeter_runtime_function");
   // Independent, normally disabled cryptographic maintenance identities.
   for(const [rotator,prefix,expected] of [
     ["syswork_mfa_rotator","mfa",{account_mfa:{read:["actor","version","secret_box"],write:["secret_box"]},

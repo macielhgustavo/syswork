@@ -1,3 +1,4 @@
+import { perimeterNetwork,authorizePerimeter } from "./perimeter";
 import {
   Controller,
   Post,
@@ -64,6 +65,7 @@ async function internal<T>(
       )
     ).rows[0];
     requireThat(owner, 401, "Autenticação interna necessária.");
+    await authorizePerimeter(req,owner.owner_id);
     await db.query("select set_config('app.platform',$1,true)", [token]);
     return fn(db, owner.owner_id);
   });
@@ -388,7 +390,7 @@ const dummy = hashPassword(secret());
 export class Platform {
   @Post("demonstrations")
   async requestDemo(@Req() req: Request, @Body() raw: unknown) {
-    await rate("demo/ip/" + req.ip, 12,"lead");
+    await rate("demo/ip/" + perimeterNetwork(req), 12,"lead");
     const v = demoRequest.parse(raw);
     await rate("demo/email/" + v.email, 5,"lead");
     const fingerprint = digest(JSON.stringify([new Date().toISOString().slice(0,10),
@@ -423,7 +425,7 @@ export class Platform {
     @Body() raw: unknown,
   ) {
     const v = staffLogin.parse(raw);
-    await rate("staff/ip/" + req.ip, 25,"console");
+    await rate("staff/ip/" + perimeterNetwork(req), 25,"console");
     await rate("staff/" + v.email, 10,"console");
     const u = (
       await servicePool("console").query(
@@ -699,7 +701,7 @@ export class Activation {
     const { password } = z
       .strictObject({ password: z.string().min(1).max(100) })
       .parse(raw);
-    await rate("backup/" + req.ip, 10);
+    await rate("backup/" + perimeterNetwork(req), 10);
     return identityScoped(req, async (db, a) => {
       const user = (
         await db.query("select password from web_actor_record()")
@@ -718,7 +720,7 @@ export class Activation {
   }
   @Post("recover") async reset(@Req() req: Request, @Body() raw: unknown) {
     const c = recovery.parse(raw);
-    await rate("recover/" + req.ip, 10);
+    await rate("recover/" + perimeterNetwork(req), 10);
     return identityTransaction(async (db) => {
       // Mesmo sentido de bloqueio da emissão: conta antes de chave. A
       // segunda utilização volta a conferir o digest depois de obter o lock.

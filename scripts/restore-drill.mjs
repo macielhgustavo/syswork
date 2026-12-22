@@ -70,7 +70,7 @@ async function fingerprint(db) {
     "receipts",
     "outbox",
     "audit",
-    "audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants",
+    "perimeter_slots","audit_heads","audit_seals","security_approvals","security_signals","security_recovery_grants",
     "tire_brands",
     "tire_models",
     "tire_sizes",
@@ -93,7 +93,7 @@ async function fingerprint(db) {
     "schema_versions",
   ]) {
     const key =
-      table === "audit_heads" ? "tenant,branch" : table === "audit_seals" ? "tenant,branch,seq" : table === "security_recovery_grants" ? "actor" : table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
+      table === "perimeter_slots" ? "kind,slot" : table === "audit_heads" ? "tenant,branch" : table === "audit_seals" ? "tenant,branch,seq" : table === "security_recovery_grants" ? "actor" : table === "bi_rules" ? "tenant,branch,actor" : table === "account_mfa" ? "actor" : table === "account_passkeys" ? "credential_id" : table === "sessions"
         ? "token"
         : table === "login_limits"
           ? "key"
@@ -350,6 +350,7 @@ try {
     await source.query("insert into security_signals(tenant,branch,actor,kind) values($1,$2,$3,'recovery.issued')",[o.tenant,o.branch,requester]);
     const seals=await source.query("select * from security_audit_verify()");
     if(!seals.rowCount||seals.rows.some(r=>Number(r.issues)!==0))throw Error("Selos inválidos antes do dump.");
+    await source.query("select perimeter_admit('edge','read',123,1)");
     original = await fingerprint(source);
   } finally {
     await source.end();

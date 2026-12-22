@@ -27,6 +27,8 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
     "x-syswork-native",
     "origin",
     "content-type",
+    "content-length",
+    "content-encoding",
     "x-syswork-request",
     "x-syswork-member",
     "x-syswork-approval",
@@ -51,21 +53,28 @@ function proxy(req: NextApiRequest, res: NextApiResponse) {
         "content-type",
         "content-disposition",
         "x-request-id",
+        "retry-after",
+        "allow",
+        "x-content-type-options",
         "cache-control",
         "set-cookie",
       ]) {
         const value = reply.headers[key];
         if (value) res.setHeader(key, value);
       }
+      reply.on("error",()=>unavailable(res,"proxy"));
       reply.pipe(res);
     },
   );
+  req.on("aborted",()=>upstream.destroy());
+  res.on("close",()=>{if(!res.writableFinished)upstream.destroy()});
   upstream.on("timeout", () => upstream.destroy());
-  upstream.on("error", () => unavailable(res, "proxy"));
+  upstream.on("error", () => {if(!req.aborted&&!res.destroyed)unavailable(res,"proxy")});
   req.pipe(upstream);
 }
 
 function unavailable(res: NextApiResponse, stage: "proxy" | "config" | "runtime") {
+  if (res.destroyed) return;
   const correlationId = res.getHeader("x-request-id") || randomUUID();
   // Campos controlados. Nunca registrar URL, parâmetros, conteúdo de exceção ou valores de configuração.
   console.error(JSON.stringify({
